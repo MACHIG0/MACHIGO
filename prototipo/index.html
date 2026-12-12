@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MachiGo prototipo</title>
+<meta name="claude:search" content="Prototipo de una app de viajes en moto y carro llamada MachiGo. Se elige el destino en un mapa, se escoge moto o carro, se aplica un cupón y se pide el viaje; también trae una vista de conductor y un panel de administración para crear cupones y cambiar tarifas. Parecida a las apps de transporte tipo Uber, en verde y amarillo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#08130f);--ink:light-dark(#0f172a,#e8eefc);--mut:light-dark(#475569,#a3b1cc);--line:light-dark(#e2e8f0,#1f3a31);--pri:#065F46;--prit:light-dark(#065F46,#6ee7b7);--soft:light-dark(#ECFDF5,#0c2a22);--acc:#FBBF24;--card:light-dark(#ffffff,#0f1f1a);--map:light-dark(#ffffff,#17302a);--blk:light-dark(#d1fae5,#0e231d);--ok:light-dark(#047857,#34d399);--bad:light-dark(#b91c1c,#f87171)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;line-height:1.1;margin:0}
+h2{font-size:24px}h3{font-size:18px}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;border-inline:1px solid var(--line)}
+header{background:var(--pri);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:26px;flex:1 0 auto}
+.seg{margin-left:auto;display:flex;background:rgba(255,255,255,.14);border-radius:13px;padding:3px;gap:2px}
+.seg button{border:0;background:none;color:#fff;font-weight:600;font-size:14px;padding:0 12px;min-height:44px;border-radius:10px}
+.seg button[aria-pressed=true]{background:#fff;color:#065F46}
+main{flex:1}
+.mapbox{position:relative;border-bottom:1px solid var(--line)}
+#map{display:block;width:100%;height:auto;background:var(--map);cursor:pointer;touch-action:manipulation}
+.blk{fill:var(--blk)}
+.lbl{fill:var(--mut);font:600 12px Inter,sans-serif;paint-order:stroke;stroke:var(--map);stroke-width:4px;text-anchor:middle}
+.rt{fill:none;stroke:var(--prit);stroke-width:4;stroke-dasharray:8 6;stroke-linecap:round}
+.me{fill:#065F46;stroke:#fff;stroke-width:3}.ds{fill:var(--acc);stroke:#fff;stroke-width:3}.cr{fill:#111827;stroke:var(--acc);stroke-width:3}
+.tag{position:absolute;left:10px;top:10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--mut)}
+.pad{padding:16px;display:flex;flex-direction:column;gap:14px}
+.mut{color:var(--mut);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 14px;min-height:44px;font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--soft);border-color:var(--prit);color:var(--prit)}
+.veh{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.veh button{border:2px solid var(--line);background:var(--card);border-radius:16px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:2px;min-height:104px}
+.veh button[aria-pressed=true]{border-color:var(--prit);background:var(--soft);color:var(--prit)}
+.veh b{font-size:17px}.veh small{font-size:13px;color:var(--mut)}
+.btn{min-height:54px;width:100%;border:0;border-radius:14px;background:var(--pri);color:#fff;font-weight:700;font-size:17px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn2{min-height:46px;border:2px solid var(--prit);background:none;color:var(--prit);border-radius:12px;font-weight:700;padding:0 14px}
+.btn3{min-height:44px;border:1px solid var(--line);background:none;border-radius:12px;font-weight:600;padding:0 12px;font-size:14px}
+.danger{color:var(--bad);border-color:var(--bad)}
+input,select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+label.chk{flex-direction:row;align-items:center;gap:10px;font-weight:500;font-size:15px}
+label.chk input{width:22px;min-height:22px;height:22px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sum{display:flex;flex-direction:column;gap:4px;font-size:15px}
+.sum div{display:flex;justify-content:space-between;gap:8px}
+.sum .tot{font-size:20px;font-weight:700;border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
+.ok{color:var(--ok);font-size:14px;font-weight:600}.bad{color:var(--bad);font-size:14px;font-weight:600}
+.cup{background:var(--acc);color:#111827;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+.drv{display:flex;gap:12px;align-items:center}
+.av{width:52px;height:52px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px;flex:none}
+.big{font:700 28px 'Space Grotesk',sans-serif;color:var(--prit)}
+.spin{width:30px;height:30px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:r 1s linear infinite;flex:none}
+@keyframes r{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.stars{display:flex;gap:6px}
+.stars button{border:0;background:none;font-size:34px;line-height:1;min-width:44px;min-height:44px;color:var(--line)}
+.stars button.on{color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--soft);border-radius:14px;padding:10px;display:flex;flex-direction:column}
+.stats b{font:700 22px 'Space Grotesk',sans-serif;color:var(--prit)}
+.stats span{font-size:13px;color:var(--mut)}
+.switch{width:64px;height:38px;border-radius:999px;border:0;background:var(--line);position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:4px;left:4px;width:30px;height:30px;border-radius:50%;background:#fff;transition:left .2s}
+.switch[aria-checked=true]{background:var(--ok)}.switch[aria-checked=true]::after{left:30px}
+.list{display:flex;flex-direction:column;gap:8px}
+.it{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.it .row{flex-wrap:wrap}.it .row>*{flex:none}
+.note{font-size:13px;color:var(--mut);padding:12px 16px 20px;text-align:center}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="116" fill="#065F46"/><g transform="translate(0 40)"><path d="M256 292 L372 158 L372 372" stroke="#FBBF24" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M140 372 L140 158 L256 292" stroke="#FFFFFF" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M372.0 151.8 C358.7 123.3 334.0 100.5 334.0 72.0 A38 38 0 1 1 410.0 72.0 C410.0 100.5 385.3 123.3 372.0 151.8Z" fill="#FBBF24"/><circle cx="372.0" cy="72.0" r="15.2" fill="#065F46"/></g></svg>
+  <h1>MachiGo</h1>
+  <nav class="seg" aria-label="Ver como">
+    <button type="button" data-role="p" aria-pressed="true">Pasajero</button>
+    <button type="button" data-role="d" aria-pressed="false">Conductor</button>
+    <button type="button" data-role="a" aria-pressed="false">Admin</button>
+  </nav>
+</header>
+<main id="app"><p class="pad">Cargando…</p></main>
+<p class="note">Prototipo de prueba: el mapa, los conductores y la tasa son de ejemplo, y todo se guarda solo en este teléfono.</p>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='vamo-proto-1';
+const DEF={cfg:{moto:{b:1,k:.4,m:1.5},carro:{b:2,k:.7,m:3},tasa:100,com:15},
+  coupons:[{id:1,code:'BIENVENIDO',type:'pct',val:20,veh:'all',max:100,used:0,exp:'',first:true,on:true},
+           {id:2,code:'MOTO1',type:'fix',val:1,veh:'moto',max:50,used:0,exp:'',first:false,on:true}],
+  trips:[],earn:{usd:0,n:0}};
+let D=null;
+try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){D=null}
+if(!D||!D.cfg)D=JSON.parse(JSON.stringify(DEF));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}};
+const S={role:'p',dest:null,veh:'moto',pay:'usd',code:'',cup:null,msg:null,phase:'idle',car:null,route:[],drv:null,stars:0,online:false,req:null,dstep:0,del:null,reset:false};
+const O={x:200,y:150};
+const PLACES=[['Centro',250,100],['Norte',150,50],['Sur',250,250],['Este',350,150],['Oeste',50,200]];
+const DRIVERS={moto:{n:'Carlos M.',v:'Moto negra',pl:'AE1M23B',r:'4,9'},carro:{n:'José R.',v:'Sedán gris',pl:'AB123CD',r:'4,8'}};
+const PAYS={usd:'Efectivo $',bs:'Efectivo Bs',pm:'Pago Móvil'};
+const ICON={moto:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17l4-7h5l3 7M12 10l-1-3h3"/></svg>',
+  carro:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 16v-4l2-5h14l2 5v4H3zM3 12h18"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></svg>'};
+const fx=n=>'$'+n.toFixed(2);
+const bs=n=>'Bs '+(n*D.cfg.tasa).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const km=(a,b)=>(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))/100;
+const price=(v,k)=>{const c=D.cfg[v];return Math.max(c.m,c.b+c.k*k)};
+const sector=p=>{const dx=p.x-200,dy=p.y-150;if(Math.abs(dx)<=60&&Math.abs(dy)<=50)return'Centro';return Math.abs(dx)>Math.abs(dy)?(dx>0?'Este':'Oeste'):(dy>0?'Sur':'Norte')};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const vname=v=>v==='moto'?'moto':'carro';
+let tt=0;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)};
+
+function checkCup(code,v){
+  const c=D.coupons.find(x=>x.code===code.trim().toUpperCase());
+  if(!c||!c.on)return{err:'Ese cupón no existe o está pausado.'};
+  if(c.exp&&c.exp<today())return{err:'Ese cupón ya venció.'};
+  if(c.max&&c.used>=c.max)return{err:'Ese cupón ya se agotó.'};
+  if(c.veh!=='all'&&c.veh!==v)return{err:'Ese cupón es solo para '+vname(c.veh)+'.'};
+  if(c.first&&D.trips.length>0)return{err:'Ese cupón es solo para el primer viaje.'};
+  return{c};
+}
+const disc=(p,c)=>!c?0:Math.min(p,c.type==='pct'?p*c.val/100:c.val);
+const cupText=c=>(c.type==='pct'?c.val+'%':fx(+c.val))+' de descuento';
+
+/* ---------- mapa ---------- */
+function mapSVG(){
+  let g='';
+  for(let x=0;x<400;x+=50)for(let y=0;y<300;y+=50)g+=`<rect class="blk" x="${x+7}" y="${y+7}" width="36" height="36" rx="5"/>`;
+  g+=`<text class="lbl" x="200" y="28">Norte</text><text class="lbl" x="200" y="290">Sur</text><text class="lbl" x="372" y="128">Este</text><text class="lbl" x="28" y="128">Oeste</text><text class="lbl" x="275" y="128">Centro</text>`;
+  if(S.route.length)g+=`<path class="rt" d="M${S.route.map(p=>p.x+' '+p.y).join(' L')}"/>`;
+  if(S.dest)g+=`<circle class="ds" cx="${S.dest.x}" cy="${S.dest.y}" r="10"/>`;
+  g+=`<circle class="me" cx="${O.x}" cy="${O.y}" r="9"/><text class="lbl" x="${O.x}" y="${O.y+26}">Tú</text>`;
+  if(S.car)g+=`<g id="car" transform="translate(${S.car.x} ${S.car.y})"><circle class="cr" r="10"/></g>`;
+  return `<div class="mapbox"><svg id="map" viewBox="0 0 400 300" role="img" aria-label="Mapa de ejemplo. Toca una calle para elegir el destino."><rect width="400" height="300" fill="transparent"/>${g}</svg><span class="tag">Mapa de ejemplo</span></div>`;
+}
+let anim=0;
+function run(pts,ms,done){
+  cancelAnimationFrame(anim);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)ms=400;
+  const L=[];let tot=0;
+  for(let i=1;i<pts.length;i++){const l=Math.abs(pts[i].x-pts[i-1].x)+Math.abs(pts[i].y-pts[i-1].y);L.push(l);tot+=l}
+  const t0=performance.now();
+  const step=now=>{
+    const f=Math.min(1,(now-t0)/ms);let d=f*tot,i=0;
+    while(i<L.length-1&&d>L[i]){d-=L[i];i++}
+    const a=pts[i],b=pts[i+1]||pts[i],r=L[i]?Math.min(1,d/L[i]):1;
+    S.car={x:a.x+(b.x-a.x)*r,y:a.y+(b.y-a.y)*r};
+    const el=document.getElementById('car');
+    if(el)el.setAttribute('transform',`translate(${S.car.x} ${S.car.y})`);
+    if(f<1)anim=requestAnimationFrame(step);else done();
+  };
+  anim=requestAnimationFrame(step);
+}
+const lpath=(a,b)=>[a,{x:b.x,y:a.y},b];
+
+/* ---------- pasajero ---------- */
+function P(){
+  const k=S.dest?km(O,S.dest):0;
+  let h=mapSVG()+'<div class="pad">';
+  if(S.phase==='idle'){
+    const p=S.dest?price(S.veh,k):0, d=disc(p,S.cup), t=p-d;
+    h+=`<div><h2>¿A dónde vamos?</h2><p class="mut">${S.dest?`Destino: sector ${sector(S.dest)} · ${k.toFixed(1).replace('.',',')} km`:'Toca el mapa o elige un destino rápido.'}</p></div>
+    <div class="chips" aria-label="Destinos rápidos">${PLACES.map(([n,x,y])=>`<button type="button" class="chip" data-a="place" data-v="${x},${y}" aria-pressed="${!!(S.dest&&S.dest.x===x&&S.dest.y===y)}">${n}</button>`).join('')}</div>
+    <div class="veh">${['moto','carro'].map(v=>`<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh===v}">${ICON[v]}<b>${v==='moto'?'Moto':'Carro'}</b><small>${S.dest?fx(price(v,k))+' · '+bs(price(v,k)):'Desde '+fx(D.cfg[v].m)}</small></button>`).join('')}</div>
+    <label for="cup">Cupón</label>
+    <div class="row" style="margin-top:-10px"><input id="cup" data-f="code" value="${esc(S.code)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div>
+    ${S.cup?`<div class="cup"><span>${esc(S.cup.code)}: ${cupText(S.cup)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:32px;border-color:#111827;color:#111827">Quitar</button></div>`:''}
+    ${S.msg?`<p class="${S.msg.ok?'ok':'bad'}" role="status">${esc(S.msg.t)}</p>`:''}
+    <div><p style="font-size:14px;font-weight:600;margin-bottom:6px">Forma de pago</p><div class="chips">${Object.entries(PAYS).map(([k2,n])=>`<button type="button" class="chip" data-a="pay" data-v="${k2}" aria-pressed="${S.pay===k2}">${n}</button>`).join('')}</div></div>
+    ${S.dest?`<div class="sum"><div><span>Precio</span><span>${fx(p)}</span></div>${d?`<div class="ok"><span>Cupón</span><span>−${fx(d)}</span></div>`:''}<div class="tot"><span>Total</span><span>${fx(t)}</span></div><div class="mut"><span>En bolívares</span><span>${bs(t)}</span></div></div>`:''}
+    <button type="button" class="btn" data-a="pedir" ${S.dest?'':'disabled'}>Pedir ${vname(S.veh)}</button>`;
+    if(D.trips.length)h+=`<h3 style="margin-top:6px">Tus viajes</h3><div class="list">${D.trips.slice(0,3).map(tripItem).join('')}</div>`;
+  }else if(S.phase==='search'){
+    h+=`<div class="card"><div class="row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><div><h3>Buscando ${vname(S.veh)} cerca…</h3><p class="mut">Avisamos a los conductores conectados.</p></div></div><button type="button" class="btn3" data-a="cancel">Cancelar</button></div>`;
+  }else{
+    const dr=S.drv;
+    const head={coming:['Tu conductor va en camino','Llega en unos minutos.'],arrived:['¡Tu conductor llegó!','Sal a encontrarte con él.'],riding:['Vas en camino',`Destino: sector ${sector(S.dest)}.`],done:['¡Llegaste!',S.trip?`Paga ${fx(S.trip.total)} (${bs(S.trip.total)}) con ${PAYS[S.pay]}.`:'']}[S.phase];
+    h+=`<div><p class="big">${head[0]}</p><p class="mut">${head[1]}</p></div>
+    <div class="card"><div class="drv"><span class="av" aria-hidden="true">${dr.n.split(' ').map(w=>w[0]).join('')}</span><div><b>${dr.n}</b> · ★ ${dr.r}<p class="mut">${dr.v} · Placa ${dr.pl}</p></div></div></div>`;
+    if(S.phase==='coming')h+=`<div class="row"><button type="button" class="btn3" data-a="share">Compartir viaje</button><button type="button" class="btn3 danger" data-a="cancel">Cancelar</button></div>`;
+    if(S.phase==='arrived')h+=`<button type="button" class="btn" data-a="start">Empezar viaje</button><p class="mut">En la app real, el conductor marca el inicio del viaje.</p>`;
+    if(S.phase==='riding')h+=`<div class="row"><button type="button" class="btn3" data-a="share">Compartir viaje</button><button type="button" class="btn3 danger" data-a="sos">Emergencia</button></div>${S.sos?'<p class="bad">Emergencias en Venezuela: llama al 911. Se envió tu ubicación a tu contacto (en la app real).</p>':''}`;
+    if(S.phase==='done')h+=`<div class="card"><h3>¿Cómo te fue con ${dr.n.split(' ')[0]}?</h3><div class="stars">${[1,2,3,4,5].map(n=>`<button type="button" data-a="star" data-v="${n}" class="${n<=S.stars?'on':''}" aria-label="${n} estrellas">★</button>`).join('')}</div><button type="button" class="btn" data-a="finish">Listo</button></div>`;
+  }
+  return h+'</div>';
+}
+function tripItem(t){
+  return `<div class="it"><div class="row" style="justify-content:space-between"><b>${t.veh==='moto'?'Moto':'Carro'} · sector ${esc(t.to)}</b><b>${fx(t.total)}</b></div><p class="mut">${esc(t.date)} · ${t.km.toFixed(1).replace('.',',')} km · ${PAYS[t.pay]}${t.code?' · cupón '+esc(t.code):''}${t.stars?' · '+'★'.repeat(t.stars):''}</p></div>`;
+}
+function pedir(){
+  S.phase='search';S.route=[];S.car=null;render();
+  setTimeout(()=>{
+    if(S.phase!=='search')return;
+    S.drv=DRIVERS[S.veh];
+    const start={x:[0,50,350,400][Math.floor(Math.random()*4)],y:[0,50,250,300][Math.floor(Math.random()*4)]};
+    S.route=lpath(start,O);S.car={...start};S.phase='coming';render();
+    run(S.route,6000,()=>{if(S.phase!=='coming')return;S.phase='arrived';S.route=[];render()});
+  },1800);
+}
+function start(){
+  S.phase='riding';S.sos=false;S.route=lpath(O,S.dest);render();
+  run(S.route,7000,()=>{
+    if(S.phase!=='riding')return;
+    const k=km(O,S.dest),p=price(S.veh,k),d=disc(p,S.cup);
+    S.trip={id:Date.now(),date:new Date().toLocaleString('es-VE',{dateStyle:'short',timeStyle:'short'}),veh:S.veh,to:sector(S.dest),km:k,price:p,disc:d,total:p-d,pay:S.pay,code:S.cup?S.cup.code:'',driver:S.drv.n,stars:0};
+    if(S.cup){const c=D.coupons.find(x=>x.id===S.cup.id);if(c)c.used++}
+    D.trips.unshift(S.trip);save();
+    S.phase='done';S.stars=0;render();
+  });
+}
+function resetTrip(){cancelAnimationFrame(anim);S.phase='idle';S.route=[];S.car=null;S.dest=null;S.cup=null;S.code='';S.msg=null;S.drv=null;S.trip=null}
+
+/* ---------- conductor ---------- */
+let rq=0;
+function schedReq(){clearTimeout(rq);rq=setTimeout(()=>{
+  if(!S.online||S.req)return;
+  const pick=()=>({x:50*(1+Math.floor(Math.random()*7)),y:50*(1+Math.floor(Math.random()*5))});
+  let a=pick(),b=pick();while(a.x===b.x&&a.y===b.y)b=pick();
+  const v=Math.random()<.65?'moto':'carro',k=km(a,b),p=price(v,k);
+  S.req={v,from:sector(a),to:sector(b),k,p,net:p*(1-D.cfg.com/100),who:['María G.','Luis P.','Ana R.','Pedro V.'][Math.floor(Math.random()*4)]};
+  S.dstep=0;if(S.role==='d')render();
+},2500)}
+function Dv(){
+  let h=`<div class="pad"><div class="card"><div class="row" style="justify-content:space-between"><div style="flex:1"><h2>Modo conductor</h2><p class="mut">${S.online?'Conectado: te llegan viajes cerca.':'Desconectado. Conéctate para recibir viajes.'}</p></div><button type="button" class="switch" role="switch" aria-checked="${S.online}" aria-label="Conectado" data-a="online"></button></div></div>
+  <div class="stats"><div><b>${fx(D.earn.usd)}</b><span>Ganado (neto)</span></div><div><b>${D.earn.n}</b><span>Viajes</span></div><div><b>${D.cfg.com}%</b><span>Comisión MachiGo</span></div></div>`;
+  if(S.online&&!S.req)h+=`<div class="card"><div class="row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div></div>`;
+  if(S.req){
+    const r=S.req;
+    const steps=[['Nueva solicitud',''],['Ve a buscar a '+r.who,'Llegué'],['Pasajero a bordo','Iniciar viaje'],['En viaje a sector '+r.to,'Finalizar viaje']];
+    h+=`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="flex:1">${steps[S.dstep][0]}</h3><span class="chip" style="display:inline-flex;align-items:center;flex:none" aria-hidden="true">${r.v==='moto'?'Moto':'Carro'}</span></div>
+    <p>${r.who} · de <b>${r.from}</b> a <b>${r.to}</b> · ${r.k.toFixed(1).replace('.',',')} km</p>
+    <div class="sum"><div><span>Tarifa</span><span>${fx(r.p)}</span></div><div class="tot"><span>Tú ganas</span><span>${fx(r.net)}</span></div></div>
+    ${S.dstep===0?`<div class="row"><button type="button" class="btn3" data-a="rej">Rechazar</button><button type="button" class="btn" data-a="acc">Aceptar</button></div>`:`<button type="button" class="btn" data-a="dnext">${steps[S.dstep][1]}</button>`}</div>`;
+  }
+  return h+'</div>';
+}
+
+/* ---------- admin ---------- */
+function A(){
+  const c=D.cfg, tot=D.trips.reduce((s,t)=>s+t.total,0);
+  let h=`<div class="pad">
+  <form id="fc" class="card" novalidate>
+    <h2>Crear cupón</h2>
+    <div class="grid2">
+      <label>Código<input name="code" maxlength="20" placeholder="MACHIQUES10" autocapitalize="characters" required></label>
+      <label>Tipo<select name="type"><option value="pct">% de descuento</option><option value="fix">Monto fijo ($)</option></select></label>
+      <label>Valor<input name="val" type="number" min="0.1" step="0.1" placeholder="10" required></label>
+      <label>Vehículo<select name="veh"><option value="all">Moto y carro</option><option value="moto">Solo moto</option><option value="carro">Solo carro</option></select></label>
+      <label>Usos máximos<input name="max" type="number" min="0" step="1" value="100"></label>
+      <label>Vence<input name="exp" type="date"></label>
+    </div>
+    <label class="chk"><input type="checkbox" name="first"> Solo para el primer viaje</label>
+    <button class="btn">Crear cupón</button>
+    <p id="fcm" role="status"></p>
+  </form>
+  <h3>Cupones (${D.coupons.length})</h3>
+  <div class="list">${D.coupons.map(k=>`<div class="it"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(k.code)}</b><span class="${k.on?'ok':'mut'}">${k.on?'Activo':'Pausado'}</span></div>
+    <p class="mut">${cupText(k)} · ${k.veh==='all'?'moto y carro':'solo '+vname(k.veh)} · ${k.used}/${k.max||'∞'} usos${k.exp?' · vence '+esc(k.exp):''}${k.first?' · solo primer viaje':''}</p>
+    <div class="row"><button type="button" class="btn3" data-a="tog" data-v="${k.id}">${k.on?'Pausar':'Activar'}</button><button type="button" class="btn3 danger" data-a="del" data-v="${k.id}">${S.del===k.id?'¿Seguro? Borrar':'Borrar'}</button></div></div>`).join('')||'<p class="mut">No hay cupones.</p>'}</div>
+
+  <form id="ft" class="card">
+    <h2>Tarifas</h2>
+    ${['moto','carro'].map(v=>`<p style="font-weight:700">${v==='moto'?'Moto':'Carro'}</p><div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label>Base $<input name="${v}b" type="number" step="0.05" min="0" value="${c[v].b}"></label><label>Por km $<input name="${v}k" type="number" step="0.05" min="0" value="${c[v].k}"></label><label>Mínimo $<input name="${v}m" type="number" step="0.05" min="0" value="${c[v].m}"></label></div>`).join('')}
+    <div class="grid2"><label>Tasa (Bs por $)<input name="tasa" type="number" step="0.01" min="0" value="${c.tasa}"></label><label>Comisión MachiGo %<input name="com" type="number" step="1" min="0" max="100" value="${c.com}"></label></div>
+    <p class="mut">La tasa que viene es de ejemplo: pon la del BCV del día.</p>
+    <button class="btn">Guardar tarifas</button>
+  </form>
+
+  <div class="card"><h2>Viajes</h2>
+    <div class="stats"><div><b>${D.trips.length}</b><span>Viajes</span></div><div><b>${fx(tot)}</b><span>Cobrado</span></div><div><b>${fx(tot*c.com/100)}</b><span>Comisión</span></div></div>
+    <div class="list">${D.trips.slice(0,10).map(tripItem).join('')||'<p class="mut">Todavía no hay viajes. Pide uno en la pestaña Pasajero.</p>'}</div>
+  </div>
+  <button type="button" class="btn3 danger" data-a="reset">${S.reset?'¿Seguro? Se borran viajes, cupones y tarifas':'Reiniciar datos de prueba'}</button>
+  </div>`;
+  return h;
+}
+
+/* ---------- render y eventos ---------- */
+function render(){
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===S.role));
+  app.innerHTML=S.role==='p'?P():S.role==='d'?Dv():A();
+}
+document.querySelector('.seg').addEventListener('click',e=>{
+  const b=e.target.closest('[data-role]');if(!b)return;
+  S.role=b.dataset.role;S.del=null;S.reset=false;render();window.scrollTo(0,0);
+});
+function setDest(x,y){
+  if(x===O.x&&y===O.y)return;
+  S.dest={x,y};
+  if(S.cup){const r=checkCup(S.cup.code,S.veh);if(r.err){S.cup=null;S.msg={t:r.err}}}
+  render();
+}
+app.addEventListener('click',e=>{
+  const svg=e.target.closest('#map');
+  if(svg&&S.phase==='idle'&&S.role==='p'){
+    const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+    const q=pt.matrixTransform(svg.getScreenCTM().inverse());
+    setDest(Math.max(0,Math.min(400,Math.round(q.x/50)*50)),Math.max(0,Math.min(300,Math.round(q.y/50)*50)));
+    return;
+  }
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,v=b.dataset.v;
+  if(a==='place'){const[x,y]=v.split(',').map(Number);setDest(x,y)}
+  else if(a==='veh'){S.veh=v;if(S.cup){const r=checkCup(S.cup.code,v);if(r.err){S.cup=null;S.msg={t:r.err}}}render()}
+  else if(a==='pay'){S.pay=v;render()}
+  else if(a==='cup'){
+    S.code=$('#cup').value;
+    if(!S.code.trim()){S.msg={t:'Escribe un código.'};render();return}
+    const r=checkCup(S.code,S.veh);
+    if(r.err){S.cup=null;S.msg={t:r.err}}else{S.cup=r.c;S.msg={ok:1,t:'¡Cupón aplicado!'}}
+    render();
+  }
+  else if(a==='nocup'){S.cup=null;S.code='';S.msg=null;render()}
+  else if(a==='pedir'&&S.dest)pedir();
+  else if(a==='cancel'){resetTrip();render();toast('Viaje cancelado')}
+  else if(a==='start')start();
+  else if(a==='share'){
+    const t=`Voy en MachiGo con ${S.drv.n} (${S.drv.v}, placa ${S.drv.pl}) hacia el sector ${sector(S.dest)}.`;
+    try{navigator.clipboard.writeText(t).then(()=>toast('Copiado: pégalo en WhatsApp'),()=>toast(t))}catch(err){toast(t)}
+  }
+  else if(a==='sos'){S.sos=true;render()}
+  else if(a==='star'){S.stars=+v;if(S.trip){S.trip.stars=S.stars;save()}render()}
+  else if(a==='finish'){resetTrip();render();toast('¡Gracias por viajar con MachiGo!')}
+  else if(a==='online'){S.online=!S.online;if(S.online)schedReq();else{clearTimeout(rq);S.req=null}render()}
+  else if(a==='rej'){S.req=null;render();schedReq()}
+  else if(a==='acc'){S.dstep=1;render()}
+  else if(a==='dnext'){
+    if(S.dstep<3){S.dstep++;render()}
+    else{D.earn.usd+=S.req.net;D.earn.n++;save();toast('Viaje terminado: +'+fx(S.req.net));S.req=null;render();schedReq()}
+  }
+  else if(a==='tog'){const k=D.coupons.find(x=>x.id===+v);if(k){k.on=!k.on;save();render()}}
+  else if(a==='del'){
+    if(S.del===+v){D.coupons=D.coupons.filter(x=>x.id!==+v);S.del=null;save();toast('Cupón borrado')}else S.del=+v;
+    render();
+  }
+  else if(a==='reset'){
+    if(S.reset){D=JSON.parse(JSON.stringify(DEF));save();S.reset=false;resetTrip();toast('Datos reiniciados')}else S.reset=true;
+    render();
+  }
+});
+app.addEventListener('input',e=>{if(e.target.dataset.f==='code')S.code=e.target.value});
+app.addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=e.target,F=new FormData(f);
+  if(f.id==='fc'){
+    const m=$('#fcm');
+    const code=String(F.get('code')||'').trim().toUpperCase(),type=F.get('type');
+    let val=parseFloat(F.get('val'));
+    if(!/^[A-Z0-9]{3,20}$/.test(code)){m.className='bad';m.textContent='El código debe tener de 3 a 20 letras o números, sin espacios.';return}
+    if(D.coupons.some(x=>x.code===code)){m.className='bad';m.textContent='Ya existe un cupón con ese código.';return}
+    if(!(val>0)){m.className='bad';m.textContent='Pon un valor mayor que 0.';return}
+    if(type==='pct')val=Math.min(100,val);
+    D.coupons.unshift({id:Date.now(),code,type,val,veh:F.get('veh'),max:Math.max(0,parseInt(F.get('max'))||0),used:0,exp:F.get('exp')||'',first:!!F.get('first'),on:true});
+    save();render();toast('Cupón '+code+' creado');
+  }else if(f.id==='ft'){
+    const n=k=>Math.max(0,parseFloat(F.get(k))||0);
+    for(const v of['moto','carro'])D.cfg[v]={b:n(v+'b'),k:n(v+'k'),m:n(v+'m')};
+    D.cfg.tasa=n('tasa');D.cfg.com=Math.min(100,n('com'));
+    save();render();toast('Tarifas guardadas');
+  }
+});
+render();
+}
+</script>
+</body>
+</html>

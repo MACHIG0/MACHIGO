@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MachiGo</title>
+<meta name="description" content="MachiGo: pide moto o carro en Machiques de Perijá.">
+<meta name="theme-color" content="#065F46">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MachiGo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icons/icon.svg" width="40" height="40" alt="">
+    <h1>MachiGo</h1>
+    <nav class="seg" id="tabs" aria-label="Secciones" hidden></nav>
+  </header>
+  <div id="mapwrap" hidden><div id="map" aria-label="Mapa"></div><div id="maphint" class="maphint" hidden></div></div>
+  <main id="panel"><p class="pad">Cargando…</p></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
