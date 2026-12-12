@@ -327,11 +327,11 @@ function pHTML() {
     <label>¿A dónde vas? (opcional)<input data-f="dref" value="${esc(S.dref)}" maxlength="120" placeholder="Ej. Hospital, mercado municipal"></label>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v);
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}">${ICON[v]}<b>${VEH[v]}</b><small>${p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
-    <label for="cup">Cupón</label>
-    <div class="row" style="margin-top:-10px"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div>
-    ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:36px;border-color:#111827;color:#111827">Quitar</button></div>` : ''}
+    <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
+    <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></div>
+    ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
-    <div><p style="font-size:14px;font-weight:600;margin-bottom:6px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
+    <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
   h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
