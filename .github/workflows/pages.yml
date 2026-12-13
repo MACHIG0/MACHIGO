@@ -24,8 +24,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # La app se publica en la raíz (/MACHIGO/) y también en /MACHIGO/app/,
+      # porque muchos teléfonos tienen guardada o instalada esa dirección.
+      - name: Preparar el sitio
+        run: |
+          mkdir -p _site/app
+          cp -r app/. _site/
+          cp -r app/. _site/app/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: app
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
