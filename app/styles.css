@@ -406,3 +406,5 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .vsrc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vsrc i{display:block;height:12px;width:var(--w);min-width:4px;background:#065F46;border-radius:0 4px 4px 0}
 .vsrc b{font-variant-numeric:tabular-nums}
+.vqr{border:2px solid #065F46}
+.vqrico{flex:none;width:52px;height:52px;border-radius:14px;background:#065F46;color:#FBBF24;display:grid;place-items:center;font-size:30px;line-height:1}

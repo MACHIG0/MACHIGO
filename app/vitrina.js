@@ -84,6 +84,80 @@ function rr() {
 }
 const goTop = () => { rr.top = true; window.scrollTo(0, 0); };
 
+/* ---------- QR por negocio ---------- */
+const APP_URL = 'https://machig0.github.io/MACHIGO/';
+const bizLink = b => `${APP_URL}?v=n${b.id}&ref=qr-negocio`;
+let qrLib = null;
+const loadQR = () => qrLib || (qrLib = new Promise((ok, ko) => {
+  if (window.qrcode) return ok(window.qrcode);
+  const s = document.createElement('script'); s.src = 'vendor/qrcode.js';
+  s.onload = () => window.qrcode ? ok(window.qrcode) : ko(new Error('No se pudo preparar el QR.'));
+  s.onerror = () => { qrLib = null; s.remove(); ko(new Error('No se pudo cargar el generador de QR. Revisa tu conexión.')); };
+  document.head.append(s);
+}));
+const loadImg = (src, cors) => new Promise(ok => { const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+function rrect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+function wrapText(x, text, maxW, maxLines) {
+  const words = String(text).split(/\s+/), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
+  return lines;
+}
+async function qrPoster(b) {
+  const qr = await loadQR(); const q = qr(0, 'H'); q.addData(bizLink(b)); q.make();
+  const W = 1240, H = 1748, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), sans = 'Inter, "Segoe UI", Roboto, system-ui, sans-serif', serif = '"DM Serif Display", Georgia, "Times New Roman", serif';
+  const g = x.createRadialGradient(W / 2, H * .38, 80, W / 2, H * .45, 1100); g.addColorStop(0, '#0b7a5a'); g.addColorStop(.55, '#065F46'); g.addColorStop(1, '#033d2d');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(236,253,245,.14)'; for (let yy = 38; yy < H; yy += 76) for (let xx = 38; xx < W; xx += 76) { x.beginPath(); x.arc(xx, yy, 2.6, 0, 7); x.fill(); }
+  const [icon, logo] = await Promise.all([loadImg('icons/icon-512.png'), b.logo_url ? loadImg(b.logo_url, true) : null]);
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  // marca
+  x.font = `800 50px ${sans}`; const brand = 'Vitrina MachiGo', bw = x.measureText(brand).width, bx = W / 2 - (bw + 90) / 2;
+  if (icon) { x.save(); rrect(x, bx, 70, 72, 72, 18); x.clip(); x.drawImage(icon, bx, 70, 72, 72); x.restore(); }
+  x.fillStyle = '#fff'; x.textAlign = 'left'; x.fillText(brand, bx + 90, 124); x.textAlign = 'center';
+  // logo del negocio
+  const L = 190, ly = 190;
+  x.save(); x.beginPath(); x.arc(W / 2, ly + L / 2, L / 2 + 8, 0, 7); x.fillStyle = '#FBBF24'; x.fill(); x.beginPath(); x.arc(W / 2, ly + L / 2, L / 2, 0, 7); x.fillStyle = '#fff'; x.fill(); x.clip();
+  if (logo) { const s = Math.max(L / logo.width, L / logo.height); x.drawImage(logo, W / 2 - logo.width * s / 2, ly + L / 2 - logo.height * s / 2, logo.width * s, logo.height * s); }
+  else { x.font = `110px ${sans}`; x.textBaseline = 'middle'; x.fillStyle = '#065F46'; x.fillText(CAT[b.category] ? CAT[b.category][0] : '🛍️', W / 2, ly + L / 2 + 6); x.textBaseline = 'alphabetic'; }
+  x.restore();
+  // nombre
+  x.fillStyle = '#fff'; let fs = 104; x.font = `400 ${fs}px ${serif}`;
+  let lines = wrapText(x, b.name, W - 160, 2); while (lines.some(l => x.measureText(l).width > W - 160) && fs > 60) { fs -= 6; x.font = `400 ${fs}px ${serif}`; lines = wrapText(x, b.name, W - 160, 2); }
+  let y = ly + L + 40 + fs * .85; lines.forEach(l => { x.fillText(l, W / 2, y); y += fs * 1.02; });
+  x.fillStyle = '#FBBF24'; x.font = `700 46px ${sans}`; x.fillText(isFull(b) ? 'Escanea y pide desde tu teléfono' : 'Escanea y mira nuestra vitrina', W / 2, y + 22);
+  // QR
+  const top = y + 80, box = 640, bx2 = (W - box) / 2;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 50; x.shadowOffsetY = 24; rrect(x, bx2 - 12, top - 12, box + 24, box + 24, 60); x.fillStyle = '#FBBF24'; x.fill(); x.restore();
+  rrect(x, bx2, top, box, box, 50); x.fillStyle = '#fff'; x.fill();
+  const n = q.getModuleCount(), pad = 44, cell = (box - pad * 2) / n;
+  x.fillStyle = '#065F46';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(Math.floor(bx2 + pad + k * cell), Math.floor(top + pad + r * cell), Math.ceil(cell), Math.ceil(cell));
+  if (icon) { const s = box * .2, cx = bx2 + box / 2 - s / 2, cy = top + box / 2 - s / 2, p = s * .12; rrect(x, cx - p, cy - p, s + 2 * p, s + 2 * p, (s + 2 * p) * .22); x.fillStyle = '#fff'; x.fill(); x.save(); rrect(x, cx, cy, s, s, s * .22); x.clip(); x.drawImage(icon, cx, cy, s, s); x.restore(); }
+  // pie
+  const py = top + box + 70; x.font = `800 46px ${sans}`; const t = '📱 APUNTA LA CÁMARA AQUÍ', tw = x.measureText(t).width + 80;
+  x.save(); x.translate(W / 2, py); x.rotate(-.03); rrect(x, -tw / 2, -50 + 8, tw, 96, 26); x.fillStyle = '#052e24'; x.fill(); rrect(x, -tw / 2, -50, tw, 96, 26); x.fillStyle = '#FBBF24'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#052e24'; x.stroke();
+  x.fillStyle = '#052e24'; x.textBaseline = 'middle'; x.fillText(t, 0, 0); x.restore(); x.textBaseline = 'alphabetic';
+  x.fillStyle = '#ECFDF5'; x.font = `600 38px ${sans}`;
+  x.fillText(isFull(b) ? '🏍️ Delivery MachiGo hasta tu puerta' : '🕒 Horario · 📍 Ubicación · 💬 Contacto', W / 2, py + 120);
+  x.fillStyle = '#A7F3D0'; x.font = `600 32px ${sans}`; x.fillText('machig0.github.io/MACHIGO', W / 2, H - 60);
+  return c;
+}
+async function qrDownload(b) {
+  toast('Preparando tu QR…');
+  const c = await qrPoster(b);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const name = 'QR-' + (String(b.name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'negocio') + '.png';
+  const file = new File([blob], name, { type: 'image/png' });
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: b.name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Listo: se descargó el cartel con tu QR.', 'ok');
+}
+
 /* ---------- Carga ---------- */
 async function loadList() {
   const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
@@ -132,6 +206,11 @@ async function loadMineTab() {
 async function load() {
   subMyOrders();
   await Promise.all([st.tab === 'shop' || !st.loaded ? loadList() : null, st.tab === 'mine' || !st.mineLoaded ? loadMine() : null, st.tab === 'orders' || !st.ordersLoaded ? loadOrders() : null]);
+  if (st.openId) {
+    const id = st.openId; st.openId = null;
+    try { const u = new URL(location.href); u.searchParams.delete('v'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* sin cambio */ }
+    st.tab = 'shop'; await openBiz(id); return;
+  }
   if (st.tab === 'shop' && st.biz) await openBiz(st.biz.id, true);
   if (st.tab === 'mine') await loadMineTab();
   rr();
@@ -469,7 +548,10 @@ function productsHTML() {
 }
 function infoHTML() {
   const b = st.mine, h = b.hours || {}, days = Array.isArray(h.d) ? h.d : [1, 2, 3, 4, 5, 6];
-  return `<div class="card"><h3>Logo y portada</h3><div class="row wrap2">
+  return `<div class="card vqr"><div class="row" style="justify-content:flex-start;gap:14px"><span class="vqrico" aria-hidden="true">▦</span><div><h3>Tu QR para el local</h3><p class="mut small">Imprímelo y pégalo en el mostrador, la puerta o las mesas. Al escanearlo, tus clientes llegan directo a tu vitrina${isFull(b) ? ' y te pueden pedir' : ''}.</p></div></div>
+      ${b.status !== 'activo' ? '<p class="small">Tu QR funcionará cuando MachiGo apruebe tu negocio.</p>' : ''}
+      <div class="row wrap2"><button type="button" class="btn2" data-a="vqr" data-v="${b.id}">📥 Descargar cartel con QR</button><button type="button" class="btn3" data-a="copy" data-v="${esc(bizLink(b))}">Copiar enlace</button></div></div>
+    <div class="card"><h3>Logo y portada</h3><div class="row wrap2">
       <label class="btn3 file">Cambiar logo<input type="file" accept="image/*" data-vup="logo"></label>
       <label class="btn3 file">Cambiar portada<input type="file" accept="image/*" data-vup="cover"></label></div>
       ${b.cover_url ? `<img class="vcover" src="${esc(b.cover_url)}" alt="">` : '<p class="mut small">La portada es una foto ancha de tu local o tus productos.</p>'}</div>
@@ -548,7 +630,7 @@ function adminHTML() {
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}</p>
-      <div class="row wrap2"><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+      <div class="row wrap2"><button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
         <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
@@ -739,6 +821,11 @@ panel.addEventListener('click', async e => {
     try { const ll = await locate(); const i = panel.querySelector('#' + (b.dataset.f || 'vanew') + ' [name=ll]'); if (i) i.value = ll[0].toFixed(6) + ', ' + ll[1].toFixed(6); toast('Ubicación lista.', 'ok'); } catch (err) { toast(err.message, 'err'); }
     b.textContent = txt;
   }
+  else if (a === 'vqr') {
+    const x = (st.mine && st.mine.id === +v ? st.mine : null) || st.aBiz.find(y => y.id === +v) || st.list.find(y => y.id === +v);
+    if (!x) return;
+    b.disabled = true; try { await qrDownload(x); } catch (err) { toastErr(err); } b.disabled = false;
+  }
   else if (a === 'vaedit') { st.aEdit = st.aEdit === +v ? null : +v; st.aOwner = null; M.render(); }
   else if (a === 'vanopic') {
     const [id, k] = v.split('|'); const x = st.aBiz.find(y => y.id === +id); const old = x && x[k + '_url'];
@@ -867,6 +954,6 @@ panel.addEventListener('submit', async e => {
 return {
   html, load, loadAdmin, adminHTML,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
-  route: q => { if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
+  route: q => { const m = /^n(\d+)$/.exec(q || ''); if (m) { st.tab = 'shop'; st.openId = +m[1]; return true; } if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
 };
 };
