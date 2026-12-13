@@ -412,3 +412,8 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 /* Aviso de sin conexión */
 #netbar{position:fixed;left:0;right:0;top:0;z-index:2100;background:#B45309;color:#fff;font-size:13px;font-weight:600;text-align:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;transform:translateY(-100%);transition:transform .25s}
 #netbar.on{transform:none}
+
+/* Cupón de bienvenida */
+.welcup{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;border:2px dashed var(--acc);background:#FFFBEB;color:#78350F;border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer}
+.welcup b{font-size:15px}.welcup span{font-size:13px}
+.welcup.on{border-style:solid;border-color:#34D399;background:#ECFDF5;color:#065F46;cursor:default}

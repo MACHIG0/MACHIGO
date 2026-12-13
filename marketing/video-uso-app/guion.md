@@ -19,7 +19,7 @@ Estilo: el mismo de los otros videos. Subtítulos palabra por palabra, píldoras
 | 3 | Arriba eliges: Viaje, si vas tú; o Envío o delivery, si vamos a llevar algo. | Toque en "Viaje" · toque en "Envío o delivery" |
 | 4 | Toca dónde te recogemos: usa tu ubicación o marca en el mapa. Después escribe pa' dónde vas. | 📍 ¿Dónde te recogemos? · ¿A dónde vas? |
 | 5 | Escoge moto o carro. Ahí mismo ves el precio, en dólares y en bolívares, antes de pedir. ¡Sin sorpresas! | Moto / Carro · precio $ y Bs · ✓ SIN SORPRESAS |
-| 6 | Elige cómo pagas: efectivo o pago móvil. ¿Tienes un cupón? Lo escribes y le das a Aplicar. | 💵 Efectivo · 📱 Pago Móvil · 🎟️ Cupón |
+| 6 | Elige cómo pagas: efectivo o pago móvil. Y si es tu primer viaje, toca el cupón MACHIQUES50: ¡pagas la mitad! | 💵 Efectivo · 📱 Pago Móvil · 🎁 MACHIQUES50 · −50% PRIMER VIAJE |
 | 7 | Toca Pedir, y cuando te pregunte, dale a Permitir las notificaciones. Así te avisamos aunque tengas el teléfono bloqueado. | Botón "Pedir" · ventana "Permitir" · 🔔 |
 | 8 | En segundos un conductor acepta. Ves su foto, su placa y sus estrellas, y lo ves venir en el mapa. | Tarjeta del conductor · ⭐ · moto moviéndose |
 | 9 | Cuando llega, te suena el teléfono. ¡Ya no tienes que estar pendiente de la ventana! | 🔔 "¡Tu conductor llegó!" · sonido de corneta |
@@ -48,6 +48,7 @@ Estilo: el mismo de los otros videos. Subtítulos palabra por palabra, píldoras
 
 **Video A (clientes):**
 🏍️ ¿Primera vez en MachiGo? Así pides tu viaje en menos de un minuto: eliges a dónde vas, ves el precio antes de pedir, ves quién te busca y te avisamos cuando llega.
+🎁 Tu primer viaje a mitad de precio con el cupón MACHIQUES50.
 👉 https://machig0.github.io/MACHIGO/?ref=tutorial-cliente
 #Machiques #MachiquesDePerijá #Zulia #MachiGo #Mototaxi #Delivery
 
