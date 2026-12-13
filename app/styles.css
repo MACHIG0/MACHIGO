@@ -419,3 +419,7 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .welcup{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;border:2px dashed var(--acc);background:#FFFBEB;color:#78350F;border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer}
 .welcup b{font-size:15px}.welcup span{font-size:13px}
 .welcup.on{border-style:solid;border-color:#34D399;background:#ECFDF5;color:#065F46;cursor:default}
+.cwarn{display:flex;flex-direction:column;gap:6px;border-radius:14px;padding:12px 14px;background:#FFFBEB;border:1.5px solid #FBBF24;color:#78350F}
+.cwarn b{font-size:15px}.cwarn span{font-size:14px;line-height:1.4}
+.cwarn.bad{background:#FEF3F2;border-color:#F97066;color:#912018}
+.cwarn.ask{border-width:2px}.cwarn .chips{margin:2px 0 4px}.cwarn .row{gap:8px}

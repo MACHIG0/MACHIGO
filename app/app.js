@@ -376,7 +376,7 @@ const S = {
   accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false, places: [], oauto: false, dauto: false,
   aPlaces: [], aPin: null, honks: [], aHonks: [], honkLeft: null, honkTrip: null, honkWait: false,
   code: '', codeInput: '', cupMsg: '', quote: null, locErr: '',
-  trip: null, tDriver: null, tDriverP: null, done: null, stars: 0, history: [], sos: false,
+  trip: null, tDriver: null, tDriverP: null, done: null, cst: null, cAsk: '', cWhy: '', stars: 0, history: [], sos: false,
   // conductor
   dTrip: null, dPass: null, open: [], me: null, earn: { n: 0, total: 0, com: 0 },
   // admin
@@ -521,6 +521,7 @@ async function loadPassenger() {
   const { data: h } = await sb.from('trips').select('*').eq('passenger_id', id).in('status', ['completado', 'cancelado'])
     .order('created_at', { ascending: false }).limit(5);
   S.history = h || [];
+  const cs = await sb.rpc('my_cancel_status'); S.cst = cs.data || null;
   if (!S.trip && !S.origin) useGps(false);
   if (S.view === 'p') render();
 }
@@ -648,8 +649,27 @@ function pHint() {
   if (S.pick === 'dest' || !S.dest) return env ? 'Toca el mapa donde entregamos' : 'Toca el mapa para elegir tu destino';
   return '';
 }
+function cLock() {
+  const u = S.cst && S.cst.blocked_until; if (!u || new Date(u) <= Date.now()) return '';
+  const d = new Date(u), same = d.toDateString() === new Date().toDateString();
+  return (same ? 'hoy' : d.toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric' })) + ' a las ' + d.toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '');
+}
+const canCancel = t => t.status === 'buscando' || (t.status === 'aceptado' && !(isEnv(t) && +t.purchase_amount > 0));
+const WHY = ['Me equivoqué al pedir', 'Tarda mucho', 'Ya no lo necesito', 'Conseguí otro transporte'];
+function cancelAsk(t) {
+  const pts = (S.cst && +S.cst.points) || 0, w = t.status === 'aceptado' ? 2 : 1, after = pts + w;
+  const who = isEnv(t) ? 'repartidor' : 'conductor';
+  return `<div class="cwarn ask" role="alertdialog" aria-label="Cancelar">
+    <b>${t.status === 'aceptado' ? `⚠️ Tu ${who} ya va en camino` : '¿Seguro que quieres cancelar?'}</b>
+    <span>${t.status === 'aceptado' ? `Ya salió hacia ti: cancelar ahora le hace perder tiempo y gasolina. Esta cancelación cuenta <b>2 puntos</b>.` : 'Ya avisamos a los conductores. Esta cancelación cuenta <b>1 punto</b>.'}
+    ${after >= 3 ? ' <b>Con esta llegas a 3 puntos y no podrás pedir por 24 horas.</b>' : ` Con 3 puntos en un día tu cuenta queda en pausa 24 horas (tendrías ${after}).`}</span>
+    <p class="small" style="font-weight:600">¿Por qué cancelas?</p>
+    <div class="chips">${WHY.map(r => `<button type="button" class="chip" data-a="cwhy" data-v="${esc(r)}" aria-pressed="${S.cWhy === r}">${r}</button>`).join('')}</div>
+    <div class="row"><button type="button" class="btn" data-a="cancelno" style="flex:1.4">${t.status === 'aceptado' ? `Esperar a mi ${who}` : 'Seguir esperando'}</button><button type="button" class="btn3 danger" data-a="cancelok" ${S.cWhy ? '' : 'disabled'}>Sí, cancelar</button></div></div>`;
+}
 async function pedir() {
   if (!S.origin || !S.dest || S.busy) return;
+  S.confirm = null;
   if (!S.pushOn) enablePush('quiet');
   const env = S.svc === 'envio';
   if (env && S.pkgDesc.trim().length < 2) { toast('Cuéntanos qué vamos a llevar.', 'err'); const i = $('#pkgdesc'); if (i) i.focus(); return; }
@@ -663,7 +683,7 @@ async function pedir() {
     p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null
   });
   S.busy = false;
-  if (error) { toastErr(error); renderPanel(); return; }
+  if (error) { toastErr(error); const cs = await sb.rpc('my_cancel_status'); if (cs.data) S.cst = cs.data; renderPanel(); return; }
   sfx('ok');
   S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
   S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = '';
@@ -719,7 +739,9 @@ function pHTML() {
       : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
-      ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>' : '<button type="button" class="btn3 danger" data-a="cancel">Cancelar viaje</button>'}</div>`;
+      ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>' : canCancel(t) ? `<button type="button" class="btn3 danger" data-a="cancel">${isEnv(t) ? 'Cancelar envío' : 'Cancelar viaje'}</button>` : ''}</div>`;
+    if (!canCancel(t) && t.status !== 'en_viaje') h += `<p class="note">${t.status === 'llego' ? `Tu ${isEnv(t) ? 'repartidor' : 'conductor'} ya llegó y te está esperando. Si hay un problema, llámalo o escríbele.` : 'El repartidor ya va a comprar tu pedido, por eso no se puede cancelar desde la app. Si hay un problema, llámalo.'}</p>`;
+    else if (S.cAsk === t.id + t.status) h += cancelAsk(t);
     if (S.sos) h += '<p class="bad">Emergencias en Venezuela: llama al 911. Comparte tu viaje con un familiar.</p><a class="btn danger" style="background:var(--bad);color:#fff" href="tel:911">Llamar al 911</a>';
     return h + '</div>';
   }
@@ -752,7 +774,13 @@ function pHTML() {
     <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
-  h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
+  const lock = cLock();
+  if (lock) h += `<div class="cwarn bad" role="alert"><b>⏸️ Tu cuenta está en pausa</b><span>Cancelaste varios pedidos seguidos. Podrás pedir de nuevo ${esc(lock)}. Si fue un error, escríbele a MachiGo.</span></div>`;
+  else if (S.cst && +S.cst.points > 0) h += `<div class="cwarn" role="status"><b>⚠️ Llevas ${S.cst.points} de 3 puntos por cancelar</b><span>Si llegas a 3, no podrás pedir por 24 horas. Pide solo cuando estés listo.</span></div>`;
+  if (S.confirm === 'pedir' && !lock) h += `<div class="cwarn ask" role="alertdialog" aria-label="Confirmar pedido"><b>¿Confirmas tu ${env ? 'envío' : 'viaje'} por ${q ? fx(q.total) : ''}?</b>
+    <span>Al confirmar avisamos a los conductores y uno sale hacia ti. Pide solo si de verdad lo necesitas: <b>cancelar después afecta tu cuenta</b>.</span>
+    <div class="row"><button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.4">Sí, ${env ? 'pedir envío' : 'pedir ' + VEH[S.veh].toLowerCase()}</button></div></div>`;
+  else h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy && !lock ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
   if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos servicios</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
   h += accountHTML() + helpCard();
   return h + '</div>';
@@ -1043,6 +1071,7 @@ async function loadAdmin() {
     ]);
     if (t.error) toastErr(t.error);
     S.aTrips = t.data || [];
+    const cr = await sb.rpc('admin_cancel_report'); S.aCancels = cr.data || [];
     const r = st.data || [];
     S.aStats = { n: r.length, total: r.reduce((s, x) => s + +x.total, 0), com: r.reduce((s, x) => s + +x.commission, 0) };
   }
@@ -1182,8 +1211,13 @@ function aHTML() {
     const st = S.aStats || { n: 0, total: 0, com: 0 };
     h += `<h2>Viajes</h2><div class="stats"><div><b>${st.n}</b><span>Completados hoy</span></div><div><b>${fx(st.total)}</b><span>Cobrado hoy</span></div><div><b>${fx(st.com)}</b><span>Comisión hoy</span></div></div>
       <button type="button" class="btn3" data-a="areload">Actualizar</button>
+      ${(S.aCancels || []).length ? `<div class="card"><h3>Clientes que cancelan (7 días)</h3><p class="mut small">1 punto por cancelar buscando, 2 si el conductor ya iba. Con 3 puntos en 24 h no pueden pedir por un día.</p>
+      <div class="list">${S.aCancels.map(c => { const lk = c.blocked_until && new Date(c.blocked_until) > Date.now();
+        return `<div class="it"><div class="row between"><b>${esc(c.full_name || 'Cliente')}</b>${lk ? '<span class="badge x">En pausa</span>' : c.points ? `<span class="badge w">${c.points} ${c.points == 1 ? 'punto' : 'puntos'} hoy</span>` : ''}</div>
+        <p class="mut small">${c.cancels_7d} cancelados · ${c.done_7d} completados${c.phone ? ' · ' + esc(c.phone) : ''}</p>
+        ${lk || c.points ? `<button type="button" class="btn3" data-a="forgive" data-v="${c.id}">${S.confirm === 'f' + c.id ? '¿Seguro? Perdonar' : 'Perdonar (borrar puntos)'}</button>` : ''}</div>`; }).join('')}</div></div>` : ''}
       <div class="list">${S.aTrips.map(t => `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'cancelado' ? 'x' : ACTIVE.includes(t.status) ? 'w' : ''}">${ST[t.status]}</span></div>
-        <p class="mut small">${esc(timeAgo(t.created_at))} · ${esc(t.passenger && t.passenger.full_name || 'Pasajero')}${t.driver ? ' → ' + esc(t.driver.profiles && t.driver.profiles.full_name || '') + ' (' + esc(t.driver.plate) + ')' : ''} · ${kmf(t.distance_km)} · ${PAY[t.payment_method]}${t.coupon_id ? ' · con cupón' : ''}</p>
+        <p class="mut small">${esc(timeAgo(t.created_at))} · ${esc(t.passenger && t.passenger.full_name || 'Pasajero')}${t.driver ? ' → ' + esc(t.driver.profiles && t.driver.profiles.full_name || '') + ' (' + esc(t.driver.plate) + ')' : ''} · ${kmf(t.distance_km)} · ${PAY[t.payment_method]}${t.coupon_id ? ' · con cupón' : ''}${t.cancel_reason ? ' · Motivo: ' + esc(t.cancel_reason) : ''}</p>
         ${ACTIVE.includes(t.status) ? `<button type="button" class="btn3 danger" data-a="acancel" data-v="${t.id}">${S.confirm === 't' + t.id ? '¿Seguro? Cancelar' : 'Cancelar viaje'}</button>` : ''}</div>`).join('') || '<p class="mut">Todavía no hay viajes.</p>'}</div>`;
   }
   return h + '</div>';
@@ -1351,10 +1385,19 @@ panel.addEventListener('click', async e => {
     S.code = c; S.cupMsg = ''; requote();
   }
   else if (a === 'nocup') { S.code = ''; S.codeInput = ''; S.cupMsg = ''; requote(); renderPanel(); }
-  else if (a === 'pedir') pedir();
-  else if (a === 'cancel') {
-    const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id });
-    if (error) toastErr(error); else { unsub('trip'); unsub('tdrv'); S.trip = null; toast('Viaje cancelado.'); await loadPassenger(); }
+  else if (a === 'pedir') { S.confirm = 'pedir'; renderPanel(); }
+  else if (a === 'pedirno') { S.confirm = null; renderPanel(); }
+  else if (a === 'pedirok') pedir();
+  else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; renderPanel(); }
+  else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
+  else if (a === 'cwhy') { S.cWhy = v; renderPanel(); }
+  else if (a === 'cancelok') {
+    if (!S.trip || !S.cWhy) return;
+    b.disabled = true;
+    const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id, p_reason: S.cWhy });
+    S.cAsk = ''; S.cWhy = '';
+    if (error) { toastErr(error); renderPanel(); }
+    else { unsub('trip'); unsub('tdrv'); S.trip = null; toast('Pedido cancelado.'); await loadPassenger(); }
   }
   else if (a === 'share') shareTrip();
   else if (a === 'sos') { S.sos = true; renderPanel(); }
@@ -1413,6 +1456,11 @@ panel.addEventListener('click', async e => {
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
   else if (a === 'areload') loadAdmin();
+  else if (a === 'forgive') {
+    if (S.confirm !== 'f' + v) { S.confirm = 'f' + v; render(); return; }
+    S.confirm = null; const { error } = await sb.rpc('admin_forgive_cancels', { p_user: v });
+    if (error) toastErr(error); else { toast('Listo, ya puede pedir de nuevo.', 'ok'); loadAdmin(); }
+  }
   else if (a === 'dstat') {
     const [id, st] = v.split('|');
     const { error } = await sb.rpc('admin_set_driver_status', { p_driver: id, p_status: st });
