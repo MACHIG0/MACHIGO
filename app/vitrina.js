@@ -60,7 +60,7 @@ const st = {
   mine: null, mineLoaded: false, mTab: 'orders', mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
   regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
   ful: 'delivery', veh: 'moto', dest: null, destLabel: '', phone: '', pay: 'efectivo_usd', dpay: 'efectivo_usd', notes: '', quote: null,
-  aBiz: [], aPays: [], aFilter: 'todos', aOwner: null, aConfirm: null
+  aBiz: [], aPays: [], aFilter: 'todos', aOwner: null, aConfirm: null, aEdit: null
 };
 let cart = (() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || { biz: null, items: {} }; } catch (e) { return { biz: null, items: {} }; } })();
 const saveCart = () => localStorage.setItem(CART_KEY, JSON.stringify(cart));
@@ -519,6 +519,24 @@ async function loadAdmin() {
   st.aBiz = b.data || []; st.aPays = p.data || [];
   st.list = st.aBiz.filter(x => x.status === 'activo');
 }
+function aEditHTML(b, malls) {
+  return `<div class="card soft list vaed"><p style="font-weight:700">Fotos</p>
+    <div class="row wrap2" style="align-items:center"><span class="vlogo xl">${logoIn(b)}</span>
+      <label class="btn3 file">${b.logo_url ? 'Cambiar logo' : 'Subir logo'}<input type="file" accept="image/*" data-vaup="logo" data-id="${b.id}"></label>
+      ${b.logo_url ? `<button type="button" class="btn3 danger" data-a="vanopic" data-v="${b.id}|logo">Quitar logo</button>` : ''}</div>
+    ${b.cover_url ? `<img class="vcover" src="${esc(b.cover_url)}" alt="">` : '<p class="mut small">Sin portada. La portada es una foto ancha del local o sus productos.</p>'}
+    <div class="row wrap2"><label class="btn3 file">${b.cover_url ? 'Cambiar portada' : 'Subir portada'}<input type="file" accept="image/*" data-vaup="cover" data-id="${b.id}"></label>
+      ${b.cover_url ? `<button type="button" class="btn3 danger" data-a="vanopic" data-v="${b.id}|cover">Quitar portada</button>` : ''}</div>
+    <form id="vaedform" class="list" data-id="${b.id}">
+      <label>Nombre<input name="name" required minlength="2" maxlength="80" value="${esc(b.name)}"></label>
+      <div class="grid2"><label>Categoría<select name="category">${catOptions(b.category, true)}</select></label>
+      <label>Centro comercial<select name="mall"><option value="">Ninguno</option>${malls.filter(m => m.id !== b.id).map(m => `<option value="${m.id}" ${b.mall_id === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label></div>
+      <label>Descripción<textarea name="description" maxlength="400" rows="2">${esc(b.description)}</textarea></label>
+      <label>Dirección<input name="address" maxlength="160" value="${esc(b.address)}"></label>
+      <div class="grid2"><label>WhatsApp<input name="phone" type="tel" maxlength="14" value="${esc(phoneFmt(b.phone))}"></label><label>Instagram<input name="instagram" maxlength="60" value="${esc(b.instagram)}"></label></div>
+      <div class="row" style="align-items:flex-end;gap:8px"><label style="flex:1">Coordenadas<input name="ll" value="${b.lat != null ? b.lat + ', ' + b.lng : ''}" placeholder="10.0605, -72.5530"></label><button type="button" class="btn3" data-a="vanewgps" data-f="vaedform" style="flex:none">📍 Estoy aquí</button></div>
+      <button class="btn">Guardar cambios</button></form></div>`;
+}
 function adminHTML() {
   const s = set(), F = st.aFilter;
   const L = st.aBiz.filter(b => F === 'todos' || (F === 'malls' ? b.is_mall : F === 'completo' ? isFull(b) : b.status === F));
@@ -528,13 +546,14 @@ function adminHTML() {
     ${st.aPays.length ? `<div class="card"><h3>Pagos por confirmar</h3>${st.aPays.map(p => `<div class="it"><b>${esc(p.businesses && p.businesses.name)} · ${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}</p>
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
-    <div class="list">${L.map(b => `<div class="it"><div class="row between"><b>${esc(b.name)}</b><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
+    <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}</p>
-      <div class="row wrap2">${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+      <div class="row wrap2"><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
         <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
         <button type="button" class="btn3 danger" data-a="vadel" data-v="${b.id}">${st.aConfirm === b.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div>
+      ${st.aEdit === b.id ? aEditHTML(b, malls) : ''}
       ${st.aOwner === b.id ? `<form id="vaowner" class="fadd" data-id="${b.id}"><label>Correo de la cuenta MachiGo del dueño<input name="email" type="email" placeholder="Vacío para quitar el dueño"></label><button class="btn2">Guardar</button></form>` : ''}</div>`).join('') || '<p class="mut">No hay negocios aquí.</p>'}</div>
     <form id="vanew" class="card list"><h3>Agregar negocio o centro comercial</h3>
       <label>Nombre<input name="name" required minlength="2" maxlength="80"></label>
@@ -566,10 +585,10 @@ async function bizUpdate(patch, msg) {
   if (error) { toastErr(error); return false; }
   st.mine = data; if (msg) toast(msg, 'ok'); rr(); return true;
 }
-async function upMedia(file, max, square, prefix) {
+async function upMedia(file, max, square, prefix, bizId) {
   if (!/^image\//.test(file.type)) throw new Error('Elige una imagen (JPG, PNG o WebP).');
   const blob = await toJpeg(file, max, square);
-  const path = `${st.mine.id}/${prefix}-${Date.now()}.jpg`;
+  const path = `${bizId || st.mine.id}/${prefix}-${Date.now()}.jpg`;
   const { error } = await sb.storage.from(MEDIA).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw error;
   return sb.storage.from(MEDIA).getPublicUrl(path).data.publicUrl;
@@ -604,6 +623,19 @@ panel.addEventListener('change', async e => {
   const el = e.target;
   if (el.id === 'vopen') { st.openNow = el.checked; const l = $('#vlist'); if (l) l.innerHTML = listHTML(); return; }
   if (el.dataset.vf) { st[el.dataset.vf] = el.value; if (el.dataset.vf === 'months') rr(); return; }
+  const ak = el.dataset.vaup;
+  if (ak) {
+    const id = +el.dataset.id, file = el.files && el.files[0]; el.value = ''; if (!file) return;
+    try {
+      toast('Subiendo foto…');
+      const x = st.aBiz.find(y => y.id === id), old = x && x[ak + '_url'];
+      const url = await upMedia(file, ak === 'logo' ? 400 : 1400, ak === 'logo', ak, id);
+      const { error } = await sb.from('businesses').update({ [ak + '_url']: url }).eq('id', id);
+      if (error) { rmMedia(url); throw error; }
+      rmMedia(old); toast(ak === 'logo' ? 'Logo actualizado.' : 'Portada actualizada.', 'ok'); await loadAdmin(); M.render();
+    } catch (err) { toastErr(err); }
+    return;
+  }
   const k = el.dataset.vup; if (!k) return;
   const file = el.files && el.files[0]; el.value = ''; if (!file) return;
   try {
@@ -704,8 +736,14 @@ panel.addEventListener('click', async e => {
   // Admin
   else if (a === 'vanewgps') {
     const txt = b.textContent; b.textContent = 'Ubicando…';
-    try { const ll = await locate(); const i = panel.querySelector('#vanew [name=ll]'); if (i) i.value = ll[0].toFixed(6) + ', ' + ll[1].toFixed(6); toast('Ubicación lista.', 'ok'); } catch (err) { toast(err.message, 'err'); }
+    try { const ll = await locate(); const i = panel.querySelector('#' + (b.dataset.f || 'vanew') + ' [name=ll]'); if (i) i.value = ll[0].toFixed(6) + ', ' + ll[1].toFixed(6); toast('Ubicación lista.', 'ok'); } catch (err) { toast(err.message, 'err'); }
     b.textContent = txt;
+  }
+  else if (a === 'vaedit') { st.aEdit = st.aEdit === +v ? null : +v; st.aOwner = null; M.render(); }
+  else if (a === 'vanopic') {
+    const [id, k] = v.split('|'); const x = st.aBiz.find(y => y.id === +id); const old = x && x[k + '_url'];
+    const { error } = await sb.from('businesses').update({ [k + '_url']: null }).eq('id', +id);
+    if (error) toastErr(error); else { rmMedia(old); toast(k === 'logo' ? 'Logo quitado.' : 'Portada quitada.'); await loadAdmin(); M.render(); }
   }
   else if (a === 'vafilter') { st.aFilter = v; M.render(); }
   else if (a === 'vapay') {
@@ -785,6 +823,19 @@ panel.addEventListener('submit', async e => {
       const { error } = await sb.rpc('admin_set_business_owner', { p_business: +f.dataset.id, p_email: val('email') });
       lock(false); if (error) throw error;
       toast(val('email') ? 'Dueño asignado.' : 'Dueño quitado.', 'ok'); st.aOwner = null; await loadAdmin(); M.render();
+    } else if (f.id === 'vaedform') {
+      let lat = null, lng = null;
+      if (val('ll')) { const m = val('ll').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); if (!m) throw new Error('Escribe las coordenadas como 10.0605, -72.5530'); lat = +m[1]; lng = +m[2]; }
+      const phone = normPhone(val('phone'));
+      if (phone && !/^04\d{9}$/.test(phone)) throw new Error('Escribe el WhatsApp como 0414-1234567.');
+      const mallCat = val('category') === 'centro_comercial';
+      lock(true);
+      const { error } = await sb.from('businesses').update({
+        name: val('name'), category: val('category'), is_mall: mallCat, mall_id: !mallCat && val('mall') ? +val('mall') : null,
+        description: val('description') || null, address: val('address') || null, phone: phone || null, instagram: igClean(val('instagram')) || null, lat, lng
+      }).eq('id', +f.dataset.id);
+      lock(false); if (error) throw error;
+      toast('Cambios guardados.', 'ok'); st.aEdit = null; await loadAdmin(); M.render();
     } else if (f.id === 'vanew') {
       let lat = null, lng = null;
       if (val('ll')) { const m = val('ll').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); if (!m) throw new Error('Escribe las coordenadas como 10.0605, -72.5530'); lat = +m[1]; lng = +m[2]; }
