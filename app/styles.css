@@ -423,3 +423,6 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .cwarn b{font-size:15px}.cwarn span{font-size:14px;line-height:1.4}
 .cwarn.bad{background:#FEF3F2;border-color:#F97066;color:#912018}
 .cwarn.ask{border-width:2px}.cwarn .chips{margin:2px 0 4px}.cwarn .row{gap:8px}
+
+.cdbar{height:6px;border-radius:3px;background:#FDE68A;overflow:hidden;margin-top:-4px}.cdbar i{display:block;height:100%;background:#DC2626;transition:width .2s linear}
+.cdbtn .cdn{font-variant-numeric:tabular-nums}

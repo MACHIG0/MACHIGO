@@ -360,9 +360,19 @@ function distKm(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.25;
 }
+// Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
+const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
+const h12 = x => { const m = hm(x), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+function nightPct() {
+  const s = S.settings || {}, pct = Number(s.night_pct || 0); if (!pct || !s.night_from || !s.night_to) return 0;
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':');
+  const n = +h * 60 + +m, a = hm(s.night_from), b = hm(s.night_to);
+  return (a <= b ? n >= a && n < b : n >= a || n < b) ? pct : 0;
+}
+const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
 function estPrice(v, km) {
   const f = S.fares.find(x => x.vehicle_type === v);
-  return f ? Math.max(+f.minimum, +f.base + +f.per_km * km) : null;
+  return f ? Math.max(+f.minimum, +f.base + +f.per_km * km) * (1 + nightPct() / 100) : null;
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
@@ -654,18 +664,30 @@ function cLock() {
   const d = new Date(u), same = d.toDateString() === new Date().toDateString();
   return (same ? 'hoy' : d.toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric' })) + ' a las ' + d.toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '');
 }
-const canCancel = t => t.status === 'buscando' || (t.status === 'aceptado' && !(isEnv(t) && +t.purchase_amount > 0));
+// Cancelar: libre durante 30 s después de pedir; luego no. Si nadie acepta en 10 min, se puede retirar la búsqueda.
+const CW = 30000, LATE = 600000;
+const tAge = t => Date.now() - (Date.parse(t.created_at) + (S.skew || 0));
+const cdLeft = t => Math.max(0, CW - tAge(t));
+const lateOk = t => t.status === 'buscando' && tAge(t) >= LATE;
+const canCancel = t => ['buscando', 'aceptado', 'llego'].includes(t.status) && (cdLeft(t) > 0 || lateOk(t));
+const cdKey = t => t ? t.id + t.status + canCancel(t) : '';
+setInterval(() => {
+  const t = S.trip; if (!t || S.view !== 'p') return;
+  const k = cdKey(t);
+  if (k !== S.cdk) { S.cdk = k; if (!canCancel(t)) S.cAsk = ''; renderPanel(); return; }
+  const left = cdLeft(t), n = panel.querySelector('.cdn'), bar = panel.querySelector('.cdbar i');
+  if (n) n.textContent = Math.ceil(left / 1000);
+  if (bar) bar.style.width = (left / CW * 100) + '%';
+}, 200);
 const WHY = ['Me equivoqué al pedir', 'Tarda mucho', 'Ya no lo necesito', 'Conseguí otro transporte'];
 function cancelAsk(t) {
-  const pts = (S.cst && +S.cst.points) || 0, w = t.status === 'aceptado' ? 2 : 1, after = pts + w;
-  const who = isEnv(t) ? 'repartidor' : 'conductor';
+  const late = cdLeft(t) <= 0;
   return `<div class="cwarn ask" role="alertdialog" aria-label="Cancelar">
-    <b>${t.status === 'aceptado' ? `⚠️ Tu ${who} ya va en camino` : '¿Seguro que quieres cancelar?'}</b>
-    <span>${t.status === 'aceptado' ? `Ya salió hacia ti: cancelar ahora le hace perder tiempo y gasolina. Esta cancelación cuenta <b>2 puntos</b>.` : 'Ya avisamos a los conductores. Esta cancelación cuenta <b>1 punto</b>.'}
-    ${after >= 3 ? ' <b>Con esta llegas a 3 puntos y no podrás pedir por 24 horas.</b>' : ` Con 3 puntos en un día tu cuenta queda en pausa 24 horas (tendrías ${after}).`}</span>
-    <p class="small" style="font-weight:600">¿Por qué cancelas?</p>
+    <b>${late ? '¿Retirar la búsqueda?' : '¿Seguro que quieres cancelar?'}</b>
+    <span>${late ? 'Nadie ha aceptado todavía. Puedes retirar el pedido sin penalización.' : 'Estás dentro de los 30 segundos: puedes cancelar sin penalización.'}</span>
+    <p class="small" style="font-weight:600">¿Por qué cancelas? (opcional)</p>
     <div class="chips">${WHY.map(r => `<button type="button" class="chip" data-a="cwhy" data-v="${esc(r)}" aria-pressed="${S.cWhy === r}">${r}</button>`).join('')}</div>
-    <div class="row"><button type="button" class="btn" data-a="cancelno" style="flex:1.4">${t.status === 'aceptado' ? `Esperar a mi ${who}` : 'Seguir esperando'}</button><button type="button" class="btn3 danger" data-a="cancelok" ${S.cWhy ? '' : 'disabled'}>Sí, cancelar</button></div></div>`;
+    <div class="row"><button type="button" class="btn" data-a="cancelno" style="flex:1.4">No, seguir</button><button type="button" class="btn3 danger" data-a="cancelok">Sí, cancelar</button></div></div>`;
 }
 async function pedir() {
   if (!S.origin || !S.dest || S.busy) return;
@@ -685,7 +707,7 @@ async function pedir() {
   S.busy = false;
   if (error) { toastErr(error); const cs = await sb.rpc('my_cancel_status'); if (cs.data) S.cst = cs.data; renderPanel(); return; }
   sfx('ok');
-  S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
+  S.skew = Date.now() - Date.parse(data.created_at); S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
   S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = '';
   await watchTrip(); render();
 }
@@ -739,9 +761,14 @@ function pHTML() {
       : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
-      ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>' : canCancel(t) ? `<button type="button" class="btn3 danger" data-a="cancel">${isEnv(t) ? 'Cancelar envío' : 'Cancelar viaje'}</button>` : ''}</div>`;
-    if (!canCancel(t) && t.status !== 'en_viaje') h += `<p class="note">${t.status === 'llego' ? `Tu ${isEnv(t) ? 'repartidor' : 'conductor'} ya llegó y te está esperando. Si hay un problema, llámalo o escríbele.` : 'El repartidor ya va a comprar tu pedido, por eso no se puede cancelar desde la app. Si hay un problema, llámalo.'}</p>`;
-    else if (S.cAsk === t.id + t.status) h += cancelAsk(t);
+      ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>'
+        : canCancel(t) && cdLeft(t) > 0 ? `<button type="button" class="btn3 danger cdbtn" data-a="cancel">${isEnv(t) ? 'Cancelar envío' : 'Cancelar viaje'} · <b class="cdn">${Math.ceil(cdLeft(t) / 1000)}</b> s</button>`
+        : canCancel(t) ? '<button type="button" class="btn3 danger" data-a="cancel">Retirar búsqueda</button>'
+        : '<button type="button" class="btn3" disabled aria-disabled="true">🔒 Ya no se puede cancelar</button>'}</div>`;
+    if (t.status !== 'en_viaje' && canCancel(t) && cdLeft(t) > 0) h += `<div class="cdbar" aria-hidden="true"><i style="width:${cdLeft(t) / CW * 100}%"></i></div><p class="mut small">Tienes 30 segundos para cancelar si te equivocaste. Después ya no se puede echar para atrás.</p>`;
+    else if (t.status !== 'en_viaje' && !canCancel(t)) h += `<p class="note">Pasaron los 30 segundos para cancelar: tu ${isEnv(t) ? 'envío' : 'viaje'} sigue en marcha.${t.status === 'buscando' ? ' Si nadie acepta en 10 minutos podrás retirar la búsqueda.' : ` Si hay un problema, llama o escríbele a tu ${isEnv(t) ? 'repartidor' : 'conductor'}.`}</p>`;
+    else if (lateOk(t)) h += '<p class="note">Nadie ha aceptado en 10 minutos. Puedes retirar la búsqueda sin penalización.</p>';
+    if (canCancel(t) && S.cAsk === t.id + t.status) h += cancelAsk(t);
     if (S.sos) h += '<p class="bad">Emergencias en Venezuela: llama al 911. Comparte tu viaje con un familiar.</p><a class="btn danger" style="background:var(--bad);color:#fff" href="tel:911">Llamar al 911</a>';
     return h + '</div>';
   }
@@ -772,13 +799,14 @@ function pHTML() {
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
     <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
-  if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
+  if (nightPct()) h += `<div class="cwarn" role="status"><b>🌙 Tarifa nocturna: +${nightPct()}%</b><span>${esc(nightTxt().replace(/^d/, "D"))} el precio sube un ${nightPct()}%. Ya está incluido en el precio que ves.</span></div>`;
+  if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
   const lock = cLock();
   if (lock) h += `<div class="cwarn bad" role="alert"><b>⏸️ Tu cuenta está en pausa</b><span>Cancelaste varios pedidos seguidos. Podrás pedir de nuevo ${esc(lock)}. Si fue un error, escríbele a MachiGo.</span></div>`;
   else if (S.cst && +S.cst.points > 0) h += `<div class="cwarn" role="status"><b>⚠️ Llevas ${S.cst.points} de 3 puntos por cancelar</b><span>Si llegas a 3, no podrás pedir por 24 horas. Pide solo cuando estés listo.</span></div>`;
   if (S.confirm === 'pedir' && !lock) h += `<div class="cwarn ask" role="alertdialog" aria-label="Confirmar pedido"><b>¿Confirmas tu ${env ? 'envío' : 'viaje'} por ${q ? fx(q.total) : ''}?</b>
-    <span>Al confirmar avisamos a los conductores y uno sale hacia ti. Pide solo si de verdad lo necesitas: <b>cancelar después afecta tu cuenta</b>.</span>
+    <span>Al confirmar avisamos a los conductores. Tendrás <b>30 segundos para cancelar</b> si te equivocaste; después ya no se puede echar para atrás.</span>
     <div class="row"><button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.4">Sí, ${env ? 'pedir envío' : 'pedir ' + VEH[S.veh].toLowerCase()}</button></div></div>`;
   else h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy && !lock ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
   if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos servicios</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
@@ -1201,6 +1229,11 @@ function aHTML() {
       <div class="grid2"><label>Calificación mínima<input name="uniform_min_rating" type="number" step="0.1" min="1" max="5" value="${s.uniform_min_rating ?? 4.5}"></label>
       <label>Servicios completados<input name="uniform_min_trips" type="number" step="1" min="1" value="${s.uniform_min_trips ?? 20}"></label></div>
       <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
+      <p style="font-weight:700">🌙 Tarifa nocturna</p>
+      <div class="grid3"><label>Aumento %<input name="night_pct" type="number" step="1" min="0" max="200" value="${s.night_pct ?? 20}"></label>
+      <label>Desde<input name="night_from" type="time" value="${String(s.night_from || '23:30').slice(0, 5)}"></label>
+      <label>Hasta<input name="night_to" type="time" value="${String(s.night_to || '05:00').slice(0, 5)}"></label></div>
+      <p class="mut small">Pon 0 % para desactivarla. Hora de Venezuela.</p>
       <p style="font-weight:700">Cobro de comisiones</p>
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de MachiGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
@@ -1392,9 +1425,9 @@ panel.addEventListener('click', async e => {
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
   else if (a === 'cwhy') { S.cWhy = v; renderPanel(); }
   else if (a === 'cancelok') {
-    if (!S.trip || !S.cWhy) return;
+    if (!S.trip) return;
     b.disabled = true;
-    const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id, p_reason: S.cWhy });
+    const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id, p_reason: S.cWhy || null });
     S.cAsk = ''; S.cWhy = '';
     if (error) { toastErr(error); renderPanel(); }
     else { unsub('trip'); unsub('tdrv'); S.trip = null; toast('Pedido cancelado.'); await loadPassenger(); }
@@ -1670,6 +1703,7 @@ panel.addEventListener('submit', async e => {
       ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
+        night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
         debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
         updated_at: new Date().toISOString() }).eq('id', 1)
     ]);
