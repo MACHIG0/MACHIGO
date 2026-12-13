@@ -128,21 +128,21 @@ Para reclutar conductores con carro. Unos 60 s.
 
 ---
 
-## Video F: Promo corta en bucle · "¿Otra vez en la esquina?"
+## Video F: Promo en bucle · "Si vives en Machiques, esto te ha pasado"
 
-Para atraer gente nueva. Unos 30 s, con un gancho cada 8–10 s. La última frase termina en ":" y empalma con la primera, así el video se repite sin corte.
-Lee con energía y ritmo rápido. La primera frase con tono de "¡ay no, otra vez!".
+Formato "3 cosas que te pasan en Machiques" con contador 1/3, 2/3, 3/3 en pantalla para retener a la gente. Unos 35 s, con un gancho cada ~10 s. El final ("Porque, seamos sinceros…") empalma con el inicio.
 
-| # | Seg. | Voz | En pantalla |
-|---|---|---|---|
-| 1 | 0–3 | ¿Otra vez parado en la esquina, con este sol, esperando una moto que no pasa? | 🥵 ☀️ esquina · ⏳ GANCHO 1 |
-| 2 | 3–9 | Con MachiGo la pides desde tu teléfono: ves el precio antes, sin regatear, y te avisamos cuando llega. | App · precio · 🔔 "Tu conductor llegó" |
-| 3 | 9–14 | ¿Se te antojó algo y nadie quiere ir a buscarlo? Pide un envío y te lo llevamos a la puerta. | 🍔 😩 · GANCHO 2 · 📦 Envío o delivery |
-| 4 | 14–20 | ¿Llueve, es de noche o vas cargado? Pide un carro, y comparte tu viaje con tu familia. | 🌧️ 🌙 🛍️ · 🚗 · Compartir viaje |
-| 5 | 20–25 | ¿Sin efectivo? Paga con pago móvil. ¡Y tu primer viaje te sale a mitad de precio! | 📲 · GANCHO 3 · 🎁 MACHIQUES50 −50% |
-| 6 | 25–30 | Descarga MachiGo, para que nunca más te pregunten: | Logo · machig0.github.io/MACHIGO · (empalma con la escena 1) |
+| # | Voz | En pantalla y sonido |
+|---|---|---|
+| 1 | Si vives en Machiques, esto te ha pasado. Y no lo niegues, primo. | Texto gigante, zoom brusco · 🫵 |
+| 2 | Sales bañadito y perfumado… y a los cinco minutos en la esquina pareces que saliste de la piscina. | 1/3 · 🥵☀️💦 gotas cayendo · sonido de chapuzón |
+| 3 | Preguntas cuánto es el pasaje… y cada uno te dice un precio distinto. | 2/3 · 🤔 precios $2 · $3 · $4 que van apareciendo · disco rayado |
+| 4 | Y a las diez de la noche se te antoja una hamburguesa… y en tu casa todos se hacen los dormidos. | 3/3 · 🍔🌙 · 😴😴😴 · grillos |
+| 5 | Con MachiGo pides moto, carro o delivery desde el teléfono. Ves el precio antes de pedir, y te avisa cuando llega. | Corte seco a la app: precio, aviso "Tu conductor llegó" |
+| 6 | ¡Y tu primer viaje te sale a mitad de precio con MACHIQUES50! | 🎁 sello −50% · sonido de caja registradora |
+| 7 | Descarga MachiGo. Porque, seamos sinceros… | Logo y enlace, y vuelve al plano inicial |
 
 **Descripción sugerida:**
-🥵 ¿Cansado de esperar en la esquina? Pide moto, carro o delivery en MachiGo. Precio antes de pedir y primer viaje a mitad de precio con MACHIQUES50.
+¿Cuál de las 3 te ha pasado? 👇 Pide moto, carro o delivery en MachiGo. Precio antes de pedir y primer viaje a mitad de precio con MACHIQUES50.
 👉 https://machig0.github.io/MACHIGO/?ref=promo
 #Machiques #MachiquesDePerijá #Zulia #MachiGo #Mototaxi #Delivery
