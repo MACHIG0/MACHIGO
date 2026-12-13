@@ -56,3 +56,27 @@ Estilo: el mismo de los otros videos. Subtítulos palabra por palabra, píldoras
 🔔 Conductor MachiGo: deja esto listo y no se te escapa ni un viaje. Conectado ✓ Notificaciones ✓ Batería sin restricciones ✓
 👉 https://machig0.github.io/MACHIGO/?ref=tutorial-conductor
 #Machiques #MachiGo #Motorizados #GanaDinero #Zulia
+
+---
+
+## Video C: Negocios · "Carga tu catálogo y empieza a vender"
+
+Para las tiendas que ya se registraron y todavía no tienen productos. Unos 60 s.
+
+| # | Voz | En pantalla |
+|---|---|---|
+| 1 | ¿Ya registraste tu negocio en MachiGo? ¡Te falta un solo paso para empezar a vender! | 🏪 ¡UN SOLO PASO! · vitrina vacía |
+| 2 | Si tu catálogo está vacío, los clientes no te pueden pedir. Vamos a llenarlo. | "Todavía no tiene productos" → ✗ · 🛒 |
+| 3 | Entra a la app, toca Vitrina, y luego Mi negocio. | Pestaña Vitrina · 🏪 Mi negocio |
+| 4 | Toca Catálogo. Escribe el nombre del producto, el precio en dólares y la sección: por ejemplo, Tortas o Bebidas. | Catálogo · nombre · precio $ · sección |
+| 5 | Ponle una buena foto: con luz y de cerca. ¡Una buena foto vende sola! Toca Agregar, y listo. | 📸 · "Agregar al catálogo" · ✓ |
+| 6 | Repite con cada producto. Si algo se te acaba, toca Marcar agotado, y cuando vuelva, Disponible. | Lista de productos · "Marcar agotado" |
+| 7 | En Mis datos, cuando estés en tu local, toca Estoy en el negocio. Así el delivery sabe de dónde buscar. | 📍 "Estoy en el negocio" · ✓ ubicación |
+| 8 | Activa las notificaciones: cada pedido te suena en el teléfono. Lo aceptas, y un motorizado MachiGo lo lleva hasta la puerta del cliente. | 🔔 Pedido nuevo · Aceptar · 🏍️ delivery |
+| 9 | Descarga tu QR y pégalo en el mostrador, para que tus clientes te pidan desde la app. | ▦ QR · cartel en el mostrador |
+| 10 | ¿No tienes tiempo? Mándanos fotos y precios, y te lo cargamos nosotros. MachiGo: Machiques se mueve contigo. | 💬 "Te lo cargamos" · logo |
+
+**Descripción sugerida:**
+🏪 ¿Tienes negocio en Machiques? Carga tu catálogo en MachiGo y recibe pedidos con delivery hasta la puerta del cliente. Primer mes gratis.
+👉 https://machig0.github.io/MACHIGO/?ref=tutorial-negocio
+#Machiques #Emprendedores #MachiGo #Delivery #Zulia
