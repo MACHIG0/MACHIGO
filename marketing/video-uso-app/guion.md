@@ -125,3 +125,24 @@ Para reclutar conductores con carro. Unos 60 s.
 🚗 ¿Tienes carro? Regístrate gratis como conductor MachiGo, recibe viajes cerca de ti y quédate con el 85% de cada viaje.
 👉 https://machig0.github.io/MACHIGO/?ref=tutorial-conductor-carro
 #Machiques #MachiGo #Trabajo #Conductores #Zulia
+
+---
+
+## Video F: Promo corta en bucle · "¿Otra vez en la esquina?"
+
+Para atraer gente nueva. Unos 30 s, con un gancho cada 8–10 s. La última frase termina en ":" y empalma con la primera, así el video se repite sin corte.
+Lee con energía y ritmo rápido. La primera frase con tono de "¡ay no, otra vez!".
+
+| # | Seg. | Voz | En pantalla |
+|---|---|---|---|
+| 1 | 0–3 | ¿Otra vez parado en la esquina, con este sol, esperando una moto que no pasa? | 🥵 ☀️ esquina · ⏳ GANCHO 1 |
+| 2 | 3–9 | Con MachiGo la pides desde tu teléfono: ves el precio antes, sin regatear, y te avisamos cuando llega. | App · precio · 🔔 "Tu conductor llegó" |
+| 3 | 9–14 | ¿Se te antojó algo y nadie quiere ir a buscarlo? Pide un envío y te lo llevamos a la puerta. | 🍔 😩 · GANCHO 2 · 📦 Envío o delivery |
+| 4 | 14–20 | ¿Llueve, es de noche o vas cargado? Pide un carro, y comparte tu viaje con tu familia. | 🌧️ 🌙 🛍️ · 🚗 · Compartir viaje |
+| 5 | 20–25 | ¿Sin efectivo? Paga con pago móvil. ¡Y tu primer viaje te sale a mitad de precio! | 📲 · GANCHO 3 · 🎁 MACHIQUES50 −50% |
+| 6 | 25–30 | Descarga MachiGo, para que nunca más te pregunten: | Logo · machig0.github.io/MACHIGO · (empalma con la escena 1) |
+
+**Descripción sugerida:**
+🥵 ¿Cansado de esperar en la esquina? Pide moto, carro o delivery en MachiGo. Precio antes de pedir y primer viaje a mitad de precio con MACHIQUES50.
+👉 https://machig0.github.io/MACHIGO/?ref=promo
+#Machiques #MachiquesDePerijá #Zulia #MachiGo #Mototaxi #Delivery
