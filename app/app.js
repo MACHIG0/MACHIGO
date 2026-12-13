@@ -295,7 +295,7 @@ async function enablePush(mode) {
 async function disablePush() {
   try { const reg = pushOk() && await swReg(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sb.rpc('remove_push', { p_endpoint: sub.endpoint }); } catch (e) { /* sin conexión */ }
 }
-const pushRow = () => `<div class="row between"><div><p style="font-weight:600">Notificaciones</p><p class="mut small">${S.pushOn ? 'Activadas en este teléfono.' : 'Te avisamos aunque la app esté cerrada.'}</p></div>${S.pushOn ? '<span class="badge">activadas</span>' : '<button type="button" class="btn3" data-a="push" style="flex:none">Activar</button>'}</div>`;
+const pushRow = () => `<div class="row between"><div><p style="font-weight:600">Notificaciones</p><p class="mut small">${S.pushOn ? 'Activadas en este teléfono.' : 'Te avisamos aunque la app esté cerrada.'}</p></div>${S.pushOn ? '<span class="badge" style="flex:none">activadas</span>' : '<button type="button" class="btn3" data-a="push" style="flex:none">Activar</button>'}</div>`;
 const pushCard = () => `<div class="card pushcard"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
   <div><h3>Activa las notificaciones</h3><p class="mut small">Te avisamos de cada pedido nuevo aunque tengas el teléfono bloqueado o la app cerrada.${isIOS && !standalone() ? ' En iPhone, primero agrega MachiGo a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : ''}</p></div></div>
   <button type="button" class="btn" data-a="push">Activar notificaciones</button></div>`;
@@ -720,7 +720,7 @@ function pHTML() {
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>' : '<button type="button" class="btn3 danger" data-a="cancel">Cancelar viaje</button>'}</div>`;
-    if (S.sos) h += '<p class="bad">Emergencias en Venezuela: llama al 911. Comparte tu viaje con un familiar.</p><a class="btn danger" style="background:var(--bad)" href="tel:911">Llamar al 911</a>';
+    if (S.sos) h += '<p class="bad">Emergencias en Venezuela: llama al 911. Comparte tu viaje con un familiar.</p><a class="btn danger" style="background:var(--bad);color:#fff" href="tel:911">Llamar al 911</a>';
     return h + '</div>';
   }
   const km = S.origin && S.dest ? distKm(S.origin, S.dest) : 0;
@@ -1655,7 +1655,7 @@ function catchUp() {
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // no interrumpir si está escribiendo
     if (S.view === 'p' && S.trip) unsub('trip'), unsub('tdrv');
     if (S.view === 'd') { unsub('open'); if (S.dTrip) unsub('dtrip'); }
-    enterView().catch(() => {});
+    enterView().catch(e => console.warn('catchUp', e));
   }, 800);
 }
 window.addEventListener('offline', setNet);

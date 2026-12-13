@@ -273,6 +273,8 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .fadd input{flex:1}
 @media(max-width:420px){.card .pm .pmrow{grid-template-columns:1fr auto;row-gap:2px}.card .pm .pmrow span{grid-column:1/-1}}
 .pushcard{border-color:var(--acc);background:linear-gradient(135deg,var(--acc-soft),var(--card))}
+.pushcard .row{gap:12px;align-items:flex-start}.pushcard .row>div{flex:1;min-width:0}
+.pushcard .uni-ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--acc);color:#052e24}
 
 /* ================= Buscador de direcciones ================= */
 .route{display:flex;gap:12px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--sh2)}
