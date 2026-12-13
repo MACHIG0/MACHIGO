@@ -105,8 +105,31 @@ Deno.serve(async (req) => {
     }));
   }
 
+  if (body.event === 'msg') {
+    if (!['aceptado', 'llego', 'en_viaje'].includes(t.status)) return json({ ok: true, skipped: 'estado' });
+    const { data: m } = await db.from('trip_messages').select('sender, body').eq('id', body.msg).eq('trip_id', t.id).single();
+    if (!m) return json({ ok: true, skipped: 'mensaje' });
+    const toDriver = m.sender === t.passenger_id, to = toDriver ? t.driver_id : t.passenger_id;
+    if (!to) return json({ ok: true, skipped: 'sin destino' });
+    const { data: p } = await db.from('profiles').select('full_name').eq('id', m.sender).single();
+    const who = (p?.full_name ?? '').split(' ')[0] || (toDriver ? 'El pasajero' : 'Tu conductor');
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', to);
+    return json(await send(subs ?? [], {
+      title: `💬 ${who}`, body: String(m.body).slice(0, 140),
+      tag: 'chat-' + t.id, url: toDriver ? './?v=d' : './?v=p', kind: 'status'
+    }));
+  }
+
   if (body.event === 'status') {
-    if (t.status === 'cancelado' && t.cancelled_by === 'pasajero') return json({ ok: true, skipped: 'propio' });
+    if (t.status === 'cancelado' && t.cancelled_by === 'pasajero') {
+      // Avisar al conductor que ya había aceptado
+      if (!t.driver_id) return json({ ok: true, skipped: 'propio' });
+      const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.driver_id);
+      return json(await send(subs ?? [], {
+        title: env ? '❌ El cliente canceló el envío' : '❌ El pasajero canceló el viaje',
+        body: 'Ya no tienes que ir. Quedas libre para otras solicitudes.', tag: 'trip-' + t.id, url: './?v=d', kind: 'status'
+      }));
+    }
     const text: Record<string, [string, string]> = env ? {
       aceptado: ['Un repartidor aceptó tu envío', 'Va a recoger tu pedido.'],
       llego: ['El repartidor llegó a recoger', 'Entrégale el pedido o espera que lo compre.'],

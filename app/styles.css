@@ -426,3 +426,9 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 
 .cdbar{height:6px;border-radius:3px;background:#FDE68A;overflow:hidden;margin-top:-4px}.cdbar i{display:block;height:100%;background:#DC2626;transition:width .2s linear}
 .cdbtn .cdn{font-variant-numeric:tabular-nums}
+.chat h3{margin-bottom:8px}.chatlist{max-height:240px;overflow-y:auto;display:flex;flex-direction:column-reverse;gap:6px;padding:8px;background:#F3F7F5;border-radius:12px;margin-bottom:8px;overscroll-behavior:contain}
+.cmsg{align-self:flex-start;max-width:82%;background:#fff;border:1px solid #DCE7E2;border-radius:14px 14px 14px 4px;padding:7px 11px;font-size:15px;line-height:1.35;word-wrap:break-word}
+.cmsg.me{align-self:flex-end;background:#065F46;color:#fff;border-color:#065F46;border-radius:14px 14px 4px 14px}
+.cmsg small{display:block;font-size:11px;opacity:.65;margin-top:2px;text-align:right}
+.chat .chips{margin-bottom:8px}.chat .chip{font-size:13px;min-height:34px}
+#chatin{flex:1;min-width:0}

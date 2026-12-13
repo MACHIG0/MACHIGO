@@ -672,14 +672,62 @@ const lateOk = t => t.status === 'buscando' && tAge(t) >= LATE;
 const canCancel = t => ['buscando', 'aceptado', 'llego'].includes(t.status) && (cdLeft(t) > 0 || lateOk(t));
 const cdKey = t => t ? t.id + t.status + canCancel(t) : '';
 setInterval(() => {
-  const t = S.trip; if (!t || S.view !== 'p') return;
-  const k = cdKey(t);
-  if (k !== S.cdk) { S.cdk = k; if (!canCancel(t)) S.cAsk = ''; renderPanel(); return; }
+  const t = S.view === 'p' ? S.trip : S.view === 'd' ? S.dTrip : null; if (!t) return;
+  const k = S.view === 'p' ? cdKey(t) : t.id + t.status + (cdLeft(t) > 0);
+  if (k !== S.cdk) { S.cdk = k; if (S.view === 'p' && !canCancel(t)) S.cAsk = ''; renderPanel(); return; }
   const left = cdLeft(t), n = panel.querySelector('.cdn'), bar = panel.querySelector('.cdbar i');
   if (n) n.textContent = Math.ceil(left / 1000);
   if (bar) bar.style.width = (left / CW * 100) + '%';
 }, 200);
 const WHY = ['Me equivoqué al pedir', 'Tarda mucho', 'Ya no lo necesito', 'Conseguí otro transporte'];
+/* ================= Chat pasajero ↔ conductor ================= */
+const CHAT_ST = ['aceptado', 'llego', 'en_viaje'];
+S.chat = { trip: null, msgs: [], unread: 0, busy: false }; S.chatDraft = '';
+function chatSync(t) {
+  const want = t && CHAT_ST.includes(t.status) ? t.id : null;
+  if (S.chat.trip === want) return;
+  unsub('chat'); S.chat = { trip: want, msgs: [], unread: 0, busy: false }; S.chatDraft = '';
+  if (!want) return;
+  const load = async () => {
+    const last = S.chat.msgs.length ? S.chat.msgs[S.chat.msgs.length - 1].id : 0;
+    const { data } = await sb.from('trip_messages').select('*').eq('trip_id', want).gt('id', last).order('id').limit(100);
+    if (S.chat.trip === want) (data || []).forEach(m => chatAdd(m, last > 0));
+  };
+  ch.chat = sb.channel('chat-' + want).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'trip_messages', filter: 'trip_id=eq.' + want }, pl => chatAdd(pl.new, true)).subscribe();
+  timers.chat = setInterval(load, 15000);
+  load();
+}
+const chatBubble = m => `<div class="cmsg${m.sender === uid() ? ' me' : ''}"><span>${esc(m.body)}</span><small>${new Date(m.created_at).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' })}</small></div>`;
+function chatAdd(m, live) {
+  if (!m || m.trip_id !== S.chat.trip || S.chat.msgs.some(x => x.id === m.id)) return;
+  S.chat.msgs.push(m); S.chat.msgs.sort((a, b) => a.id - b.id);
+  const mine = m.sender === uid();
+  if (live && !mine) { sfx('alert'); try { navigator.vibrate && navigator.vibrate(120); } catch (e) { /* nada */ } }
+  const list = panel.querySelector('.chatlist');
+  if (list) { const e = panel.querySelector('.chatlist .empty'); if (e) e.remove(); list.insertAdjacentHTML('afterbegin', chatBubble(m)); list.scrollTop = list.scrollHeight; }
+  else if (S.view === 'p' || S.view === 'd') renderPanel();
+}
+function chatHTML(t, other, driverSide) {
+  chatSync(t);
+  if (!CHAT_ST.includes(t.status)) return '';
+  const env = isEnv(t);
+  const Q = driverSide ? ['Voy en camino', 'Llegué, estoy afuera', '¿Dónde estás exactamente?', 'Dame 5 minutos']
+    : ['Ya voy saliendo', 'Estoy en la puerta', '¿Por dónde vienes?', env ? 'El pedido está listo' : 'Llevo un bolso'];
+  return `<div class="card chat"><h3>💬 Chat con ${esc(other)}</h3>
+    <div class="chatlist" aria-live="polite">${S.chat.msgs.slice().reverse().map(chatBubble).join('') || `<p class="mut small empty">Escríbele para ponerse de acuerdo: dónde esperas, referencias, si tardas un poco…</p>`}</div>
+    <div class="chips">${Q.map(q => `<button type="button" class="chip" data-a="chatq" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <div class="row"><input id="chatin" data-f="chatDraft" value="${esc(S.chatDraft)}" maxlength="300" placeholder="Escribe un mensaje…" autocomplete="off" enterkeyhint="send" aria-label="Mensaje">
+    <button type="button" class="btn2" data-a="chatsend" style="flex:none">Enviar</button></div></div>`;
+}
+async function chatSend(text) {
+  const body = String(text || '').trim(); if (!body || S.chat.busy || !S.chat.trip) return;
+  S.chat.busy = true;
+  const { data, error } = await sb.rpc('send_trip_message', { p_trip: S.chat.trip, p_body: body });
+  S.chat.busy = false;
+  if (error) { toastErr(error); return; }
+  if (text === S.chatDraft) { S.chatDraft = ''; const i = $('#chatin'); if (i) i.value = ''; }
+  chatAdd(data, false);
+}
 function cancelAsk(t) {
   const late = cdLeft(t) <= 0;
   return `<div class="cwarn ask" role="alertdialog" aria-label="Cancelar">
@@ -755,6 +803,7 @@ function pHTML() {
         ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
         ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar los sonidos del conductor' : '🔇 Silenciar los sonidos del conductor'}</button>` : ''}</div>`;
     }
+    h += chatHTML(t, p ? (p.full_name || '').split(' ')[0] || 'tu conductor' : 'tu conductor', false);
     if (isEnv(t)) h += pkgCard(t);
     if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
       ? pmBox('Paga por Pago Móvil al conductor', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
@@ -772,6 +821,7 @@ function pHTML() {
     if (S.sos) h += '<p class="bad">Emergencias en Venezuela: llama al 911. Comparte tu viaje con un familiar.</p><a class="btn danger" style="background:var(--bad);color:#fff" href="tel:911">Llamar al 911</a>';
     return h + '</div>';
   }
+  chatSync(null);
   const km = S.origin && S.dest ? distKm(S.origin, S.dest) : 0;
   const q = S.quote;
   const env = S.svc === 'envio';
@@ -1012,6 +1062,7 @@ function dHTML() {
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
     <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
+  if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
   if (!S.dTrip) h += debtCard(d) + uniCard(d);
   if (S.dTrip) {
@@ -1026,9 +1077,12 @@ function dHTML() {
       <div class="sum"><div><span>Cobrar con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
       <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
       ${p.phone ? `<a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
+      ${t.status === 'en_viaje' ? '' : cdLeft(t) > 0 ? `<div class="cwarn" role="status"><b>⏱️ ${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar · <span class="cdn">${Math.ceil(cdLeft(t) / 1000)}</span> s</b><span>Tiene 30 segundos desde que pidió. Espera a que termine la cuenta antes de salir.</span><div class="cdbar" aria-hidden="true" style="margin-top:4px"><i style="width:${cdLeft(t) / CW * 100}%"></i></div></div>`
+        : `<p class="ok small">✅ ${env ? 'El cliente' : 'El pasajero'} ya no puede cancelar: el ${env ? 'envío' : 'viaje'} es tuyo.</p>`}
       ${t.status === 'llego' && S.honks.length ? honkCard(t) : ''}
       <button type="button" class="btn" data-a="advance" data-v="${next[0]}">${next[1]}</button>
       ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
+    h += chatHTML(t, (p.full_name || '').split(' ')[0] || (env ? 'el cliente' : 'el pasajero'), true);
   } else if (d.online) {
     h += `<h3>Solicitudes esperando (${S.open.length})</h3>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
@@ -1336,6 +1390,7 @@ panel.addEventListener('focusin', e => {
   if (innerWidth < 760) { const r = e.target.closest('.route'); setTimeout(() => r && r.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
 });
 panel.addEventListener('keydown', e => {
+  if (e.target.id === 'chatin' && e.key === 'Enter') { e.preventDefault(); chatSend(S.chatDraft); return; }
   const q = e.target.dataset && e.target.dataset.q; if (!q) return;
   const box = $('#sug-' + q); if (!box || box.hidden) return;
   const opts = [...box.querySelectorAll('.sit')], cur = opts.findIndex(o => o.classList.contains('hl'));
@@ -1423,6 +1478,8 @@ panel.addEventListener('click', async e => {
   else if (a === 'pedirok') pedir();
   else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; renderPanel(); }
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
+  else if (a === 'chatq') chatSend(v);
+  else if (a === 'chatsend') chatSend(S.chatDraft);
   else if (a === 'cwhy') { S.cWhy = v; renderPanel(); }
   else if (a === 'cancelok') {
     if (!S.trip) return;
