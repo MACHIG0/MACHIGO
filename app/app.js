@@ -91,6 +91,140 @@ const KIND = { comida: 'Comida', ropa: 'Ropa', paquete: 'Paquete', documentos: '
 const KIND_PH = { comida: 'Ej. 2 hamburguesas de la arepera de la plaza', ropa: 'Ej. Bolsa con 3 franelas, tienda del centro', paquete: 'Ej. Caja mediana, frágil', documentos: 'Ej. Sobre con papeles', otro: 'Describe qué llevamos' };
 const isEnv = t => t && t.service === 'envio';
 
+/* ================= Buscador de direcciones ================= */
+const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const OSM_PLACES = (window.MACHIGO_PLACES || []).map(([n, k, lat, lng]) => ({ n, k, ll: [lat, lng], key: norm(n) }));
+const allPlaces = () => OSM_PLACES.concat((S.places || []).map(p => ({ n: p.name, k: p.kind, ll: [p.lat, p.lng], key: norm(p.name), mine: true })));
+const LS_SAVED = 'machigo-lugares', LS_RECENT = 'machigo-recientes';
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const saved = () => lsGet(LS_SAVED, {});
+function addRecent(it) {
+  if (!it || !it.ll || it.gps) return;
+  const r = lsGet(LS_RECENT, []).filter(x => x.n !== it.n);
+  r.unshift({ n: it.n, k: it.k || '', ll: it.ll });
+  localStorage.setItem(LS_RECENT, JSON.stringify(r.slice(0, 6)));
+}
+function localSearch(q) {
+  const toks = norm(q).split(' ').filter(Boolean); if (!toks.length) return [];
+  const here = S.origin || C.center;
+  return allPlaces().map(p => {
+    const words = p.key.split(' ');
+    let score = 0;
+    for (const t of toks) {
+      if (words.some(w => w === t)) score += 0;
+      else if (words.some(w => w.startsWith(t))) score += 1;
+      else if (t.length >= 3 && p.key.includes(t)) score += 2;
+      else return null;
+    }
+    if (p.key.startsWith(norm(q))) score -= 1;
+    if (p.mine) score -= 0.5;
+    return { ...p, score: score + distKm(here, p.ll) / 50 };
+  }).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 7);
+}
+// Photon (OpenStreetMap): buscador gratuito pensado para "escribir y sugerir"
+const phCache = new Map();
+async function photon(q) {
+  const k = norm(q); if (phCache.has(k)) return phCache.get(k);
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q + ' Machiques')}&lat=${C.center[0]}&lon=${C.center[1]}&limit=6&bbox=-73.0,9.7,-72.1,10.5`, { signal: ctl.signal });
+    const j = await r.json();
+    const out = (j.features || []).map(f => {
+      const p = f.properties || {};
+      const n = p.name || [p.street, p.housenumber].filter(Boolean).join(' ');
+      const sub = [p.name && p.street ? p.street : '', p.district || p.locality || '', p.city || p.county || ''].filter(Boolean).join(', ');
+      return { n, k: sub || 'Mapa', ll: [f.geometry.coordinates[1], f.geometry.coordinates[0]], web: true };
+    }).filter(x => x.n);
+    phCache.set(k, out); return out;
+  } catch (e) { return []; } finally { clearTimeout(to); }
+}
+async function reverseName(ll) {
+  let best = null, bd = 0.3;
+  for (const p of allPlaces()) { const d = distKm(ll, p.ll) / 1.25; if (d < bd) { bd = d; best = p; } }
+  if (best && bd < 0.12) return 'Cerca de ' + best.n;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${ll[0]}&lon=${ll[1]}&limit=1`, { signal: ctl.signal });
+    const p = ((await r.json()).features || [])[0];
+    if (p && p.properties) { const pr = p.properties, n = pr.name || pr.street; if (n) return (pr.name && pr.street && pr.name !== pr.street ? pr.name + ', ' + pr.street : n); }
+  } catch (e) { /* sin internet */ } finally { clearTimeout(to); }
+  return best ? 'Cerca de ' + best.n : '';
+}
+// Pone un nombre automático si el usuario no escribió uno
+async function autoLabel(which) {
+  const ll = which === 'o' ? S.origin : S.dest, f = which === 'o' ? 'oref' : 'dref';
+  if (!ll || (S[f] && !S[which + 'auto'])) return;
+  const n = await reverseName(ll);
+  if (!n || (which === 'o' ? S.origin : S.dest) !== ll || (S[f] && !S[which + 'auto'])) return;
+  S[f] = n; S[which + 'auto'] = true;
+  const i = $('#q-' + which); if (i && document.activeElement !== i) i.value = n;
+}
+const PIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const ICO = {
+  gps: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  casa: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  trabajo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>',
+  rec: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  map: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>'
+};
+const sugItems = { o: [], d: [] };
+let sugSeq = 0, sugT = 0;
+function sugHTML(which, items, loading) {
+  sugItems[which] = items;
+  return items.map((it, i) => `<button type="button" class="sit" role="option" data-sug="${which}|${i}" id="sug-${which}-${i}"><span class="sico">${it.gps ? ICO.gps : it.save ? ICO[it.save] : it.rec ? ICO.rec : it.pickmap ? ICO.map : PIN}</span>
+    <span class="stx"><b>${esc(it.n)}</b>${it.k ? `<small>${esc(it.k)}</small>` : ''}</span></button>`).join('')
+    + (loading ? '<p class="sload mut small">Buscando más lugares…</p>' : '');
+}
+function showSug(which) {
+  const box = $('#sug-' + which), inp = $('#q-' + which); if (!box || !inp) return;
+  const q = inp.value.trim(), seq = ++sugSeq, env = S.svc === 'envio';
+  let items = [];
+  if (which === 'o') items.push({ n: 'Mi ubicación actual', k: 'Usar el GPS del teléfono', gps: true });
+  if (!q) {
+    const sv = saved();
+    for (const k of ['casa', 'trabajo']) if (sv[k]) items.push({ ...sv[k], n: k === 'casa' ? 'Casa' : 'Trabajo', k: sv[k].n, save: k });
+    items = items.concat(lsGet(LS_RECENT, []).map(r => ({ ...r, rec: true })));
+  } else items = items.concat(localSearch(q));
+  const pickmap = { n: 'Escoger en el mapa', k: which === 'o' ? (env ? 'Toca dónde recogemos' : 'Toca dónde te recogen') : 'Toca el destino en el mapa', pickmap: true };
+  const remote = q.length >= 3;
+  box.innerHTML = sugHTML(which, items.concat(remote ? [] : [pickmap]), remote);
+  box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+  clearTimeout(sugT);
+  if (remote) sugT = setTimeout(async () => {
+    const web = await photon(q);
+    if (seq !== sugSeq || box.hidden) return;
+    const names = new Set(items.map(x => norm(x.n)));
+    const extra = web.filter(x => !names.has(norm(x.n)) && distKm(C.center, x.ll) < 60).slice(0, 5);
+    box.innerHTML = sugHTML(which, items.concat(extra, [pickmap]), false);
+    if (!items.filter(x => !x.gps).length && !extra.length) box.insertAdjacentHTML('afterbegin', '<p class="sload mut small">No encontramos ese lugar. Escoge el punto en el mapa.</p>');
+  }, 350);
+}
+function hideSug() {
+  for (const w of ['o', 'd']) { const b = $('#sug-' + w), i = $('#q-' + w); if (b) b.hidden = true; if (i) i.setAttribute('aria-expanded', 'false'); }
+}
+function pickSug(which, idx) {
+  const it = sugItems[which][idx]; if (!it) return;
+  hideSug();
+  if (it.gps) { S.oref = ''; S.oauto = true; useGps(true); return; }
+  if (it.pickmap) { S.pick = which === 'o' ? 'origin' : 'dest'; setHint(pHint()); window.scrollTo({ top: 0, behavior: 'smooth' }); renderPanel(); return; }
+  const name = it.save ? it.k : it.n;
+  if (which === 'o') { S.origin = it.ll; S.oref = name; S.oauto = false; S.pick = S.dest ? 'none' : 'dest'; }
+  else { S.dest = it.ll; S.dref = name; S.dauto = false; S.pick = 'none'; }
+  addRecent({ n: name, k: it.save ? '' : it.k, ll: it.ll });
+  sfx('ok'); lastFit = ''; render(); requote();
+  if (which === 'o' && !S.dest) { const d = $('#q-d'); if (d) d.focus(); }
+}
+function routeHTML(env) {
+  const sv = saved();
+  const field = (w, ph, lbl) => `<div class="sbox"><input id="q-${w}" data-q="${w}" value="${esc(w === 'o' ? S.oref : S.dref)}" placeholder="${ph}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug-${w}" aria-label="${lbl}">
+    ${(w === 'o' ? S.oref : S.dref) ? `<button type="button" class="qx" data-a="qclear" data-v="${w}" aria-label="Borrar">×</button>` : ''}
+    <div class="sug" id="sug-${w}" role="listbox" hidden></div></div>`;
+  return `<div class="route"><div class="rline" aria-hidden="true"><i class="o"></i><span></span><i class="d"></i></div><div class="rf">
+    ${field('o', S.origin ? (env ? 'Dónde recogemos: punto en el mapa' : 'Mi ubicación actual') : (env ? '¿Dónde recogemos el pedido?' : '¿Dónde te recogemos?'), env ? 'Dónde recogemos' : 'Dónde te recogemos')}
+    ${field('d', env ? '¿A dónde lo llevamos?' : '¿A dónde vas? Escribe calle, sitio o lugar', env ? 'Dónde entregamos' : 'A dónde vas')}</div></div>
+    ${S.dest && S.dref && !S.dauto ? `<p class="small mut savehint">Guardar destino como: ${['casa', 'trabajo'].map(k => `<button type="button" class="linkbtn" data-a="savepl" data-v="${k}">${sv[k] && sv[k].n === S.dref ? '✓ ' : ''}${k === 'casa' ? 'Casa' : 'Trabajo'}</button>`).join(' · ')}</p>` : ''}`;
+}
+
 /* ================= Notificaciones push ================= */
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -200,7 +334,8 @@ const S = {
   // pasajero
   origin: null, dest: null, pick: 'dest', oref: '', dref: '', veh: 'moto', pay: 'efectivo_usd',
   svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
-  accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false,
+  accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false, places: [], oauto: false, dauto: false,
+  aPlaces: [], aPin: null,
   code: '', codeInput: '', cupMsg: '', quote: null, locErr: '',
   trip: null, tDriver: null, tDriverP: null, done: null, stars: 0, history: [], sos: false,
   // conductor
@@ -282,14 +417,15 @@ function resetAll() {
 }
 async function loadAll() {
   const id = uid();
-  const [p, d, f, s] = await Promise.all([
+  const [p, d, f, s, pl] = await Promise.all([
     sb.from('profiles').select('*').eq('id', id).maybeSingle(),
     sb.from('drivers').select('*').eq('id', id).maybeSingle(),
     sb.from('fares').select('*'),
-    sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
+    sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+    sb.from('places').select('id, name, kind, lat, lng').eq('active', true).limit(1000)
   ]);
   if (p.error) { toastErr(p.error); }
-  S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data;
+  S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
   S.view = qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
@@ -318,8 +454,9 @@ async function loadPassenger() {
 function useGps(notify) {
   S.locErr = '';
   locate().then(p => {
-    S.origin = p; S.pick = 'dest';
+    S.origin = p; S.pick = S.dest ? 'none' : 'dest';
     if (S.view === 'p') { lastFit = ''; render(); requote(); }
+    autoLabel('o');
   }).catch(e => { S.locErr = e.message; S.pick = 'origin'; if (notify) toast(e.message); if (S.view === 'p') render(); });
 }
 async function watchTrip() {
@@ -394,10 +531,14 @@ function requote() {
 }
 function onMapClick(e) {
   const ll = [e.latlng.lat, e.latlng.lng];
+  if (S.view === 'a' && S.aTab === 'places') { S.aPin = ll; setMarker('ap', ll, 'd', 'Nuevo lugar'); const t = $('#apin'); if (t) { t.textContent = '✓ Ubicado en el mapa'; t.className = 'ok small'; } return; }
   if (S.view !== 'p' || S.trip || S.done) return;
-  if (S.pick === 'origin') { S.origin = ll; S.pick = S.dest ? 'none' : 'dest'; }
-  else { S.dest = ll; S.pick = 'none'; }
-  render(); requote();
+  hideSug();
+  let w;
+  if (S.pick === 'origin') { S.origin = ll; S.pick = S.dest ? 'none' : 'dest'; w = 'o'; }
+  else { S.dest = ll; S.pick = 'none'; w = 'd'; }
+  S[w === 'o' ? 'oref' : 'dref'] = ''; S[w + 'auto'] = true;
+  render(); requote(); autoLabel(w);
 }
 function drawP() {
   if (!map) return;
@@ -503,18 +644,16 @@ function pHTML() {
       <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
     <div><h2>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
     <p class="mut">${S.origin ? (env ? 'Recogemos en el punto verde.' : 'Te recogemos en el punto verde.') : (S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…')} ${S.dest ? (env ? 'Entrega' : 'Destino') + ': punto amarillo · ' + kmf(km) : ''}</p></div>
-    <div class="row wrap2"><button type="button" class="btn3" data-a="gps">Usar mi GPS</button>
-    <button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">${env ? 'Cambiar dónde recogemos' : 'Cambiar dónde me recogen'}</button>
-    <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">${env ? 'Cambiar dónde entregamos' : 'Cambiar destino'}</button></div>
+    ${routeHTML(env)}
+    <div class="row wrap2"><button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">${PIN} ${env ? 'Marcar recogida en el mapa' : 'Marcar recogida en el mapa'}</button>
+    <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">${PIN} Marcar destino en el mapa</button></div>
     ${env ? `<div class="card soft envio"><p style="font-weight:600">¿Qué vamos a llevar?</p>
       <div class="chips">${Object.entries(KIND).map(([k, n]) => `<button type="button" class="chip" data-a="pkind" data-v="${k}" aria-pressed="${S.pkgKind === k}">${n}</button>`).join('')}</div>
       <label>Detalles del pedido o paquete<textarea id="pkgdesc" data-f="pkgDesc" maxlength="200" rows="2" required placeholder="${esc(KIND_PH[S.pkgKind])}">${esc(S.pkgDesc)}</textarea></label>
       <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"></label>
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
-    <label>${env ? 'Dónde recogemos (referencia)' : 'Referencia para el conductor'}<input data-f="oref" value="${esc(S.oref)}" maxlength="120" placeholder="${env ? 'Ej. Arepera El Zuliano, calle Bolívar' : 'Ej. casa azul frente a la plaza'}"></label>
-    <label>${env ? 'Dónde entregamos (referencia)' : '¿A dónde vas? (opcional)'}<input data-f="dref" value="${esc(S.dref)}" maxlength="120" placeholder="${env ? 'Ej. Urb. Las Delicias, casa 12' : 'Ej. Hospital, mercado municipal'}"></label>
-    <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso grande'}"></label>
+    <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Casa 12, tocar el timbre, es frágil' : 'Ej. Casa azul frente a la plaza, llevo un bolso'}"></label>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v);
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}">${ICON[v]}<b>${VEH[v]}</b><small>${p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
@@ -766,6 +905,9 @@ async function loadAdmin() {
     ]);
     const { data, error } = r; if (s.data) S.settings = s.data;
     if (error) toastErr(error); S.aDrivers = data || [];
+  } else if (tab === 'places') {
+    const { data, error } = await sb.from('places').select('*').order('created_at', { ascending: false });
+    if (error) toastErr(error); S.aPlaces = data || []; S.places = S.aPlaces.filter(p => p.active);
   } else if (tab === 'pay') {
     const [b, p, d] = await Promise.all([
       sb.rpc('driver_balances'),
@@ -795,7 +937,7 @@ async function loadAdmin() {
   if (S.view === 'a') render();
 }
 function aHTML() {
-  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
@@ -810,6 +952,15 @@ function aHTML() {
         ${u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
+  } else if (S.aTab === 'places') {
+    const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Lugar'];
+    h += `<form id="fplace" class="card"><h2>Agregar lugar popular</h2><p class="mut small">Aparecerá en el buscador de todos los pasajeros. Ya están incluidos ${OSM_PLACES.length} lugares y calles de OpenStreetMap.</p>
+      <label>Nombre<input name="name" maxlength="80" minlength="2" required placeholder="Ej. Arepera El Zuliano"></label>
+      <label>Tipo<select name="kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
+      <p id="apin" class="${S.aPin ? 'ok' : 'mut'} small">${S.aPin ? '✓ Ubicado en el mapa' : 'Toca el mapa (arriba) donde está el lugar.'}</p>
+      <button class="btn">Guardar lugar</button></form>
+      <div class="list">${S.aPlaces.map(p => `<div class="it"><div class="row between"><b>${esc(p.name)}</b><span class="badge">${esc(p.kind)}</span></div>
+        <div class="row wrap2"><button type="button" class="btn3" data-a="plsee" data-v="${p.lat},${p.lng}">Ver en el mapa</button><button type="button" class="btn3 danger" data-a="pldel" data-v="${p.id}">${S.confirm === 'l' + p.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">Todavía no agregaste lugares.</p>'}</div>`;
   } else if (S.aTab === 'pay') {
     const lim = debtLimit(), tot = S.aBal.reduce((a, x) => a + +x.debt, 0), pend = S.aPays.filter(p => p.status === 'reportado');
     const nm = x => esc(x.d.profiles && x.d.profiles.full_name || 'Conductor') + (x.d.plate ? ' · ' + esc(x.d.plate) : '');
@@ -913,7 +1064,7 @@ function render() {
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); return; }
   if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
-  else { showMap(false); setHint(''); panel.innerHTML = aHTML(); }
+  else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } }
   animate(); hideSplash();
 }
 function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHint(pHint()); animate(); } else render(); }
@@ -940,8 +1091,36 @@ tabsEl.addEventListener('click', e => {
   S.view = b.dataset.v; S.confirm = null; lastFit = ''; if (map) clearMarkers();
   window.scrollTo(0, 0); enterView();
 });
-panel.addEventListener('input', e => { const f = e.target.dataset.f; if (f) S[f] = e.target.value; });
+panel.addEventListener('input', e => {
+  const el = e.target, f = el.dataset.f, q = el.dataset.q;
+  if (f) S[f] = el.value;
+  if (q) { S[q === 'o' ? 'oref' : 'dref'] = el.value; S[q + 'auto'] = false; showSug(q); }
+});
+panel.addEventListener('focusin', e => {
+  const q = e.target.dataset && e.target.dataset.q; if (!q) return;
+  hideSug(); showSug(q);
+  // En el teléfono el teclado tapa media pantalla: sube el buscador para que se vean las sugerencias
+  if (innerWidth < 760) { const r = e.target.closest('.route'); setTimeout(() => r && r.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
+});
+panel.addEventListener('keydown', e => {
+  const q = e.target.dataset && e.target.dataset.q; if (!q) return;
+  const box = $('#sug-' + q); if (!box || box.hidden) return;
+  const opts = [...box.querySelectorAll('.sit')], cur = opts.findIndex(o => o.classList.contains('hl'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = e.key === 'ArrowDown' ? Math.min(opts.length - 1, cur + 1) : Math.max(0, cur - 1);
+    opts.forEach((o, i) => o.classList.toggle('hl', i === n));
+    if (opts[n]) { e.target.setAttribute('aria-activedescendant', opts[n].id); opts[n].scrollIntoView({ block: 'nearest' }); }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const pick = cur >= 0 ? opts[cur] : opts.find(o => !sugItems[q][+o.dataset.sug.split('|')[1]].gps) || opts[0];
+    if (pick) { const [w, i] = pick.dataset.sug.split('|'); pickSug(w, +i); }
+  } else if (e.key === 'Escape') hideSug();
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.sbox')) hideSug(); });
 panel.addEventListener('click', async e => {
+  const sg = e.target.closest('[data-sug]');
+  if (sg) { const [w, i] = sg.dataset.sug.split('|'); pickSug(w, +i); return; }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'amode') { S.authMode = v; render(); }
@@ -949,6 +1128,20 @@ panel.addEventListener('click', async e => {
   else if (a === 'pick') { S.pick = v; renderPanel(); }
   else if (a === 'veh') { S.veh = v; renderPanel(); requote(); }
   else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); }
+  else if (a === 'qclear') {
+    if (v === 'o') { S.oref = ''; S.oauto = false; } else { S.dref = ''; S.dauto = false; S.dest = null; S.quote = null; S.pick = 'dest'; if (map) setMarker('d', null); }
+    render(); const i = $('#q-' + v); if (i) i.focus();
+  }
+  else if (a === 'savepl') {
+    const sv = saved(); sv[v] = { n: S.dref, ll: S.dest }; localStorage.setItem(LS_SAVED, JSON.stringify(sv));
+    toast(`Guardado como ${v === 'casa' ? 'Casa' : 'Trabajo'}.`, 'ok'); renderPanel();
+  }
+  else if (a === 'pldel') {
+    if (S.confirm !== 'l' + v) { S.confirm = 'l' + v; render(); return; }
+    S.confirm = null;
+    const { error } = await sb.from('places').delete().eq('id', +v);
+    if (error) toastErr(error); else { toast('Lugar borrado.'); loadAdmin(); }
+  }
   else if (a === 'pkind') { S.pkgKind = v; renderPanel(); }
   else if (a === 'sound') { soundOn = !soundOn; localStorage.setItem(SND_KEY, soundOn ? '1' : '0'); b.setAttribute('aria-checked', soundOn); if (soundOn) sfx('ok'); }
   else if (a === 'noavatar') removeAvatar();
@@ -1023,7 +1216,8 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
   }
   // admin
-  else if (a === 'atab') { S.aTab = v; S.confirm = null; render(); loadAdmin(); }
+  else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
+  else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
   else if (a === 'areload') loadAdmin();
   else if (a === 'dstat') {
     const [id, st] = v.split('|');
@@ -1185,6 +1379,12 @@ panel.addEventListener('submit', async e => {
     lock(false);
     if (error) toast(/duplicate|unique/i.test(error.message) ? 'Ya existe un cupón con ese código.' : errMsg(error));
     else { toast('Cupón ' + code + ' creado.'); loadAdmin(); }
+  } else if (f.id === 'fplace') {
+    if (!S.aPin) { toast('Toca el mapa donde está el lugar.', 'err'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    lock(true);
+    const { error } = await sb.from('places').insert({ name: val('name'), kind: F.get('kind'), lat: S.aPin[0], lng: S.aPin[1] });
+    lock(false);
+    if (error) toastErr(error); else { toast('Lugar agregado al buscador.', 'ok'); S.aPin = null; if (map) setMarker('ap', null); loadAdmin(); }
   } else if (f.id === 'fpm') {
     let pm;
     try { pm = readPM(F, 'pm'); if (!pm) throw new Error('Completa tus datos de Pago Móvil.'); } catch (err) { toast(err.message, 'err'); return; }
