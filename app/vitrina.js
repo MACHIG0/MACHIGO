@@ -60,7 +60,7 @@ const st = {
   mine: null, mineLoaded: false, mTab: 'orders', mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
   regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
   ful: 'delivery', veh: 'moto', dest: null, destLabel: '', phone: '', pay: 'efectivo_usd', dpay: 'efectivo_usd', notes: '', quote: null,
-  aBiz: [], aPays: [], aFilter: 'todos', aOwner: null, aConfirm: null, aEdit: null
+  aBiz: [], aPays: [], asAdmin: null, aFilter: 'todos', aOwner: null, aConfirm: null, aEdit: null
 };
 let cart = (() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || { biz: null, items: {} }; } catch (e) { return { biz: null, items: {} }; } })();
 const saveCart = () => localStorage.setItem(CART_KEY, JSON.stringify(cart));
@@ -165,6 +165,7 @@ async function loadList() {
   st.list = data || []; st.loaded = true;
 }
 async function loadMine() {
+  if (st.asAdmin) { st.mineLoaded = true; return; }
   const { data } = await sb.from('businesses').select('*').eq('owner_id', uid()).maybeSingle();
   st.mine = data || null; st.mineLoaded = true;
   if (st.mine) subBizOrders(); else unsub('vbiz');
@@ -247,7 +248,7 @@ setInterval(async () => {
   else if (st.tab === 'mine' && st.mTab === 'orders' && st.mine && isFull(st.mine)) { await loadMineTab(); if (st.tab === 'mine' && st.mTab === 'orders') rr(); }
 }, 15000);
 function subBizOrders() {
-  const b = st.mine; if (!b || ch.vbiz) return;
+  const b = st.mine; if (!b || ch.vbiz || st.asAdmin) return;
   ch.vbiz = sb.channel('vbiz-' + b.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'business_id=eq.' + b.id }, p => {
     const o = p.new || {};
     if (o.id && o.items_count > 0 && o.status === 'nuevo' && !seen.has(o.id)) {
@@ -497,8 +498,10 @@ function mineHTML() {
       <div class="row" style="flex:none;gap:8px"><span class="small">${b.closed_now ? 'Cerrado' : 'Abierto'}</span><button type="button" class="switch" role="switch" aria-checked="${!b.closed_now}" aria-label="Recibir pedidos ahora" data-a="vclosed"></button></div></div></div>`;
   else banner = `<div class="card soft"><span class="badge w">Plan gratis</span><p class="small">Ya apareces en la Vitrina. Activa el plan completo para recibir pedidos con tu catálogo y delivery MachiGo.</p>
       ${b.trial_used ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mi mes gratis</button>`}</div>`;
-  const tabs = [['orders', 'Pedidos'], ['products', 'Catálogo'], ['info', 'Mis datos'], ['plan', 'Plan y pagos']];
-  let h = `<div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2><p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}</p></div></div>
+  const tabs = st.asAdmin ? [['products', 'Catálogo'], ['info', 'Datos']] : [['orders', 'Pedidos'], ['products', 'Catálogo'], ['info', 'Mis datos'], ['plan', 'Plan y pagos']];
+  if (st.asAdmin && !['products', 'info'].includes(st.mTab)) st.mTab = 'products';
+  let h = st.asAdmin ? `<div class="cwarn" role="status"><b>🛠️ Estás editando «${esc(b.name)}» como administrador</b><span>Lo que cargues aquí lo ven los clientes en su vitrina. El dueño también lo verá en su cuenta.</span><button type="button" class="btn3" data-a="vaexit">← Volver a Admin · Negocios</button></div>` : '';
+  h += `<div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2><p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}</p></div></div>
     ${b.status === 'activo' ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}" style="flex:none">Ver mi vitrina</button>` : ''}</div>${banner}
     <div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="vmtab" data-v="${k}" aria-pressed="${st.mTab === k}">${n}</button>`).join('')}</div>`;
   if (st.mTab === 'orders') h += inboxHTML();
@@ -633,7 +636,7 @@ function adminHTML() {
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}</p>
-      <div class="row wrap2"><button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
         <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
@@ -668,7 +671,7 @@ async function adminUpdate(id, patch, msg) {
 async function bizUpdate(patch, msg) {
   const { data, error } = await sb.from('businesses').update(patch).eq('id', st.mine.id).select().single();
   if (error) { toastErr(error); return false; }
-  st.mine = data; if (msg) toast(msg, 'ok'); rr(); return true;
+  st.mine = data; if (st.asAdmin) st.asAdmin = data; if (msg) toast(msg, 'ok'); rr(); return true;
 }
 async function upMedia(file, max, square, prefix, bizId) {
   if (!/^image\//.test(file.type)) throw new Error('Elige una imagen (JPG, PNG o WebP).');
@@ -828,6 +831,15 @@ panel.addEventListener('click', async e => {
     const x = (st.mine && st.mine.id === +v ? st.mine : null) || st.aBiz.find(y => y.id === +v) || st.list.find(y => y.id === +v);
     if (!x) return;
     b.disabled = true; try { await qrDownload(x); } catch (err) { toastErr(err); } b.disabled = false;
+  }
+  else if (a === 'vaas') {
+    const x = st.aBiz.find(y => y.id === +v); if (!x) return;
+    unsub('vbiz'); st.asAdmin = x; st.mine = x; st.mineLoaded = true; st.tab = 'mine'; st.mTab = 'products'; st.editP = null; st.mProducts = [];
+    M.goView('v'); window.scrollTo(0, 0);
+  }
+  else if (a === 'vaexit') {
+    st.asAdmin = null; st.mine = null; st.mineLoaded = false; st.mProducts = []; st.editP = null; st.mTab = 'orders'; st.tab = 'shop';
+    S.aTab = 'biz'; M.goView('a');
   }
   else if (a === 'vaedit') { st.aEdit = st.aEdit === +v ? null : +v; st.aOwner = null; M.render(); }
   else if (a === 'vanopic') {
