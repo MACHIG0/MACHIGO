@@ -80,3 +80,48 @@ Para las tiendas que ya se registraron y todavía no tienen productos. Unos 60 s
 🏪 ¿Tienes negocio en Machiques? Carga tu catálogo en MachiGo y recibe pedidos con delivery hasta la puerta del cliente. Primer mes gratis.
 👉 https://machig0.github.io/MACHIGO/?ref=tutorial-negocio
 #Machiques #Emprendedores #MachiGo #Delivery #Zulia
+
+---
+
+## Video D: Pasajeros · "Pide un carro"
+
+Para quien prefiere viajar en carro. Unos 45 s.
+
+| # | Voz | En pantalla |
+|---|---|---|
+| 1 | ¿Está lloviendo, vas con la familia o cargado con las bolsas del mercado? ¡Pide un carro en MachiGo! | 🌧️ 👨‍👩‍👧 🛍️ · 🚗 ¡PIDE UN CARRO! |
+| 2 | Abre la app y marca a dónde vas. | Mapa · "¿A dónde vas?" |
+| 3 | Toca Carro. Ahí mismo ves el precio, en dólares y en bolívares, antes de pedir. | Botón Carro · precio $ y Bs |
+| 4 | Viajes en carro desde tres dólares. Y con el cupón MACHIQUES50, tu primer viaje te sale a mitad de precio. | DESDE $3 · 🎁 MACHIQUES50 −50% |
+| 5 | Toca Pedir carro y confirma. Ves quién te busca: su foto, el carro y la placa. | "¿Confirmas tu viaje?" · tarjeta del conductor |
+| 6 | Te avisamos cuando llega, y puedes compartir tu viaje con tu familia. | 🔔 "Tu conductor llegó" · Compartir viaje |
+| 7 | Más cómodo, más seguro y con precio fijo. MachiGo: Machiques se mueve contigo. | 🚗 ✓ Cómodo ✓ Seguro ✓ Precio fijo · logo |
+
+**Descripción sugerida:**
+🚗 ¿Lluvia, familia o compras? Pide un carro en MachiGo y ve el precio antes de pedir. Primer viaje a mitad de precio con MACHIQUES50.
+👉 https://machig0.github.io/MACHIGO/?ref=tutorial-carro
+#Machiques #MachiGo #Taxi #Zulia
+
+---
+
+## Video E: Dueños de carro · "Pon tu carro a producir"
+
+Para reclutar conductores con carro. Unos 60 s.
+
+| # | Voz | En pantalla |
+|---|---|---|
+| 1 | ¿Tienes carro? Ponlo a producir con MachiGo. | 🚗 💰 · ¿TIENES CARRO? |
+| 2 | La gente ya está pidiendo carro en la app, y todavía hay pocos conductores. ¡Este es el momento! | Solicitudes de carro · ⏰ ¡ES EL MOMENTO! |
+| 3 | Regístrate gratis: entra a la app, toca Conductor y elige Carro. | Pestaña Conductor · Tipo de vehículo: Carro |
+| 4 | Escribe la marca, el modelo, el color y la placa. | Formulario · placa |
+| 5 | Sube tu licencia y los papeles del carro a tu nombre. Solo el equipo de MachiGo los ve. | 🪪 Licencia · 📄 Papeles · 🔒 Privado |
+| 6 | Agrega tu pago móvil, para que los pasajeros te paguen directo. | 📲 Pago Móvil (datos de ejemplo) |
+| 7 | MachiGo revisa tus datos y te avisa cuando estés aprobado. | "Tu registro está en revisión" → ✅ Aprobado |
+| 8 | Después prendes Conectado, activas las notificaciones, y te llegan los viajes cerca de ti. | Interruptor Conectado · 🔔 nuevo viaje |
+| 9 | Antes de aceptar ves la distancia y cuánto ganas. Te quedas con el ochenta y cinco por ciento de cada viaje. | Solicitud con "Ganas $…" · 85% |
+| 10 | Tú decides cuándo trabajas. ¡Regístrate hoy! MachiGo: Machiques se mueve contigo. | 🕒 Tú decides · logo |
+
+**Descripción sugerida:**
+🚗 ¿Tienes carro? Regístrate gratis como conductor MachiGo, recibe viajes cerca de ti y quédate con el 85% de cada viaje.
+👉 https://machig0.github.io/MACHIGO/?ref=tutorial-conductor-carro
+#Machiques #MachiGo #Trabajo #Conductores #Zulia
