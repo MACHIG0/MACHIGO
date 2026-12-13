@@ -51,7 +51,7 @@ main{flex:1;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 /* ===== Mapa ===== */
 #mapwrap{position:relative;box-shadow:0 4px 14px rgba(6,78,59,.10);z-index:1}
 #map{height:42vh;min-height:260px;background:var(--soft)}
-.maphint{position:absolute;left:12px;right:12px;top:12px;z-index:500;background:var(--card);border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600;box-shadow:var(--sh3);border-left:4px solid var(--acc)}
+.maphint{position:absolute;left:58px;right:12px;top:12px;z-index:500;background:var(--card);border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600;box-shadow:var(--sh3);border-left:4px solid var(--acc)}
 .pin{width:24px;height:24px;border-radius:50%;border:4px solid #fff;box-shadow:0 2px 8px rgba(6,78,59,.45)}
 .pin.o{background:var(--pri)}
 .pin.d{background:var(--acc)}
@@ -147,3 +147,112 @@ p.bad{background:var(--bad-soft);border-radius:12px;padding:10px 14px}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .leaflet-container{font:inherit}
 .leaflet-bar{box-shadow:var(--sh2)!important;border:0!important;border-radius:12px!important;overflow:hidden}
+
+/* ================= Pantalla de carga (Navidad zuliana + relámpago del Catatumbo) ================= */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#splash{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;overflow:hidden;
+  background:radial-gradient(120% 80% at 50% 110%,#0E7A57 0%,#065F46 42%,#04291F 100%);color:#fff;transition:opacity .55s ease,visibility .55s}
+#splash.out{opacity:0;visibility:hidden}
+.sp-core{display:flex;flex-direction:column;align-items:center;gap:10px;position:relative;z-index:2;padding:0 24px;text-align:center}
+.sp-logo{position:relative;width:112px;height:112px;display:grid;place-items:center}
+.sp-logo img{width:96px;height:96px;border-radius:26px;box-shadow:0 18px 40px rgba(0,0,0,.35);position:relative;z-index:1}
+.sp-ring{position:absolute;inset:-6px;border-radius:34px;border:2px solid rgba(251,191,36,.55)}
+.sp-name{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:32px;letter-spacing:-.02em;margin-top:6px}
+.sp-msg{font-size:15px;color:#D1FAE5;min-height:22px}
+.sp-bar{width:140px;height:4px;border-radius:9px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:6px}
+.sp-bar i{display:block;height:100%;width:40%;border-radius:9px;background:linear-gradient(90deg,#FBBF24,#DC2626,#10B981)}
+.sp-lights{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,112vw);z-index:1}
+.sp-lights .b ellipse{fill:var(--c);filter:drop-shadow(0 0 5px var(--c))}
+.sp-bolt{position:absolute;right:12%;top:8%;width:min(90px,18vw);fill:#FDE68A;opacity:0;filter:drop-shadow(0 0 18px #FBBF24)}
+@media(prefers-reduced-motion:no-preference){
+  .sp-logo img{animation:breathe 2.4s ease-in-out infinite}
+  .sp-ring{animation:halo 2.4s ease-out infinite}
+  .sp-bar i{animation:slide 1.3s ease-in-out infinite}
+  .sp-lights .b ellipse{animation:twinkle 1.6s ease-in-out infinite;animation-delay:var(--d)}
+  .sp-bolt{animation:bolt 4.2s ease-out infinite 1s}
+  #splash::after{content:"";position:absolute;inset:0;background:#FEF3C7;opacity:0;pointer-events:none;animation:flash 4.2s ease-out infinite 1s}
+  .sp-name,.sp-msg{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}.sp-msg{animation-delay:.12s}
+}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes halo{0%{transform:scale(.92);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes bolt{0%,86%,100%{opacity:0}88%{opacity:.95}90%{opacity:.2}92%{opacity:.8}96%{opacity:0}}
+@keyframes flash{0%,86%,100%{opacity:0}88%{opacity:.12}90%{opacity:0}92%{opacity:.08}96%{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ================= Transiciones entre pantallas ================= */
+@media(prefers-reduced-motion:no-preference){
+  #panel.enter>.pad>*{animation:rise .42s cubic-bezier(.2,.8,.2,1) both}
+  #panel.enter>.pad>*:nth-child(2){animation-delay:.04s}
+  #panel.enter>.pad>*:nth-child(3){animation-delay:.08s}
+  #panel.enter>.pad>*:nth-child(4){animation-delay:.12s}
+  #panel.enter>.pad>*:nth-child(5){animation-delay:.16s}
+  #panel.enter>.pad>*:nth-child(n+6){animation-delay:.2s}
+  #mapwrap{animation:fadein .35s ease both}
+  .pop{animation:pop .32s cubic-bezier(.3,1.6,.5,1)}
+  details.card[open]>:not(summary){animation:rise .3s ease both}
+  .stars button{transition:transform .15s ease,color .15s ease}
+  .stars button:hover{transform:scale(1.12)}
+  .btn2:active:not(:disabled),.btn3:active:not(:disabled),.chip:active,.veh button:active,.svc button:active{transform:scale(.97)}
+  .prog i::after{transition:width .8s cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.spin{border-color:var(--soft);border-top-color:var(--acc);border-right-color:#DC2626;border-bottom-color:var(--pri)}
+#toast.err{border-left-color:#F87171}#toast.ok{border-left-color:#34D399}
+
+/* ================= Foto de perfil ================= */
+.av{overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.sm{width:30px;height:30px;font-size:12px;box-shadow:0 0 0 2px var(--card),0 0 0 3px var(--acc);display:inline-grid;vertical-align:middle;margin-right:10px}
+.av.xl{width:88px;height:88px;font-size:28px}
+.av.busy{opacity:.55;animation:breathe 1.2s ease-in-out infinite}
+.acc summary{display:flex;align-items:center}
+.avedit{display:flex;gap:18px;align-items:center;padding:16px;border-radius:16px;background:var(--soft)}
+label.file{position:relative;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+label.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;min-height:0;padding:0;border:0}
+label.file:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+
+/* ================= Tipo de servicio y envíos ================= */
+.svc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:6px;border-radius:calc(var(--r) + 6px);background:var(--soft)}
+.svc button{border:2px solid transparent;background:transparent;border-radius:var(--r);padding:12px 14px;text-align:left;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;color:var(--mut);min-height:64px}
+.svc button svg{grid-row:span 2}
+.svc button b{font-size:16px;color:var(--ink);line-height:1.2}.svc button small{font-size:12.5px}
+.svc button[aria-pressed=true]{background:var(--card);border-color:var(--pri);color:var(--prit);box-shadow:var(--sh2)}
+.card.soft{background:var(--acc-soft);border-color:transparent;box-shadow:none}
+.pkg{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--acc-soft)}
+.note{padding:10px 14px;border-radius:12px;background:var(--soft);font-size:14px}
+
+/* ================= Requisitos del conductor ================= */
+.docs{display:flex;flex-direction:column;gap:12px;padding-top:4px}
+.doc{display:flex;gap:12px;align-items:center;padding:14px;border:1.5px dashed var(--line);border-radius:16px;background:var(--card);transition:border-color .2s,background-color .2s}
+.doc.has{border-style:solid;border-color:var(--pri);background:var(--soft)}
+.doc.miss,label.chk.miss{border-color:var(--bad);background:var(--bad-soft)}
+label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
+.dico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:700;background:var(--soft);color:var(--prit)}
+.doc.has .dico{background:var(--pri);color:#fff}
+.req{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--bad)}
+.doc.has .req{color:var(--ok,#047857)}
+.fname{color:var(--prit);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc label.file{min-height:40px;flex:none}
+
+/* ================= Uniforme oficial MachiGo ================= */
+.badge.uni{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#065F46,#047857);color:#FDE68A;box-shadow:0 2px 8px rgba(6,95,70,.3);margin-top:4px;vertical-align:middle}
+.uni-card .uni-ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--acc-soft);color:var(--acc-d)}
+.uni-card.got{background:linear-gradient(135deg,#065F46,#064E3B);border-color:transparent;color:#fff}
+.uni-card.got .mut{color:#A7F3D0}.uni-card.got .uni-ico{background:#FBBF24;color:#064E3B}
+.prog{display:flex;flex-direction:column;gap:6px}
+.prog i{display:block;height:8px;border-radius:9px;background:var(--soft);overflow:hidden;position:relative}
+.prog i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);border-radius:9px;background:linear-gradient(90deg,var(--acc),var(--acc-d))}
+.rate .drv h3{flex:1}
+
+/* ================= Responsivo ================= */
+@media(max-width:380px){
+  .svc button{grid-template-columns:1fr;padding:10px}.svc button svg{grid-row:auto}
+  .avedit{flex-direction:column;text-align:center}.avedit .row{justify-content:center}
+  .doc{flex-wrap:wrap}.doc label.file{width:100%}
+  .sp-name{font-size:28px}
+}
+.acc>.row.between{margin-top:6px;padding-top:16px;border-top:1px solid var(--line)}
+.uni-card.got h3{color:#FDE68A}

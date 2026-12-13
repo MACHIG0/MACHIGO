@@ -20,10 +20,76 @@ const ICON = {
 };
 
 let toastT = 0;
-function toast(m) {
-  const t = $('#toast'); t.textContent = m; t.classList.add('on');
+function toast(m, kind) {
+  const t = $('#toast'); t.textContent = m; t.className = 'on' + (kind ? ' ' + kind : '');
+  if (kind) sfx(kind);
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200);
 }
+const toastErr = e => toast(errMsg(e), 'err');
+
+/* ================= Sonidos (Web Audio API, sin archivos) ================= */
+const SND_KEY = 'machigo-sonido';
+let actx = null, soundOn = localStorage.getItem(SND_KEY) !== '0';
+function sfx(kind) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime;
+    const note = (f, at, dur, vol, type, f2) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(f, t0 + at);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + at + dur);
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+      o.connect(g).connect(actx.destination);
+      o.start(t0 + at); o.stop(t0 + at + dur + 0.03);
+    };
+    if (kind === 'tap') note(620, 0, 0.06, 0.035, 'sine', 480);
+    else if (kind === 'ok') { note(784, 0, 0.16, 0.05, 'triangle'); note(1175, 0.09, 0.26, 0.045, 'triangle'); }
+    else if (kind === 'err') { note(330, 0, 0.12, 0.05, 'sine', 300); note(247, 0.12, 0.2, 0.05, 'sine', 220); }
+    else if (kind === 'alert') { note(880, 0, 0.12, 0.06, 'triangle'); note(1109, 0.15, 0.12, 0.06, 'triangle'); note(1319, 0.3, 0.28, 0.05, 'triangle'); }
+  } catch (e) { /* sin audio */ }
+}
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button, .btn, .btn2, .btn3, label.file');
+  if (b && !b.disabled) sfx('tap');
+}, { passive: true });
+
+/* ================= Imágenes ================= */
+function loadImg(file) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(u); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('No pudimos leer esa imagen. Prueba con otra foto.')); };
+    img.src = u;
+  });
+}
+// Reduce la foto en el teléfono antes de subirla (ahorra datos). square = recorte cuadrado centrado.
+async function toJpeg(file, max, square) {
+  const img = await loadImg(file);
+  let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+  if (square) { const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m; }
+  const k = Math.min(1, max / Math.max(sw, sh)), w = Math.round(sw * k), h = Math.round(sh * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  x.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('No pudimos procesar la imagen.')), 'image/jpeg', 0.82));
+}
+const avatarIn = p => p && p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" loading="lazy" decoding="async">` : esc(initials(p && p.full_name));
+const SHIRT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 3l4 2 4-2 5 3-2 5-3-1v11H8V10l-3 1-2-5z"/></svg>';
+function uniform(d) {
+  const s = S.settings || {}, minR = Number(s.uniform_min_rating ?? 4.5), minT = Number(s.uniform_min_trips ?? 20);
+  const trips = Number(d && d.trips_done || 0), rating = Number(d && d.rating || 0), rated = Number(d && d.rating_count || 0);
+  return { minR, minT, trips, rating, rated, earned: rated > 0 && trips >= minT && rating >= minR, delivered: !!(d && d.uniform_delivered) };
+}
+const uniBadge = d => { const u = uniform(d); return u.earned || u.delivered ? `<span class="badge uni">${SHIRT} Uniforme MachiGo${u.delivered ? ' · entregado' : ''}</span>` : ''; };
+const stars1 = d => '★ ' + Number(d.rating).toFixed(1).replace('.', ',') + (d.rating_count ? ` <span class="mut small">(${d.rating_count})</span>` : '');
+const KIND = { comida: 'Comida', ropa: 'Ropa', paquete: 'Paquete', documentos: 'Documentos', otro: 'Otro' };
+const KIND_PH = { comida: 'Ej. 2 hamburguesas de la arepera de la plaza', ropa: 'Ej. Bolsa con 3 franelas, tienda del centro', paquete: 'Ej. Caja mediana, frágil', documentos: 'Ej. Sobre con papeles', otro: 'Describe qué llevamos' };
+const isEnv = t => t && t.service === 'envio';
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || '';
   if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos.';
@@ -32,6 +98,9 @@ function errMsg(e) {
   if (/Password should be/i.test(m)) return 'La contraseña debe tener al menos 6 caracteres.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Sin conexión. Revisa tu internet e intenta de nuevo.';
   if (/rate limit/i.test(m)) return 'Demasiados intentos. Espera unos minutos.';
+  if (/exceeded the maximum allowed size|too large|Payload too large/i.test(m)) return 'El archivo es muy pesado (máximo 5 MB).';
+  if (/mime type|not supported/i.test(m)) return 'Formato no permitido. Usa una foto (JPG, PNG) o un PDF.';
+  if (/row-level security/i.test(m) && /drivers/i.test(m)) return 'Faltan requisitos: sube la licencia, los papeles del vehículo y la foto del casco.';
   return m || 'Algo salió mal. Intenta de nuevo.';
 }
 const uid = () => S.session && S.session.user.id;
@@ -56,6 +125,8 @@ const S = {
   profile: null, driver: null, fares: [], settings: null, view: 'p',
   // pasajero
   origin: null, dest: null, pick: 'dest', oref: '', dref: '', veh: 'moto', pay: 'efectivo_usd',
+  svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
+  accOpen: false, avBusy: false, regVeh: 'moto',
   code: '', codeInput: '', cupMsg: '', quote: null, locErr: '',
   trip: null, tDriver: null, tDriverP: null, done: null, stars: 0, history: [], sos: false,
   // conductor
@@ -108,6 +179,15 @@ function locate() {
   });
 }
 
+/* ================= Pantalla de carga ================= */
+const bootAt = performance.now();
+{ const m = $('#spmsg'); if (m && new Date().getMonth() === 11) m.textContent = '¡Feliz Navidad, Machiques!'; }
+function hideSplash() {
+  const sp = $('#splash'); if (!sp || sp.dataset.out) return;
+  sp.dataset.out = '1';
+  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 650); }, Math.max(0, 1100 - (performance.now() - bootAt)));
+}
+
 /* ================= Sesión ================= */
 async function boot() {
   const { data } = await sb.auth.getSession();
@@ -133,7 +213,7 @@ async function loadAll() {
     sb.from('fares').select('*'),
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
   ]);
-  if (p.error) { toast(errMsg(p.error)); }
+  if (p.error) { toastErr(p.error); }
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data;
   S.view = S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
   await enterView();
@@ -188,19 +268,21 @@ async function onTrip(t) {
   S.trip = { ...prev, ...t };
   if (t.status === 'completado') {
     unsub('trip'); unsub('tdrv');
-    S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name }; S.trip = null; S.stars = 0; S.sos = false;
+    S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name, driverP: S.tDriverP }; S.trip = null; S.stars = 0; S.sos = false;
+    sfx('ok');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
     toast(t.cancelled_by === 'admin' ? 'MachiGo canceló el viaje.' : 'Viaje cancelado.');
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');
-    if (t.driver_id) { toast('¡Un conductor aceptó tu viaje!'); buzz(); }
+    if (t.driver_id) { toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); }
   }
-  if (prev.status !== t.status && t.status === 'llego') { toast('¡Tu conductor llegó!'); buzz(); }
+  if (prev.status !== t.status && t.status === 'llego') { toast(isEnv(t) ? 'El repartidor llegó a buscar el pedido.' : '¡Tu conductor llegó!', 'ok'); buzz(); }
+  if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) toast('Tu envío va en camino.', 'ok');
   if (S.view === 'p') render();
 }
-function buzz() { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ } }
+function buzz() { sfx('alert'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ } }
 async function loadTripDriver() {
   unsub('tdrv');
   S.tDriver = null; S.tDriverP = null;
@@ -208,7 +290,7 @@ async function loadTripDriver() {
   if (!did) return;
   const [d, p] = await Promise.all([
     sb.from('drivers').select('*').eq('id', did).maybeSingle(),
-    sb.from('profiles').select('full_name, phone').eq('id', did).maybeSingle()
+    sb.from('profiles').select('full_name, phone, avatar_url').eq('id', did).maybeSingle()
   ]);
   S.tDriver = d.data; S.tDriverP = p.data;
   ch.tdrv = sb.channel('drv-' + did)
@@ -226,7 +308,7 @@ function requote() {
       p_vehicle: S.veh, p_origin_lat: S.origin[0], p_origin_lng: S.origin[1],
       p_dest_lat: S.dest[0], p_dest_lng: S.dest[1], p_code: S.code || null
     });
-    if (error) { toast(errMsg(error)); return; }
+    if (error) { toastErr(error); return; }
     S.quote = data;
     if (S.code) S.cupMsg = data.coupon_error || '';
     if (S.code && data.coupon_error) S.code = '';
@@ -257,21 +339,29 @@ function drawP() {
 }
 function pHint() {
   if (S.trip || S.done) return '';
-  if (S.pick === 'origin') return 'Toca el mapa donde te recogen';
-  if (S.pick === 'dest' || !S.dest) return 'Toca el mapa para elegir tu destino';
+  const env = S.svc === 'envio';
+  if (S.pick === 'origin') return env ? 'Toca el mapa donde recogemos el pedido' : 'Toca el mapa donde te recogen';
+  if (S.pick === 'dest' || !S.dest) return env ? 'Toca el mapa donde entregamos' : 'Toca el mapa para elegir tu destino';
   return '';
 }
 async function pedir() {
   if (!S.origin || !S.dest || S.busy) return;
+  const env = S.svc === 'envio';
+  if (env && S.pkgDesc.trim().length < 2) { toast('Cuéntanos qué vamos a llevar.', 'err'); const i = $('#pkgdesc'); if (i) i.focus(); return; }
   S.busy = true; renderPanel();
   const { data, error } = await sb.rpc('request_trip', {
     p_vehicle: S.veh, p_origin_lat: S.origin[0], p_origin_lng: S.origin[1], p_origin_label: S.oref.trim() || null,
     p_dest_lat: S.dest[0], p_dest_lng: S.dest[1], p_dest_label: S.dref.trim() || null,
-    p_payment: S.pay, p_code: S.code || null
+    p_payment: S.pay, p_code: S.code || null,
+    p_service: S.svc, p_pkg_kind: env ? S.pkgKind : null, p_pkg_desc: env ? S.pkgDesc.trim() : null,
+    p_recipient_name: env ? S.rcpName.trim() || null : null, p_recipient_phone: env ? S.rcpPhone.trim() || null : null,
+    p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null
   });
   S.busy = false;
-  if (error) { toast(errMsg(error)); renderPanel(); return; }
+  if (error) { toastErr(error); renderPanel(); return; }
+  sfx('ok');
   S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
+  S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = '';
   await watchTrip(); render();
 }
 async function shareTrip() {
@@ -284,32 +374,40 @@ async function shareTrip() {
   } catch (e) { if (e && e.name !== 'AbortError') toast(text); }
 }
 function tripLine(t) {
-  return `<div class="it"><div class="row between"><b>${VEH[t.vehicle_type]} · ${kmf(t.distance_km)}</b><b>${fx(t.total)}</b></div>
+  return `<div class="it"><div class="row between"><b>${isEnv(t) ? 'Envío' : 'Viaje'} en ${VEH[t.vehicle_type].toLowerCase()} · ${kmf(t.distance_km)}</b><b>${fx(t.total)}</b></div>
     <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]} · ${t.status === 'cancelado' ? '<span class="bad">Cancelado</span>' : 'Completado'}${t.passenger_rating ? ' · ' + '★'.repeat(t.passenger_rating) : ''}</p></div>`;
 }
 function pHTML() {
   if (S.done) {
     const t = S.done;
-    return `<div class="pad"><div><p class="big">¡Llegaste!</p><p class="mut">Paga ${fx(t.total)} (${bsf(t.total, t.bs_rate)}) con ${PAY[t.payment_method]}.</p></div>
-      <div class="card"><h3>¿Cómo te fue${t.driverName ? ' con ' + esc(t.driverName.split(' ')[0]) : ''}?</h3>
-      <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-a="star" data-v="${n}" class="${n <= S.stars ? 'on' : ''}" aria-label="${n} estrellas">★</button>`).join('')}</div>
+    const words = ['Toca una estrella', 'Muy malo', 'Malo', 'Regular', 'Bueno', '¡Excelente!'];
+    return `<div class="pad"><div><p class="big">${isEnv(t) ? '¡Pedido entregado!' : '¡Llegaste!'}</p><p class="mut">Paga ${fx(t.total)} (${bsf(t.total, t.bs_rate)}) con ${PAY[t.payment_method]}${t.purchase_amount ? ' + la compra (≈ ' + fx(t.purchase_amount) + ')' : ''}.</p></div>
+      <div class="card rate"><div class="drv">${t.driverP ? `<span class="av" aria-hidden="true">${avatarIn(t.driverP)}</span>` : ''}<h3>¿Cómo te fue${t.driverName ? ' con ' + esc(t.driverName.split(' ')[0]) : ''}?</h3></div>
+      <div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === S.stars}" data-a="star" data-v="${n}" class="${n <= S.stars ? 'on' : ''}" aria-label="${n} ${n === 1 ? 'estrella' : 'estrellas'}">★</button>`).join('')}</div>
+      <p class="mut small" aria-live="polite">${words[S.stars]}</p>
       <button type="button" class="btn" data-a="rate" ${S.stars ? '' : 'disabled'}>Enviar calificación</button>
       <button type="button" class="btn3" data-a="skiprate">Ahora no</button></div></div>`;
   }
   if (S.trip) {
     const t = S.trip, d = S.tDriver, p = S.tDriverP;
-    const head = {
+    const head = (isEnv(t) ? {
+      buscando: [`Buscando repartidor en ${VEH[t.vehicle_type].toLowerCase()}…`, 'Avisamos a los conductores conectados.'],
+      aceptado: ['El repartidor va a recoger tu pedido', 'Te avisamos cuando llegue.'],
+      llego: ['El repartidor llegó a recoger', 'Entrégale el pedido o espera que lo compre.'],
+      en_viaje: ['Tu envío va en camino', 'Pronto llega a su destino.']
+    } : {
       buscando: [`Buscando ${VEH[t.vehicle_type].toLowerCase()} cerca…`, 'Avisamos a los conductores conectados.'],
       aceptado: ['Tu conductor va en camino', 'Te avisamos cuando llegue.'],
       llego: ['¡Tu conductor llegó!', 'Sal a encontrarte con él.'],
       en_viaje: ['Vas en camino', 'Que tengas buen viaje.']
-    }[t.status];
+    })[t.status];
     let h = `<div class="pad"><div class="row" style="justify-content:flex-start">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : ''}<div><p class="big">${head[0]}</p><p class="mut">${head[1]}</p></div></div>`;
     if (d && p) {
-      h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${esc(initials(p.full_name))}</span>
-        <div><b>${esc(p.full_name)}</b> · ★ ${Number(d.rating).toFixed(1).replace('.', ',')}<p class="mut">${esc(d.vehicle_desc)} · Placa <b>${esc(d.plate)}</b></p></div></div>
+      h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
+        <div><b>${esc(p.full_name)}</b> · ${stars1(d)}<p class="mut">${esc(d.vehicle_desc)} · Placa <b>${esc(d.plate)}</b></p>${uniBadge(d)}</div></div>
         ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}</div>`;
     }
+    if (isEnv(t)) h += pkgCard(t);
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>' : '<button type="button" class="btn3 danger" data-a="cancel">Cancelar viaje</button>'}</div>`;
@@ -318,13 +416,24 @@ function pHTML() {
   }
   const km = S.origin && S.dest ? distKm(S.origin, S.dest) : 0;
   const q = S.quote;
-  let h = `<div class="pad"><div><h2>¿A dónde vamos?</h2>
-    <p class="mut">${S.origin ? 'Te recogemos en el punto verde.' : (S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…')} ${S.dest ? 'Destino: punto amarillo · ' + kmf(km) : ''}</p></div>
+  const env = S.svc === 'envio';
+  let h = `<div class="pad"><div class="svc" role="group" aria-label="Tipo de servicio">
+      <button type="button" data-a="svc" data-v="viaje" aria-pressed="${!env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/></svg><b>Viaje</b><small>Te llevamos</small></button>
+      <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
+    <div><h2>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
+    <p class="mut">${S.origin ? (env ? 'Recogemos en el punto verde.' : 'Te recogemos en el punto verde.') : (S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…')} ${S.dest ? (env ? 'Entrega' : 'Destino') + ': punto amarillo · ' + kmf(km) : ''}</p></div>
     <div class="row wrap2"><button type="button" class="btn3" data-a="gps">Usar mi GPS</button>
-    <button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">Cambiar dónde me recogen</button>
-    <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">Cambiar destino</button></div>
-    <label>Referencia para el conductor<input data-f="oref" value="${esc(S.oref)}" maxlength="120" placeholder="Ej. casa azul frente a la plaza"></label>
-    <label>¿A dónde vas? (opcional)<input data-f="dref" value="${esc(S.dref)}" maxlength="120" placeholder="Ej. Hospital, mercado municipal"></label>
+    <button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">${env ? 'Cambiar dónde recogemos' : 'Cambiar dónde me recogen'}</button>
+    <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">${env ? 'Cambiar dónde entregamos' : 'Cambiar destino'}</button></div>
+    ${env ? `<div class="card soft envio"><p style="font-weight:600">¿Qué vamos a llevar?</p>
+      <div class="chips">${Object.entries(KIND).map(([k, n]) => `<button type="button" class="chip" data-a="pkind" data-v="${k}" aria-pressed="${S.pkgKind === k}">${n}</button>`).join('')}</div>
+      <label>Detalles del pedido o paquete<textarea id="pkgdesc" data-f="pkgDesc" maxlength="200" rows="2" required placeholder="${esc(KIND_PH[S.pkgKind])}">${esc(S.pkgDesc)}</textarea></label>
+      <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"></label>
+      <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
+      <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
+    <label>${env ? 'Dónde recogemos (referencia)' : 'Referencia para el conductor'}<input data-f="oref" value="${esc(S.oref)}" maxlength="120" placeholder="${env ? 'Ej. Arepera El Zuliano, calle Bolívar' : 'Ej. casa azul frente a la plaza'}"></label>
+    <label>${env ? 'Dónde entregamos (referencia)' : '¿A dónde vas? (opcional)'}<input data-f="dref" value="${esc(S.dref)}" maxlength="120" placeholder="${env ? 'Ej. Urb. Las Delicias, casa 12' : 'Ej. Hospital, mercado municipal'}"></label>
+    <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso grande'}"></label>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v);
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}">${ICON[v]}<b>${VEH[v]}</b><small>${p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
@@ -334,19 +443,25 @@ function pHTML() {
     <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
-  h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
-  if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos viajes</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
+  h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
+  if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos servicios</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
   h += accountHTML();
   return h + '</div>';
 }
 function accountHTML() {
   const p = S.profile || {};
-  return `<details class="card" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;min-height:28px">Mi cuenta</summary>
+  return `<details class="card acc" id="acc" style="margin-top:8px" ${S.accOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;min-height:28px"><span class="av sm" aria-hidden="true">${avatarIn(p)}</span>Mi cuenta</summary>
+    <div class="avedit"><span class="av xl${S.avBusy ? ' busy' : ''}" aria-hidden="true">${avatarIn(p)}</span>
+      <div class="list" style="gap:10px"><p style="font-weight:600">Foto de perfil</p><p class="mut small">Ayuda a que tu conductor o pasajero te reconozca.</p>
+      <div class="row wrap2"><label class="btn2 file">${S.avBusy ? 'Subiendo…' : p.avatar_url ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-up="avatar" ${S.avBusy ? 'disabled' : ''} aria-label="Elegir foto de perfil"></label>
+      ${p.avatar_url && !S.avBusy ? '<button type="button" class="btn3 danger" data-a="noavatar">Quitar</button>' : ''}</div></div></div>
     <form id="fprof" class="list" style="margin-top:8px">
       <label>Nombre<input name="full_name" value="${esc(p.full_name)}" maxlength="80" required></label>
       <label>Teléfono<input name="phone" type="tel" value="${esc(p.phone)}" maxlength="20" placeholder="0414-1234567"></label>
       <button class="btn2">Guardar</button>
     </form>
+    <div class="row between"><div><p style="font-weight:600">Sonidos</p><p class="mut small">Un toque suave al usar los botones.</p></div>
+      <button type="button" class="switch" role="switch" aria-checked="${soundOn}" aria-label="Sonidos" data-a="sound"></button></div>
     <p class="mut small">${esc(S.session.user.email)}</p>
     <button type="button" class="btn3" data-a="logout">Cerrar sesión</button></details>`;
 }
@@ -354,8 +469,11 @@ function accountHTML() {
 /* ================= Conductor ================= */
 async function loadDriverView() {
   const id = uid();
-  const { data: d } = await sb.from('drivers').select('*').eq('id', id).maybeSingle();
-  S.driver = d || null;
+  const [{ data: d }, st] = await Promise.all([
+    sb.from('drivers').select('*').eq('id', id).maybeSingle(),
+    sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
+  ]);
+  S.driver = d || null; if (st.data) S.settings = st.data;
   if (S.driver && S.driver.status === 'aprobado') {
     const { data: t } = await sb.from('trips').select('*').eq('driver_id', id).in('status', ['aceptado', 'llego', 'en_viaje']).maybeSingle();
     S.dTrip = t || null;
@@ -382,7 +500,7 @@ function subOpen() {
   timers.open = setInterval(refresh, 20000);
 }
 async function loadPass() {
-  const { data } = await sb.from('profiles').select('full_name, phone').eq('id', S.dTrip.passenger_id).maybeSingle();
+  const { data } = await sb.from('profiles').select('full_name, phone, avatar_url').eq('id', S.dTrip.passenger_id).maybeSingle();
   S.dPass = data;
 }
 function watchDTrip() {
@@ -415,7 +533,7 @@ function stopGps() { if (S.watchId != null) navigator.geolocation.clearWatch(S.w
 async function toggleOnline() {
   const on = !S.driver.online;
   const { error } = await sb.from('drivers').update({ online: on }).eq('id', uid());
-  if (error) { toast(errMsg(error)); return; }
+  if (error) { toastErr(error); return; }
   S.driver.online = on;
   if (on) { startGps(); await loadOpen(); subOpen(); toast('Estás conectado. Mantén la app abierta para recibir viajes.'); }
   else { stopGps(); unsub('open'); S.open = []; }
@@ -437,44 +555,82 @@ function drawD() {
     fitOnce('open' + !!S.me, [S.me]);
   }
 }
+const DOCS = [
+  ['license', 'Licencia de conducir', 'Foto o PDF de tu licencia vigente.'],
+  ['vehdoc', 'Papeles del vehículo a tu nombre', 'Título de propiedad o carnet de circulación.'],
+  ['helmet', 'Foto con tu casco', 'Una foto tuya con el casco o del casco (obligatorio para motos).']
+];
+const regFiles = {};
+const docNeeded = k => k !== 'helmet' || S.regVeh === 'moto';
+function docRow([k, title, desc]) {
+  const f = regFiles[k];
+  return `<div class="doc${f ? ' has' : ''}" data-doc="${k}" ${docNeeded(k) ? '' : 'hidden'}>
+    <span class="dico" aria-hidden="true">${f ? '✓' : '+'}</span>
+    <div style="flex:1;min-width:0"><b>${title}</b> <span class="req">Obligatorio</span><p class="mut small">${desc}</p>${f ? `<p class="small fname">${esc(f.name)}</p>` : ''}</div>
+    <label class="btn3 file">${f ? 'Cambiar' : 'Subir'}<input type="file" accept="image/*,application/pdf" data-up="${k}" aria-label="${title}"></label></div>`;
+}
+function pkgCard(t) {
+  return `<div class="pkg"><p><span class="badge w">${KIND[t.pkg_kind] || 'Envío'}</span> ${esc(t.pkg_desc)}</p>
+    ${t.purchase_amount ? `<p class="small"><b>Comprar con dinero del repartidor:</b> ≈ ${fx(t.purchase_amount)} (el cliente lo paga al recibir)</p>` : ''}
+    ${t.recipient_name || t.recipient_phone ? `<p class="small"><b>Recibe:</b> ${esc(t.recipient_name || '')}${t.recipient_phone ? ` · <a href="tel:${esc(t.recipient_phone)}">${esc(t.recipient_phone)}</a>` : ''}</p>` : ''}</div>`;
+}
+function uniCard(d) {
+  const u = uniform(d);
+  if (u.delivered) return `<div class="card uni-card got"><div class="row" style="justify-content:flex-start"><span class="uni-ico">${SHIRT}</span><div><h3>Uniforme oficial MachiGo</h3><p class="mut small">Ya recibiste tu uniforme. ¡Úsalo con orgullo!</p></div></div></div>`;
+  if (u.earned) return `<div class="card uni-card got"><div class="row" style="justify-content:flex-start"><span class="uni-ico">${SHIRT}</span><div><h3>¡Desbloqueaste el Uniforme oficial MachiGo!</h3><p class="mut small">Comunícate con MachiGo para retirarlo.</p></div></div></div>`;
+  const pt = Math.min(100, u.trips / u.minT * 100), pr = u.rated ? Math.min(100, u.rating / u.minR * 100) : 0;
+  return `<div class="card uni-card"><div class="row" style="justify-content:flex-start"><span class="uni-ico">${SHIRT}</span><div><h3>Gana el Uniforme oficial MachiGo</h3><p class="mut small">Completa ${u.minT} servicios con ${String(u.minR).replace('.', ',')} estrellas o más.</p></div></div>
+    <div class="prog"><div class="row between small"><span>Servicios</span><b>${u.trips}/${u.minT}</b></div><i style="--p:${pt}%"></i></div>
+    <div class="prog"><div class="row between small"><span>Calificación</span><b>${u.rated ? '★ ' + u.rating.toFixed(2).replace('.', ',') : 'Sin calificaciones'} / ${String(u.minR).replace('.', ',')}</b></div><i style="--p:${pr}%"></i></div></div>`;
+}
 const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
 function dHTML() {
   const d = S.driver;
-  if (!d) return `<div class="pad"><div><h2>Maneja con MachiGo</h2><p class="mut">Regístrate como conductor. Revisamos tus datos y te avisamos cuando estés aprobado.</p></div>
+  if (!d) return `<div class="pad"><div><h2>Maneja con MachiGo</h2><p class="mut">Regístrate como conductor o repartidor. Revisamos tus datos y te avisamos cuando estés aprobado.</p></div>
     <form id="fdrv" class="card">
-      <label>Tipo de vehículo<select name="vehicle_type"><option value="moto">Moto</option><option value="carro">Carro</option></select></label>
+      <label>Tipo de vehículo<select name="vehicle_type" id="regveh"><option value="moto" ${S.regVeh === 'moto' ? 'selected' : ''}>Moto</option><option value="carro" ${S.regVeh === 'carro' ? 'selected' : ''}>Carro</option></select></label>
       <label>Marca, modelo y color<input name="vehicle_desc" required minlength="2" maxlength="80" placeholder="Ej. Bera SBR negra"></label>
       <label>Placa<input name="plate" required minlength="4" maxlength="12" placeholder="Ej. AE1M23B" autocapitalize="characters"></label>
       ${S.profile && S.profile.phone ? '' : '<label>Tu teléfono<input name="phone" type="tel" required maxlength="20" placeholder="0414-1234567"></label>'}
+      <div class="docs"><div><h3>Requisitos obligatorios</h3><p class="mut small">Foto clara o PDF (máximo 5 MB). Solo el equipo de MachiGo puede verlos.</p></div>
+        ${DOCS.map(docRow).join('')}
+        <label class="chk" id="helmetchk" ${S.regVeh === 'moto' ? '' : 'hidden'}><input type="checkbox" name="helmet_ok"> Confirmo que tengo casco para mí y para mi pasajero, y que los usaremos en cada viaje.</label>
+      </div>
       <button class="btn">Enviar registro</button>
     </form></div>`;
   if (d.status !== 'aprobado') return `<div class="pad"><div class="card"><h2>${d.status === 'pendiente' ? 'Tu registro está en revisión' : 'Tu cuenta de conductor está suspendida'}</h2>
     <p class="mut">${d.status === 'pendiente' ? 'Te avisaremos cuando estés aprobado. Mientras tanto puedes usar MachiGo como pasajero.' : 'Comunícate con MachiGo para más información.'}</p>
     <p>${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}</p>
+    <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}</p>
     <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div></div>`;
   let h = `<div class="pad"><div class="card"><div class="row between"><div style="flex:1"><h2>${d.online ? 'Conectado' : 'Desconectado'}</h2>
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
     <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>
-    <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Viajes hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>Calificación</span></div></div>`;
+    <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
+  if (!S.dTrip) h += uniCard(d);
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
-    const next = { aceptado: ['llego', 'Ya llegué'], llego: ['en_viaje', 'Iniciar viaje'], en_viaje: ['completado', 'Finalizar viaje'] }[t.status];
+    const env = isEnv(t);
+    const next = (env ? { aceptado: ['llego', 'Llegué a recoger'], llego: ['en_viaje', 'Ya tengo el pedido'], en_viaje: ['completado', 'Pedido entregado'] }
+      : { aceptado: ['llego', 'Ya llegué'], llego: ['en_viaje', 'Iniciar viaje'], en_viaje: ['completado', 'Finalizar viaje'] })[t.status];
     const goTo = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
-    h += `<div class="card"><div class="row between"><h3 style="flex:1">${t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a '}${esc(p.full_name || 'pasajero')}</h3><span class="badge">${VEH[t.vehicle_type]}</span></div>
-      ${t.origin_label ? `<p><b>Referencia:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>Destino:</b> ${esc(t.dest_label)}</p>` : ''}
+    h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>
+      ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
+      ${env ? pkgCard(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       <div class="sum"><div><span>Cobrar con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div><div class="mut"><span>Comisión MachiGo</span><span>${fx(t.commission)}</span></div></div>
       <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
       ${p.phone ? `<a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
       <button type="button" class="btn" data-a="advance" data-v="${next[0]}">${next[1]}</button>
       ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
   } else if (d.online) {
-    h += `<h3>Pasajeros esperando (${S.open.length})</h3>`;
+    h += `<h3>Solicitudes esperando (${S.open.length})</h3>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
-      return `<div class="it"><div class="row between"><b>${kmf(t.distance_km)} de viaje${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
+      return `<div class="it"><div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
+        ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>
-        <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>Aceptar viaje</button></div>`; }).join('')}</div>`
+        <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button></div>`; }).join('')}</div>`
       : '<div class="card row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div>';
   }
   return h + '</div>';
@@ -484,11 +640,15 @@ function dHTML() {
 async function loadAdmin() {
   const tab = S.aTab;
   if (tab === 'drivers') {
-    const { data, error } = await sb.from('drivers').select('*, profiles(full_name, phone)').order('created_at', { ascending: false });
-    if (error) toast(errMsg(error)); S.aDrivers = data || [];
+    const [r, s] = await Promise.all([
+      sb.from('drivers').select('*, profiles(full_name, phone, avatar_url)').order('created_at', { ascending: false }),
+      sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
+    ]);
+    const { data, error } = r; if (s.data) S.settings = s.data;
+    if (error) toastErr(error); S.aDrivers = data || [];
   } else if (tab === 'coupons') {
     const { data, error } = await sb.from('coupons').select('*').order('created_at', { ascending: false });
-    if (error) toast(errMsg(error)); S.aCoupons = data || [];
+    if (error) toastErr(error); S.aCoupons = data || [];
   } else if (tab === 'fares') {
     const [f, s] = await Promise.all([sb.from('fares').select('*'), sb.from('app_settings').select('*').eq('id', 1).maybeSingle()]);
     S.fares = f.data || S.fares; S.settings = s.data || S.settings;
@@ -497,7 +657,7 @@ async function loadAdmin() {
       sb.from('trips').select('*, passenger:profiles!trips_passenger_id_fkey(full_name), driver:drivers!trips_driver_id_fkey(plate, profiles(full_name))').order('created_at', { ascending: false }).limit(40),
       sb.from('trips').select('total, commission').eq('status', 'completado').gte('completed_at', todayStart())
     ]);
-    if (t.error) toast(errMsg(t.error));
+    if (t.error) toastErr(t.error);
     S.aTrips = t.data || [];
     const r = st.data || [];
     S.aStats = { n: r.length, total: r.reduce((s, x) => s + +x.total, 0), com: r.reduce((s, x) => s + +x.commission, 0) };
@@ -509,10 +669,15 @@ function aHTML() {
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
-    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar</p><div class="list">${S.aDrivers.map(d => {
-      const p = d.profiles || {};
-      return `<div class="it"><div class="row between"><b>${esc(p.full_name || 'Sin nombre')}</b><span class="badge ${d.status === 'pendiente' ? 'w' : d.status === 'suspendido' ? 'x' : ''}">${d.status}</span></div>
-        <p class="mut small">${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}${p.phone ? ' · ' + esc(p.phone) : ''} · ${d.online ? 'conectado' : 'desconectado'} · ★ ${Number(d.rating).toFixed(1)}</p>
+    const earned = S.aDrivers.filter(d => uniform(d).earned && !d.uniform_delivered).length;
+    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${earned} con uniforme por entregar</p><div class="list">${S.aDrivers.map(d => {
+      const p = d.profiles || {}, u = uniform(d);
+      const docs = [['license_path', 'Licencia'], ['vehicle_doc_path', 'Papeles'], ['helmet_path', 'Casco']].filter(([k]) => d[k]);
+      return `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1;min-width:0"><div class="row between"><b>${esc(p.full_name || 'Sin nombre')}</b><span class="badge ${d.status === 'pendiente' ? 'w' : d.status === 'suspendido' ? 'x' : ''}">${d.status}</span></div>
+        <p class="mut small">${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}${p.phone ? ' · ' + esc(p.phone) : ''} · ${d.online ? 'conectado' : 'desconectado'}</p>
+        <p class="small">${stars1(d)} · ${u.trips} servicios ${uniBadge(d)}</p></div></div>
+        <div class="row wrap2">${docs.length ? docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('') : '<span class="mut small">Sin documentos (registro anterior)</span>'}${d.vehicle_type === 'moto' ? `<span class="small ${d.helmet_ok ? 'ok' : 'bad'}">${d.helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
+        ${u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
   } else if (S.aTab === 'coupons') {
@@ -540,13 +705,16 @@ function aHTML() {
       <label>Mínimo $<input name="${f.vehicle_type}_minimum" type="number" step="0.05" min="0" value="${f.minimum}"></label></div>`).join('')}
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión MachiGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
+      <p style="font-weight:700">Uniforme oficial MachiGo</p>
+      <div class="grid2"><label>Calificación mínima<input name="uniform_min_rating" type="number" step="0.1" min="1" max="5" value="${s.uniform_min_rating ?? 4.5}"></label>
+      <label>Servicios completados<input name="uniform_min_trips" type="number" step="1" min="1" value="${s.uniform_min_trips ?? 20}"></label></div>
       <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
       <button class="btn">Guardar</button></form>`;
   } else {
     const st = S.aStats || { n: 0, total: 0, com: 0 };
     h += `<h2>Viajes</h2><div class="stats"><div><b>${st.n}</b><span>Completados hoy</span></div><div><b>${fx(st.total)}</b><span>Cobrado hoy</span></div><div><b>${fx(st.com)}</b><span>Comisión hoy</span></div></div>
       <button type="button" class="btn3" data-a="areload">Actualizar</button>
-      <div class="list">${S.aTrips.map(t => `<div class="it"><div class="row between"><b>#${t.id} · ${VEH[t.vehicle_type]} · ${fx(t.total)}</b><span class="badge ${t.status === 'cancelado' ? 'x' : ACTIVE.includes(t.status) ? 'w' : ''}">${ST[t.status]}</span></div>
+      <div class="list">${S.aTrips.map(t => `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'cancelado' ? 'x' : ACTIVE.includes(t.status) ? 'w' : ''}">${ST[t.status]}</span></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${esc(t.passenger && t.passenger.full_name || 'Pasajero')}${t.driver ? ' → ' + esc(t.driver.profiles && t.driver.profiles.full_name || '') + ' (' + esc(t.driver.plate) + ')' : ''} · ${kmf(t.distance_km)} · ${PAY[t.payment_method]}${t.coupon_id ? ' · con cupón' : ''}</p>
         ${ACTIVE.includes(t.status) ? `<button type="button" class="btn3 danger" data-a="acancel" data-v="${t.id}">${S.confirm === 't' + t.id ? '¿Seguro? Cancelar' : 'Cancelar viaje'}</button>` : ''}</div>`).join('') || '<p class="mut">Todavía no hay viajes.</p>'}</div>`;
   }
@@ -589,12 +757,29 @@ function render() {
     if (S.profile && S.profile.role === 'admin') t.push(['a', 'Admin']);
     tabsEl.innerHTML = t.map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}">${n}</button>`).join('');
   }
-  if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); return; }
+  if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); return; }
   if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
   else { showMap(false); setHint(''); panel.innerHTML = aHTML(); }
+  animate(); hideSplash();
 }
-function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHint(pHint()); } else render(); }
+function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHint(pHint()); animate(); } else render(); }
+// Animación de entrada solo cuando cambia la pantalla (no en cada actualización)
+let lastKey = '';
+function viewKey() {
+  if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
+  if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
+  if (S.view === 'd') { const d = S.driver; return 'd-' + (!d ? 'reg' : d.status) + (S.dTrip ? S.dTrip.status : d && d.online ? 'on' : 'off'); }
+  return 'a-' + S.aTab;
+}
+let enterT = 0;
+function animate() {
+  const k = viewKey();
+  if (k === lastKey) { panel.classList.remove('enter'); return; }
+  lastKey = k;
+  panel.classList.remove('enter'); void panel.offsetWidth; panel.classList.add('enter');
+  clearTimeout(enterT); enterT = setTimeout(() => panel.classList.remove('enter'), 750);
+}
 
 /* ================= Eventos ================= */
 tabsEl.addEventListener('click', e => {
@@ -610,6 +795,16 @@ panel.addEventListener('click', async e => {
   else if (a === 'gps') useGps(true);
   else if (a === 'pick') { S.pick = v; renderPanel(); }
   else if (a === 'veh') { S.veh = v; renderPanel(); requote(); }
+  else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); }
+  else if (a === 'pkind') { S.pkgKind = v; renderPanel(); }
+  else if (a === 'sound') { soundOn = !soundOn; localStorage.setItem(SND_KEY, soundOn ? '1' : '0'); b.setAttribute('aria-checked', soundOn); if (soundOn) sfx('ok'); }
+  else if (a === 'noavatar') removeAvatar();
+  else if (a === 'doc') openDoc(v);
+  else if (a === 'uni') {
+    const [id, on] = v.split('|');
+    const { error } = await sb.rpc('admin_set_uniform', { p_driver: id, p_delivered: on === '1' });
+    if (error) toastErr(error); else { toast(on === '1' ? 'Uniforme marcado como entregado.' : 'Entrega deshecha.', 'ok'); loadAdmin(); }
+  }
   else if (a === 'pay') { S.pay = v; renderPanel(); }
   else if (a === 'cup') {
     const c = S.codeInput.trim().toUpperCase();
@@ -621,14 +816,14 @@ panel.addEventListener('click', async e => {
   else if (a === 'pedir') pedir();
   else if (a === 'cancel') {
     const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id });
-    if (error) toast(errMsg(error)); else { unsub('trip'); unsub('tdrv'); S.trip = null; toast('Viaje cancelado.'); await loadPassenger(); }
+    if (error) toastErr(error); else { unsub('trip'); unsub('tdrv'); S.trip = null; toast('Viaje cancelado.'); await loadPassenger(); }
   }
   else if (a === 'share') shareTrip();
   else if (a === 'sos') { S.sos = true; renderPanel(); }
-  else if (a === 'star') { S.stars = +v; renderPanel(); }
+  else if (a === 'star') { S.stars = +v; renderPanel(); const st = panel.querySelector('.stars [data-v="' + v + '"]'); if (st) { st.classList.add('pop'); st.focus(); } }
   else if (a === 'rate') {
     const { error } = await sb.rpc('rate_trip', { p_trip: S.done.id, p_stars: S.stars });
-    if (error) toast(errMsg(error)); else toast('¡Gracias por viajar con MachiGo!');
+    if (error) toastErr(error); else toast('¡Gracias por usar MachiGo!', 'ok');
     S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger();
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
@@ -640,20 +835,26 @@ panel.addEventListener('click', async e => {
     S.busy = true; render();
     const { data, error } = await sb.rpc('accept_trip', { p_trip: +v });
     S.busy = false;
-    if (error) { toast(errMsg(error)); await loadOpen(); render(); return; }
+    if (error) { toastErr(error); await loadOpen(); render(); return; }
     S.dTrip = data; lastFit = ''; await loadPass(); watchDTrip(); render();
   }
   else if (a === 'advance') {
     b.disabled = true;
     const { data, error } = await sb.rpc('advance_trip', { p_trip: S.dTrip.id, p_status: v });
-    if (error) { toast(errMsg(error)); b.disabled = false; return; }
-    if (data.status === 'completado') { toast(`Viaje terminado. Cobra ${fx(data.total)}.`); S.dTrip = null; unsub('dtrip'); await loadEarn(); await loadOpen(); }
+    if (error) { toastErr(error); b.disabled = false; return; }
+    if (data.status === 'completado') {
+      const was = uniform(S.driver).earned;
+      toast(`${isEnv(data) ? 'Entrega lista' : 'Viaje terminado'}. Cobra ${fx(data.total)}${data.purchase_amount ? ' + la compra' : ''}.`, 'ok'); S.dTrip = null; unsub('dtrip');
+      const r = await sb.from('drivers').select('*').eq('id', uid()).maybeSingle(); if (r.data) S.driver = r.data;
+      if (!was && uniform(S.driver).earned) setTimeout(() => toast('¡Desbloqueaste el Uniforme oficial MachiGo!', 'ok'), 3400);
+      await loadEarn(); await loadOpen();
+    }
     else S.dTrip = data;
     lastFit = ''; render();
   }
   else if (a === 'dcancel') {
     const { error } = await sb.rpc('cancel_trip', { p_trip: S.dTrip.id });
-    if (error) toast(errMsg(error)); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
+    if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
   }
   // admin
   else if (a === 'atab') { S.aTab = v; S.confirm = null; render(); loadAdmin(); }
@@ -661,12 +862,12 @@ panel.addEventListener('click', async e => {
   else if (a === 'dstat') {
     const [id, st] = v.split('|');
     const { error } = await sb.rpc('admin_set_driver_status', { p_driver: id, p_status: st });
-    if (error) toast(errMsg(error)); else { toast(st === 'aprobado' ? 'Conductor aprobado.' : 'Conductor suspendido.'); loadAdmin(); }
+    if (error) toastErr(error); else { toast(st === 'aprobado' ? 'Conductor aprobado.' : 'Conductor suspendido.'); loadAdmin(); }
   }
   else if (a === 'ctog') {
     const c = S.aCoupons.find(x => x.id === +v);
     const { error } = await sb.from('coupons').update({ active: !c.active }).eq('id', c.id);
-    if (error) toast(errMsg(error)); else loadAdmin();
+    if (error) toastErr(error); else loadAdmin();
   }
   else if (a === 'cdel') {
     if (S.confirm !== 'c' + v) { S.confirm = 'c' + v; render(); return; }
@@ -679,10 +880,70 @@ panel.addEventListener('click', async e => {
     if (S.confirm !== 't' + v) { S.confirm = 't' + v; render(); return; }
     S.confirm = null;
     const { error } = await sb.rpc('cancel_trip', { p_trip: +v });
-    if (error) toast(errMsg(error)); else toast('Viaje cancelado.');
+    if (error) toastErr(error); else toast('Viaje cancelado.');
     loadAdmin();
   }
 });
+panel.addEventListener('toggle', e => { if (e.target.id === 'acc') S.accOpen = e.target.open; }, true);
+panel.addEventListener('change', e => {
+  const el = e.target;
+  if (el.id === 'regveh') {
+    S.regVeh = el.value;
+    const hb = panel.querySelector('[data-doc="helmet"]'), hc = $('#helmetchk');
+    if (hb) hb.hidden = S.regVeh !== 'moto'; if (hc) hc.hidden = S.regVeh !== 'moto';
+    return;
+  }
+  const k = el.dataset.up; if (!k) return;
+  const file = el.files && el.files[0]; el.value = '';
+  if (!file) return;
+  if (k === 'avatar') { uploadAvatar(file); return; }
+  if (!/^image\/|^application\/pdf$/.test(file.type)) { toast('Usa una foto o un PDF.', 'err'); return; }
+  if (file.type === 'application/pdf' && file.size > 5242880) { toast('El PDF es muy pesado (máximo 5 MB).', 'err'); return; }
+  regFiles[k] = file;
+  const row = panel.querySelector(`[data-doc="${k}"]`);
+  if (row) { row.outerHTML = docRow(DOCS.find(x => x[0] === k)); panel.querySelector(`[data-doc="${k}"]`).classList.add('pop'); }
+});
+async function uploadAvatar(file) {
+  if (!/^image\//.test(file.type)) { toast('Elige una imagen (JPG, PNG o WebP).', 'err'); return; }
+  S.avBusy = true; renderAccount();
+  try {
+    const blob = await toJpeg(file, 320, true);
+    const path = uid() + '/avatar.jpg';
+    const up = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+    if (up.error) throw up.error;
+    const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+    const { error } = await sb.from('profiles').update({ avatar_url: url }).eq('id', uid());
+    if (error) throw error;
+    S.profile.avatar_url = url; toast('¡Foto de perfil lista!', 'ok');
+  } catch (e) { toastErr(e); }
+  S.avBusy = false; renderAccount();
+}
+async function removeAvatar() {
+  S.avBusy = true; renderAccount();
+  await sb.storage.from('avatars').remove([uid() + '/avatar.jpg']);
+  const { error } = await sb.from('profiles').update({ avatar_url: null }).eq('id', uid());
+  if (error) toastErr(error); else { S.profile.avatar_url = null; toast('Foto quitada.'); }
+  S.avBusy = false; renderAccount();
+}
+// Solo vuelve a pintar "Mi cuenta" para no borrar lo que el usuario esté escribiendo
+function renderAccount() {
+  const old = $('#acc'); if (!old) return;
+  const t = document.createElement('div'); t.innerHTML = accountHTML(); old.replaceWith(t.firstElementChild);
+}
+async function openDoc(path) {
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('driver-docs').createSignedUrl(path, 300);
+  if (error) { if (w) w.close(); toastErr(error); return; }
+  if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+}
+async function uploadDoc(k, file) {
+  const img = /^image\//.test(file.type);
+  const body = img ? await toJpeg(file, 1600, false) : file;
+  const path = `${uid()}/${k}.${img ? 'jpg' : 'pdf'}`;
+  const { error } = await sb.storage.from('driver-docs').upload(path, body, { upsert: true, contentType: img ? 'image/jpeg' : 'application/pdf' });
+  if (error) throw error;
+  return path;
+}
 panel.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, F = new FormData(f), val = k => String(F.get(k) || '').trim();
@@ -691,7 +952,7 @@ panel.addEventListener('submit', async e => {
   if (f.id === 'flogin') {
     lock(true);
     const { error } = await sb.auth.signInWithPassword({ email: val('email'), password: F.get('password') });
-    lock(false); if (error) toast(errMsg(error));
+    lock(false); if (error) toastErr(error);
   } else if (f.id === 'fsignup') {
     if (String(F.get('password')).length < 6) { toast('La contraseña debe tener al menos 6 caracteres.'); return; }
     lock(true);
@@ -700,32 +961,46 @@ panel.addEventListener('submit', async e => {
       options: { data: { full_name: val('full_name'), phone: val('phone') }, emailRedirectTo: location.origin + location.pathname }
     });
     lock(false);
-    if (error) toast(errMsg(error));
+    if (error) toastErr(error);
     else if (!data.session) { S.authMode = 'login'; render(); toast('Te enviamos un correo: confírmalo y luego entra.'); }
   } else if (f.id === 'fforgot') {
     lock(true);
     const { error } = await sb.auth.resetPasswordForEmail(val('email'), { redirectTo: location.origin + location.pathname });
     lock(false);
-    if (error) toast(errMsg(error)); else { toast('Te enviamos un enlace para cambiar la contraseña.'); S.authMode = 'login'; render(); }
+    if (error) toastErr(error); else { toast('Te enviamos un enlace para cambiar la contraseña.'); S.authMode = 'login'; render(); }
   } else if (f.id === 'frec') {
     lock(true);
     const { error } = await sb.auth.updateUser({ password: F.get('password') });
     lock(false);
-    if (error) toast(errMsg(error)); else { S.recovery = false; toast('Contraseña cambiada.'); loadAll(); }
+    if (error) toastErr(error); else { S.recovery = false; toast('Contraseña cambiada.'); loadAll(); }
   } else if (f.id === 'fprof') {
     const { error } = await sb.from('profiles').update({ full_name: val('full_name'), phone: val('phone') || null }).eq('id', uid());
-    if (error) toast(errMsg(error)); else { S.profile = { ...S.profile, full_name: val('full_name'), phone: val('phone') || null }; toast('Datos guardados.'); }
+    if (error) toastErr(error); else { S.profile = { ...S.profile, full_name: val('full_name'), phone: val('phone') || null }; toast('Datos guardados.', 'ok'); }
   } else if (f.id === 'fdrv') {
+    const need = DOCS.map(x => x[0]).filter(docNeeded);
+    const miss = need.filter(k => !regFiles[k]);
+    panel.querySelectorAll('.doc').forEach(r => r.classList.toggle('miss', miss.includes(r.dataset.doc)));
+    if (miss.length) { toast('Falta: ' + miss.map(k => DOCS.find(x => x[0] === k)[1].toLowerCase()).join(', ') + '.', 'err'); panel.querySelector('.doc.miss').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const moto = F.get('vehicle_type') === 'moto';
+    if (moto && !F.get('helmet_ok')) { toast('Confirma que tienes casco para ti y tu pasajero.', 'err'); $('#helmetchk').classList.add('miss'); return; }
     lock(true);
-    if (F.get('phone')) {
-      const r = await sb.from('profiles').update({ phone: val('phone') }).eq('id', uid());
-      if (!r.error) S.profile.phone = val('phone');
-    }
-    const { data, error } = await sb.from('drivers').insert({
-      id: uid(), vehicle_type: F.get('vehicle_type'), vehicle_desc: val('vehicle_desc'), plate: val('plate').toUpperCase()
-    }).select().single();
+    try {
+      if (F.get('phone')) {
+        const r = await sb.from('profiles').update({ phone: val('phone') }).eq('id', uid());
+        if (!r.error) S.profile.phone = val('phone');
+      }
+      const paths = {};
+      for (let i = 0; i < need.length; i++) { btn.textContent = `Subiendo documentos (${i + 1}/${need.length})…`; paths[need[i]] = await uploadDoc(need[i], regFiles[need[i]]); }
+      btn.textContent = 'Enviando registro…';
+      const { data, error } = await sb.from('drivers').insert({
+        id: uid(), vehicle_type: F.get('vehicle_type'), vehicle_desc: val('vehicle_desc'), plate: val('plate').toUpperCase(),
+        license_path: paths.license, vehicle_doc_path: paths.vehdoc, helmet_path: moto ? paths.helmet : null, helmet_ok: moto && !!F.get('helmet_ok')
+      }).select().single();
+      if (error) throw error;
+      S.driver = data; Object.keys(regFiles).forEach(k => delete regFiles[k]);
+      toast('¡Registro enviado! Te avisamos cuando estés aprobado.', 'ok'); render();
+    } catch (err) { toastErr(err); btn.textContent = 'Enviar registro'; }
     lock(false);
-    if (error) toast(errMsg(error)); else { S.driver = data; toast('¡Registro enviado! Te avisamos cuando estés aprobado.'); render(); }
   } else if (f.id === 'fcup') {
     const code = val('code').toUpperCase();
     if (!/^[A-Z0-9]{3,20}$/.test(code)) { toast('El código debe tener de 3 a 20 letras o números, sin espacios.'); return; }
@@ -746,11 +1021,13 @@ panel.addEventListener('submit', async e => {
     const n = k => Math.max(0, parseFloat(F.get(k)) || 0);
     const results = await Promise.all([
       ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
-      sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')), updated_at: new Date().toISOString() }).eq('id', 1)
+      sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
+        uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
+        updated_at: new Date().toISOString() }).eq('id', 1)
     ]);
     lock(false);
     const bad = results.find(r => r.error);
-    if (bad) toast(errMsg(bad.error)); else { toast('Tarifas guardadas.'); loadAdmin(); }
+    if (bad) toastErr(bad.error); else { toast('Tarifas guardadas.'); loadAdmin(); }
   }
 });
 
@@ -758,5 +1035,5 @@ panel.addEventListener('submit', async e => {
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
-boot().catch(e => { console.error(e); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
+boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();
