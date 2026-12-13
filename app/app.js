@@ -1062,7 +1062,29 @@ function visitsHTML() {
     <div class="card"><h3>¿De dónde llegan?</h3><p class="mut small">Últimos 30 días. Para saber qué publicación funciona mejor, comparte el enlace con <b>?ref=</b> al final, por ejemplo <b>…/MACHIGO/?ref=facebook</b>.</p>
       ${(v.sources || []).length ? `<div class="vsrc">${v.sources.map(s => `<div><span>${esc(s.source)}</span><i style="--w:${s.visitors / srcMax * 100}%"></i><b>${n(s.visitors)}</b></div>`).join('')}</div>` : '<p class="mut">Todavía no hay visitas.</p>'}
       <p class="small">📲 ${n(v.installed)} la abrieron como app instalada · 👤 ${n(v.logged)} entraron con su cuenta (30 días)</p></div>
+    <div class="card"><h3>🛟 Copia de seguridad</h3><p class="mut small">Descarga en tu teléfono un archivo con todos los datos de MachiGo (usuarios, conductores, viajes, negocios, productos, pedidos y cobros). Si algún día pasa algo con el servidor, con ese archivo se puede recuperar todo. Hazlo una vez por semana y guárdalo en tu Drive o correo.</p>
+      <p class="small">${localStorage.getItem('machigo-respaldo') ? 'Última copia: <b>' + esc(new Date(+localStorage.getItem('machigo-respaldo')).toLocaleDateString('es-VE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</b>' : '<b>Todavía no has descargado ninguna copia.</b>'}</p>
+      <button type="button" class="btn2" data-a="backup">⬇️ Descargar copia de seguridad</button></div>
     <button type="button" class="btn3" data-a="atab" data-v="visits">Actualizar</button>`;
+}
+async function downloadBackup(btn) {
+  btn.disabled = true; const t = btn.textContent; btn.textContent = 'Preparando…';
+  try {
+    const { data, error } = await sb.rpc('admin_backup');
+    if (error) { toastErr(error); return; }
+    const d = new Date(), name = `machigo-respaldo-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try { await navigator.share({ files: [file], title: 'Copia de seguridad MachiGo' }); } catch (e) { if (e.name === 'AbortError') return; throw e; }
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    localStorage.setItem('machigo-respaldo', String(Date.now()));
+    toast('Copia de seguridad lista. Guárdala en un lugar seguro.', 'ok');
+    if (S.view === 'a' && S.aTab === 'visits') render();
+  } catch (e) { toastErr(e); } finally { btn.disabled = false; btn.textContent = t; }
 }
 function aHTML() {
   const tabs = [['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
@@ -1381,6 +1403,7 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
   }
   // admin
+  else if (a === 'backup') downloadBackup(b);
   else if (a === 'vday') { const [d, vis, nu, hi] = v.split('|'); S.aVday = `<b>${new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>: ${vis} personas · ${nu} nuevas · ${hi} visitas`; const i = $('#vdayinfo'); if (i) i.innerHTML = S.aVday; panel.querySelectorAll('.vbar').forEach(x => x.classList.toggle('on', x === b)); }
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
@@ -1614,6 +1637,30 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     enterView();
   });
 }
+/* ================= Conexión: aviso y puesta al día ================= */
+// Si se va la señal se muestra un aviso; al volver (o al regresar a la app después de un rato)
+// se recargan el viaje y las solicitudes y se reabren las conexiones en vivo.
+let hiddenAt = 0, catchT = 0;
+function setNet() { const b = $('#netbar'); if (b) b.classList.toggle('on', !navigator.onLine); }
+function catchUp() {
+  clearTimeout(catchT);
+  catchT = setTimeout(() => {
+    if (!S.session || (S.view !== 'p' && S.view !== 'd')) return;
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // no interrumpir si está escribiendo
+    if (S.view === 'p' && S.trip) unsub('trip'), unsub('tdrv');
+    if (S.view === 'd') { unsub('open'); if (S.dTrip) unsub('dtrip'); }
+    enterView().catch(() => {});
+  }, 800);
+}
+window.addEventListener('offline', setNet);
+window.addEventListener('online', () => { setNet(); toast('Volvió la conexión.', 'ok'); catchUp(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 45000) catchUp();
+  hiddenAt = 0;
+});
+setNet();
 /* ================= Vitrina (vitrina.js) ================= */
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,

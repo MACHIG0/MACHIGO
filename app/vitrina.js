@@ -182,6 +182,7 @@ async function loadOrders() {
     if (msg) { toast(msg, o.status === 'rechazado' ? 'err' : 'ok'); sfx(o.status === 'rechazado' ? 'alert' : 'ok'); }
   }
   st.orders = data || []; st.ordersLoaded = true;
+  subMyOrders();
 }
 async function loadMineTab() {
   const b = st.mine; if (!b) return;
@@ -204,7 +205,6 @@ async function loadMineTab() {
   }
 }
 async function load() {
-  subMyOrders();
   await Promise.all([st.tab === 'shop' || !st.loaded ? loadList() : null, st.tab === 'mine' || !st.mineLoaded ? loadMine() : null, st.tab === 'orders' || !st.ordersLoaded ? loadOrders() : null]);
   if (st.openId) {
     const id = st.openId; st.openId = null;
@@ -231,7 +231,10 @@ async function openBiz(id, quiet) {
 /* ---------- Tiempo real ---------- */
 const seen = new Set();
 let ordT = 0, bizT = 0;
+// Solo escucha en vivo si el cliente tiene un pedido abierto: así no se gastan
+// conexiones (el plan gratis permite 200 a la vez) en gente que solo está mirando.
 function subMyOrders() {
+  if (!st.orders.some(o => OPEN.includes(o.status))) { unsub('vord'); return; }
   if (ch.vord) return;
   ch.vord = sb.channel('vord-' + uid()).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: 'customer_id=eq.' + uid() }, () => {
     clearTimeout(ordT); ordT = setTimeout(async () => { await loadOrders(); if (st.tab === 'orders') rr(); }, 400);
@@ -240,7 +243,7 @@ function subMyOrders() {
 // Respaldo por si el tiempo real se cae (señal inestable)
 setInterval(async () => {
   if (S.view !== 'v' || document.hidden || !S.session) return;
-  if (st.tab === 'orders' && st.orders.some(o => OPEN.includes(o.status))) { await loadOrders(); if (st.tab === 'orders') rr(); }
+  if (st.orders.some(o => OPEN.includes(o.status))) { await loadOrders(); if (st.tab === 'orders') rr(); }
   else if (st.tab === 'mine' && st.mTab === 'orders' && st.mine && isFull(st.mine)) { await loadMineTab(); if (st.tab === 'mine' && st.mTab === 'orders') rr(); }
 }, 15000);
 function subBizOrders() {

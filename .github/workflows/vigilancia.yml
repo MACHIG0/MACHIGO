@@ -1,0 +1,74 @@
+name: Vigilancia MachiGo
+
+# Cada 30 minutos revisa que la app abra y que el servidor (Supabase) responda.
+# - Si algo falla, abre un aviso en "Issues" del repositorio (GitHub te manda un correo).
+# - Cuando vuelve a funcionar, cierra ese aviso solo.
+# - De paso mantiene activo el proyecto para que Supabase no lo pause por inactividad.
+# Los datos de conexión son los mismos públicos de app/config.js (no son secretos).
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: vigilancia
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      APP: https://machig0.github.io/MACHIGO/app/
+      SB: https://aqgoeqenrujpwfbmycex.supabase.co
+      KEY: sb_publishable_e32F5Im4G7cA190Nmyl34g_JZ_mMyxD
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Revisar app, inicio de sesión y base de datos
+        id: chk
+        run: |
+          fallas=""
+          intento() { # 3 intentos, por si es un tropiezo de un momento
+            for i in 1 2 3; do
+              out=$(curl -sS --max-time 20 "$@" 2>&1) && echo "$out" && return 0
+              sleep 20
+            done
+            echo "$out"; return 1
+          }
+          app=$(intento -f "$APP") && echo "$app" | grep -q 'MachiGo' || fallas="$fallas\n- La página de la app no abre ($APP)"
+          auth=$(intento -f "$SB/auth/v1/health" -H "apikey: $KEY") && echo "$auth" | grep -q 'GoTrue' || fallas="$fallas\n- El inicio de sesión (Supabase Auth) no responde"
+          db=$(intento -f -X POST "$SB/rest/v1/rpc/health" -H "apikey: $KEY" -H 'Content-Type: application/json' -d '{}') && echo "$db" | grep -q '"ok": *true' || fallas="$fallas\n- La base de datos no responde: $(echo "$db" | head -c 300)"
+          if [ -n "$fallas" ]; then
+            printf 'Fallas:%b\n' "$fallas"
+            { echo 'fallas<<EOF'; printf '%b\n' "$fallas"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "Todo funciona."
+            echo "ok=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Avisar si algo falla
+        if: steps.chk.outputs.ok == 'no'
+        env:
+          FALLAS: ${{ steps.chk.outputs.fallas }}
+        run: |
+          abierto=$(gh issue list --label caida --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -z "$abierto" ]; then
+            gh label create caida --color B91C1C --description 'MachiGo no responde' --force >/dev/null 2>&1 || true
+            hora=$(TZ=America/Caracas date '+%d/%m/%Y %I:%M %p')
+            gh issue create --label caida --title "⚠️ MachiGo tiene un problema ($hora)" --body "$(printf 'La vigilancia automática encontró esto:\n%s\n\n**Qué revisar:**\n1. Entra a https://supabase.com/dashboard y mira si el proyecto dice *Paused* (pausado): si es así, toca *Restore*.\n2. Mira https://status.supabase.com y https://www.githubstatus.com por si es una falla general.\n3. Revisa en Supabase → Settings → Usage si se llegó a algún límite del plan gratis.\n\nEste aviso se cierra solo cuando todo vuelva a funcionar.' "$FALLAS")" || true
+          fi
+          exit 1
+
+      - name: Cerrar el aviso cuando vuelve a funcionar
+        if: steps.chk.outputs.ok == 'si'
+        run: |
+          for n in $(gh issue list --label caida --state open --json number --jq '.[].number' 2>/dev/null); do
+            gh issue close "$n" --comment "✅ Todo volvió a funcionar ($(TZ=America/Caracas date '+%d/%m/%Y %I:%M %p'))." || true
+          done
