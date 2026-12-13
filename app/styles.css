@@ -272,3 +272,4 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .card.debt.over .prog i::after{background:var(--bad)}
 .fadd input{flex:1}
 @media(max-width:420px){.card .pm .pmrow{grid-template-columns:1fr auto;row-gap:2px}.card .pm .pmrow span{grid-column:1/-1}}
+.pushcard{border-color:var(--acc);background:linear-gradient(135deg,var(--acc-soft),var(--card))}

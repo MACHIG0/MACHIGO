@@ -1,6 +1,6 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) y el mapa siempre se piden a internet.
-const VERSION = 'machigo-v5';
+const VERSION = 'machigo-v6';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
@@ -24,4 +24,24 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
+});
+
+// Notificaciones push: llegan aunque la app esté cerrada
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'MachiGo', {
+    body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag || 'machigo', renotify: true,
+    vibrate: [300, 120, 300, 120, 300], requireInteraction: d.kind === 'new_trip',
+    data: { url: d.url || './' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const c = list.find(w => w.url.startsWith(self.registration.scope));
+    if (c) { c.postMessage({ type: 'machigo-refresh', url }); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

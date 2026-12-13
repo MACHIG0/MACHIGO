@@ -1,0 +1,84 @@
+// MachiGo · Envía notificaciones push.
+// La llama la base de datos (trigger) con una clave secreta; nadie más puede usarla.
+import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import webpush from 'npm:web-push@3.6.7';
+
+const URL = Deno.env.get('SUPABASE_URL')!;
+let KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+if (!KEY) {
+  try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}'); KEY = k.default ?? Object.values(k)[0] ?? ''; } catch { /* sin clave */ }
+}
+const db = createClient(URL, KEY, { auth: { persistSession: false } });
+
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+const VEH: Record<string, string> = { moto: 'moto', carro: 'carro' };
+const KIND: Record<string, string> = { comida: 'comida', ropa: 'ropa', paquete: 'un paquete', documentos: 'documentos', otro: 'un pedido' };
+const money = (n: number) => '$' + Number(n || 0).toFixed(2);
+const km = (n: number) => Number(n || 0).toFixed(1).replace('.', ',') + ' km';
+
+type Sub = { id: number; endpoint: string; p256dh: string; auth: string };
+
+async function send(subs: Sub[], msg: Record<string, unknown>) {
+  const dead: number[] = [];
+  const res = await Promise.allSettled(subs.map(s =>
+    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 300, urgency: 'high' })
+      .catch((e: { statusCode?: number }) => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.id); throw e; })));
+  if (dead.length) await db.from('push_subscriptions').delete().in('id', dead);
+  return { sent: res.filter(r => r.status === 'fulfilled').length, failed: res.filter(r => r.status === 'rejected').length, removed: dead.length };
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const { data: cfg } = await db.from('push_config').select('*').eq('id', 1).single();
+  if (!cfg) return json({ error: 'config' }, 500);
+  if (req.headers.get('x-hook-secret') !== cfg.hook_secret) return json({ error: 'forbidden' }, 403);
+  const body = await req.json().catch(() => ({}));
+
+  // Crear las claves VAPID una sola vez
+  if (body.action === 'init') {
+    if (cfg.vapid_private) return json({ ok: true, created: false });
+    const k = webpush.generateVAPIDKeys();
+    await db.from('push_config').update({ vapid_public: k.publicKey, vapid_private: k.privateKey }).eq('id', 1);
+    return json({ ok: true, created: true });
+  }
+  if (!cfg.vapid_private) return json({ error: 'sin claves' }, 500);
+  webpush.setVapidDetails('https://machig0.github.io/MACHIGO/', cfg.vapid_public, cfg.vapid_private);
+
+  const { data: t } = await db.from('trips').select('*').eq('id', body.trip).single();
+  if (!t) return json({ error: 'viaje' }, 404);
+  const env = t.service === 'envio';
+
+  if (body.event === 'new_trip') {
+    if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
+    const { data: drivers } = await db.from('drivers').select('id').eq('online', true).eq('status', 'aprobado')
+      .eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
+    const ids = (drivers ?? []).map(d => d.id);
+    if (!ids.length) return json({ ok: true, sent: 0 });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids);
+    const gain = Number(t.total) - Number(t.commission);
+    return json(await send(subs ?? [], {
+      title: env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
+      body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+      tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip'
+    }));
+  }
+
+  if (body.event === 'status') {
+    if (t.status === 'cancelado' && t.cancelled_by === 'pasajero') return json({ ok: true, skipped: 'propio' });
+    const text: Record<string, [string, string]> = env ? {
+      aceptado: ['Un repartidor aceptó tu envío', 'Va a recoger tu pedido.'],
+      llego: ['El repartidor llegó a recoger', 'Entrégale el pedido o espera que lo compre.'],
+      en_viaje: ['Tu envío va en camino', 'Pronto llega a su destino.'],
+      cancelado: ['Tu envío fue cancelado', 'Abre MachiGo para pedir de nuevo.']
+    } : {
+      aceptado: ['¡Un conductor aceptó tu viaje!', 'Va en camino a buscarte.'],
+      llego: ['¡Tu conductor llegó!', 'Sal a encontrarte con él.'],
+      cancelado: ['Tu viaje fue cancelado', 'Abre MachiGo para pedir de nuevo.']
+    };
+    const m = text[t.status];
+    if (!m) return json({ ok: true, skipped: 'sin mensaje' });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id);
+    return json(await send(subs ?? [], { title: m[0], body: m[1], tag: 'mytrip-' + t.id, url: './?v=p', kind: 'status' }));
+  }
+  return json({ error: 'evento' }, 400);
+});

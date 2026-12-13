@@ -90,6 +90,50 @@ const stars1 = d => '★ ' + Number(d.rating).toFixed(1).replace('.', ',') + (d.
 const KIND = { comida: 'Comida', ropa: 'Ropa', paquete: 'Paquete', documentos: 'Documentos', otro: 'Otro' };
 const KIND_PH = { comida: 'Ej. 2 hamburguesas de la arepera de la plaza', ropa: 'Ej. Bolsa con 3 franelas, tienda del centro', paquete: 'Ej. Caja mediana, frágil', documentos: 'Ej. Sobre con papeles', otro: 'Describe qué llevamos' };
 const isEnv = t => t && t.service === 'envio';
+
+/* ================= Notificaciones push ================= */
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function swReg() {
+  const r = await navigator.serviceWorker.getRegistration();
+  return r ? navigator.serviceWorker.ready : null;
+}
+// mode: 'ask' (puede preguntar y avisa), 'quiet' (puede preguntar, sin avisos), 'silent' (nunca pregunta)
+async function enablePush(mode) {
+  try {
+    if (!pushOk()) {
+      if (mode === 'ask') toast(isIOS && !standalone() ? 'En iPhone: toca Compartir → "Agregar a inicio", abre MachiGo desde el ícono y activa las notificaciones.' : 'Este navegador no permite notificaciones.', 'err');
+      return false;
+    }
+    const key = S.settings && S.settings.vapid_public; if (!key) return false;
+    let perm = Notification.permission;
+    if (perm === 'default') { if (mode === 'silent') return false; perm = await Notification.requestPermission(); }
+    if (perm !== 'granted') {
+      if (mode === 'ask') toast('Las notificaciones están bloqueadas. Actívalas en los ajustes del navegador para MachiGo.', 'err');
+      S.pushOn = false; return false;
+    }
+    const reg = await swReg(); if (!reg) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) })
+      .catch(async () => { const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe(); return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) }); });
+    const j = sub.toJSON();
+    const { error } = await sb.rpc('save_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    if (error) throw error;
+    const was = S.pushOn; S.pushOn = true;
+    if (mode === 'ask') toast('¡Notificaciones activadas!', 'ok');
+    if (!was && S.session) renderPanel();
+    return true;
+  } catch (e) { console.warn('push', e); if (mode === 'ask') toast('No pudimos activar las notificaciones. Intenta de nuevo.', 'err'); return false; }
+}
+async function disablePush() {
+  try { const reg = pushOk() && await swReg(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sb.rpc('remove_push', { p_endpoint: sub.endpoint }); } catch (e) { /* sin conexión */ }
+}
+const pushRow = () => `<div class="row between"><div><p style="font-weight:600">Notificaciones</p><p class="mut small">${S.pushOn ? 'Activadas en este teléfono.' : 'Te avisamos aunque la app esté cerrada.'}</p></div>${S.pushOn ? '<span class="badge">activadas</span>' : '<button type="button" class="btn3" data-a="push" style="flex:none">Activar</button>'}</div>`;
+const pushCard = () => `<div class="card pushcard"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+  <div><h3>Activa las notificaciones</h3><p class="mut small">Te avisamos de cada pedido nuevo aunque tengas el teléfono bloqueado o la app cerrada.${isIOS && !standalone() ? ' En iPhone, primero agrega MachiGo a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : ''}</p></div></div>
+  <button type="button" class="btn" data-a="push">Activar notificaciones</button></div>`;
 const BANKS = ['0102 Banco de Venezuela', '0134 Banesco', '0105 Mercantil', '0108 Provincial', '0191 BNC', '0175 Banco Bicentenario',
   '0114 Bancaribe', '0151 BFC Fondo Común', '0172 Bancamiga', '0163 Banco del Tesoro', '0171 Banco Activo', '0174 Banplus',
   '0138 Banco Plaza', '0115 Banco Exterior', '0104 Venezolano de Crédito', '0169 R4 Mi Banco', '0177 Banfanb', '0128 Banco Caroní',
@@ -156,7 +200,7 @@ const S = {
   // pasajero
   origin: null, dest: null, pick: 'dest', oref: '', dref: '', veh: 'moto', pay: 'efectivo_usd',
   svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
-  accOpen: false, avBusy: false, regVeh: 'moto',
+  accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false,
   code: '', codeInput: '', cupMsg: '', quote: null, locErr: '',
   trip: null, tDriver: null, tDriverP: null, done: null, stars: 0, history: [], sos: false,
   // conductor
@@ -246,7 +290,9 @@ async function loadAll() {
   ]);
   if (p.error) { toastErr(p.error); }
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data;
-  S.view = S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
+  enablePush('silent');
+  const qv = new URLSearchParams(location.search).get('v');
+  S.view = qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
   await enterView();
 }
 async function enterView() {
@@ -377,6 +423,7 @@ function pHint() {
 }
 async function pedir() {
   if (!S.origin || !S.dest || S.busy) return;
+  if (!S.pushOn) enablePush('quiet');
   const env = S.svc === 'envio';
   if (env && S.pkgDesc.trim().length < 2) { toast('Cuéntanos qué vamos a llevar.', 'err'); const i = $('#pkgdesc'); if (i) i.focus(); return; }
   S.busy = true; renderPanel();
@@ -494,6 +541,7 @@ function accountHTML() {
       <label>Teléfono<input name="phone" type="tel" value="${esc(p.phone)}" maxlength="20" placeholder="0414-1234567"></label>
       <button class="btn2">Guardar</button>
     </form>
+    ${pushRow()}
     <div class="row between"><div><p style="font-weight:600">Sonidos</p><p class="mut small">Un toque suave al usar los botones.</p></div>
       <button type="button" class="switch" role="switch" aria-checked="${soundOn}" aria-label="Sonidos" data-a="sound"></button></div>
     <p class="mut small">${esc(S.session.user.email)}</p>
@@ -576,6 +624,7 @@ const blocked = () => !!S.bal && Number(S.bal.debt) > debtLimit();
 async function toggleOnline() {
   const on = !S.driver.online;
   if (on && blocked()) { toast(`Debes ${fx(S.bal.debt)} en comisiones. Paga a MachiGo para volver a conectarte.`, 'err'); return; }
+  if (on && !S.pushOn) enablePush('quiet');
   const { error } = await sb.from('drivers').update({ online: on }).eq('id', uid());
   if (error) { toastErr(error); return; }
   S.driver.online = on;
@@ -677,6 +726,7 @@ function dHTML() {
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
     <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
+  if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
   if (!S.dTrip) h += debtCard(d) + uniCard(d);
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
@@ -930,7 +980,8 @@ panel.addEventListener('click', async e => {
     S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger();
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
-  else if (a === 'logout') { await sb.auth.signOut(); }
+  else if (a === 'push') enablePush('ask');
+  else if (a === 'logout') { await disablePush(); S.pushOn = false; await sb.auth.signOut(); }
   else if (a === 'copy') {
     try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }
   }
@@ -1170,8 +1221,14 @@ panel.addEventListener('submit', async e => {
 });
 
 /* ================= Inicio ================= */
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(() => { if (S.session) enablePush('silent'); }).catch(() => {}));
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
+    const v = new URL(e.data.url).searchParams.get('v');
+    if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
+    enterView();
+  });
 }
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();
