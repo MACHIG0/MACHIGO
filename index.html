@@ -9,6 +9,6 @@
 </head>
 <body>
 <p><a href="app/">Abrir MachiGo</a></p>
-<script>location.replace('app/' + location.search + location.hash);</script>
+<script>var q=location.search;try{var r=document.referrer&&new URL(document.referrer).hostname;if(!q&&r&&r!==location.hostname)q='?from='+encodeURIComponent(r);}catch(e){}location.replace('app/'+q+location.hash);</script>
 </body>
 </html>

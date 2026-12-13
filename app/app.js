@@ -438,9 +438,38 @@ function hideSplash() {
 }
 
 /* ================= Sesión ================= */
+/* ================= Visitas (cuántas personas abren el enlace) ================= */
+function visitSource() {
+  const q = new URLSearchParams(location.search);
+  const raw = q.get('ref') || q.get('utm_source') || q.get('from') || '';
+  let src = raw;
+  if (!src && document.referrer) { try { const h = new URL(document.referrer).hostname; if (h !== location.hostname) src = h; } catch (e) { /* sin referencia */ } }
+  src = String(src).toLowerCase();
+  const map = [[/facebook|fb\.|^fb$/, 'Facebook'], [/instagram|^ig$/, 'Instagram'], [/whatsapp|wa\.me|^wa$/, 'WhatsApp'], [/tiktok/, 'TikTok'], [/t\.co$|twitter|x\.com/, 'X'], [/google/, 'Google'], [/youtube|youtu\.be/, 'YouTube'], [/telegram|t\.me/, 'Telegram']];
+  if (['ref', 'utm_source', 'from'].some(k => q.has(k))) {
+    ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'from'].forEach(k => q.delete(k));
+    try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) { /* sin cambio */ }
+  }
+  for (const [re, n] of map) if (re.test(src)) return n;
+  return src ? src.slice(0, 40) : null;
+}
+function trackVisit() {
+  try {
+    if (sessionStorage.getItem('machigo-visita')) return;
+    sessionStorage.setItem('machigo-visita', '1');
+    let id = localStorage.getItem('machigo-visitante');
+    if (!/^[0-9a-f-]{36}$/.test(id || '')) {
+      id = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+      localStorage.setItem('machigo-visitante', id);
+    }
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    sb.rpc('log_visit', { p_visitor: id, p_source: standalone ? 'App instalada' : visitSource(), p_standalone: standalone }).then(() => {}, () => {});
+  } catch (e) { /* las visitas nunca deben romper la app */ }
+}
 async function boot() {
   const { data } = await sb.auth.getSession();
   S.session = data.session;
+  trackVisit();
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { S.recovery = true; S.session = session; render(); return; }
     const changed = (session && session.user.id) !== (S.session && S.session.user.id);
@@ -994,6 +1023,9 @@ async function loadAdmin() {
     if (error) toastErr(error); S.aHonks = data || []; S.honks = S.aHonks.filter(x => x.active);
   } else if (tab === 'biz') {
     if (V) await V.loadAdmin();
+  } else if (tab === 'visits') {
+    const { data, error } = await sb.rpc('visit_stats', { p_days: 30 });
+    if (error) toastErr(error); S.aVisits = data || null;
   } else if (tab === 'coupons') {
     const { data, error } = await sb.from('coupons').select('*').order('created_at', { ascending: false });
     if (error) toastErr(error); S.aCoupons = data || [];
@@ -1012,10 +1044,31 @@ async function loadAdmin() {
   }
   if (S.view === 'a') render();
 }
+function visitsHTML() {
+  const v = S.aVisits;
+  if (!v) return '<h2>Visitas</h2><p class="mut">Cargando…</p>';
+  const n = x => Number(x || 0).toLocaleString('es-VE');
+  const t = v.today || {}, days = v.days || [], max = Math.max(1, ...days.map(d => d.visitors));
+  const dlabel = d => new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short' });
+  const srcMax = Math.max(1, ...(v.sources || []).map(s => s.visitors));
+  return `<h2>Visitas</h2><p class="mut">Personas que abren el enlace de MachiGo, tengan cuenta o no. Cada teléfono cuenta una vez por día.</p>
+    <div class="vstat"><div class="hero"><b>${n(t.visitors)}</b><span>personas hoy</span><small>${n(t.nuevos)} nuevas · ${n(t.hits)} visitas · ayer ${n(v.yesterday)}</small></div>
+      <div><b>${n(v.d7)}</b><span>últimos 7 días</span></div><div><b>${n(v.d30)}</b><span>últimos 30 días</span></div><div><b>${n(v.total)}</b><span>en total${v.since ? ' desde ' + new Date(v.since + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }) : ''}</span></div></div>
+    <div class="card"><h3>Personas por día</h3><p class="mut small">Últimos 30 días · toca una barra para ver el día</p>
+      <div class="vbars" role="img" aria-label="Personas por día en los últimos 30 días">${days.map(d => `<button type="button" class="vbar" data-a="vday" data-v="${esc(d.day)}|${d.visitors}|${d.nuevos}|${d.hits}" aria-label="${esc(dlabel(d.day))}: ${d.visitors} personas" style="--h:${d.visitors ? Math.max(3, d.visitors / max * 100) : 0}%"><i></i></button>`).join('')}</div>
+      <div class="small mut" style="display:flex;justify-content:space-between"><span>${days.length ? esc(dlabel(days[0].day)) : ''}</span><span>hoy</span></div>
+      <p class="small" id="vdayinfo" aria-live="polite">${S.aVday || 'Máximo en un día: <b>' + n(max === 1 && !days.some(d => d.visitors) ? 0 : max) + '</b> personas.'}</p>
+      <details><summary class="small" style="cursor:pointer">Ver como tabla</summary><table class="vtable"><thead><tr><th>Día</th><th>Personas</th><th>Nuevas</th><th>Visitas</th></tr></thead><tbody>${days.slice().reverse().map(d => `<tr><td>${esc(dlabel(d.day))}</td><td>${n(d.visitors)}</td><td>${n(d.nuevos)}</td><td>${n(d.hits)}</td></tr>`).join('')}</tbody></table></details></div>
+    <div class="card"><h3>¿De dónde llegan?</h3><p class="mut small">Últimos 30 días. Para saber qué publicación funciona mejor, comparte el enlace con <b>?ref=</b> al final, por ejemplo <b>…/MACHIGO/?ref=facebook</b>.</p>
+      ${(v.sources || []).length ? `<div class="vsrc">${v.sources.map(s => `<div><span>${esc(s.source)}</span><i style="--w:${s.visitors / srcMax * 100}%"></i><b>${n(s.visitors)}</b></div>`).join('')}</div>` : '<p class="mut">Todavía no hay visitas.</p>'}
+      <p class="small">📲 ${n(v.installed)} la abrieron como app instalada · 👤 ${n(v.logged)} entraron con su cuenta (30 días)</p></div>
+    <button type="button" class="btn3" data-a="atab" data-v="visits">Actualizar</button>`;
+}
 function aHTML() {
-  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
-  if (S.aTab === 'drivers') {
+  if (S.aTab === 'visits') h += visitsHTML();
+  else if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
     const earned = S.aDrivers.filter(d => uniform(d).earned && !d.uniform_delivered).length;
     h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${earned} con uniforme por entregar</p><div class="list">${S.aDrivers.map(d => {
@@ -1328,6 +1381,7 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
   }
   // admin
+  else if (a === 'vday') { const [d, vis, nu, hi] = v.split('|'); S.aVday = `<b>${new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>: ${vis} personas · ${nu} nuevas · ${hi} visitas`; const i = $('#vdayinfo'); if (i) i.innerHTML = S.aVday; panel.querySelectorAll('.vbar').forEach(x => x.classList.toggle('on', x === b)); }
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
   else if (a === 'areload') loadAdmin();
