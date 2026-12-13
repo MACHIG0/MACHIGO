@@ -58,6 +58,33 @@ document.addEventListener('pointerdown', e => {
   if (b && !b.disabled) sfx('tap');
 }, { passive: true });
 
+/* ================= Ruidos del conductor (archivos de audio) ================= */
+const HONK_KEY = 'machigo-ruidos';
+let honkMute = localStorage.getItem(HONK_KEY) === '0';
+const honkBuf = {};
+const audioCtx = () => (actx = actx || new (window.AudioContext || window.webkitAudioContext)());
+// El navegador solo deja sonar audio después de un toque: lo "despertamos" con el primero
+document.addEventListener('pointerdown', () => { try { const c = audioCtx(); if (c.state === 'suspended') c.resume(); } catch (e) { /* sin audio */ } }, { passive: true, once: true });
+function honkBuffer(url) {
+  if (!honkBuf[url]) {
+    honkBuf[url] = fetch(url).then(r => { if (!r.ok) throw new Error('audio'); return r.arrayBuffer(); })
+      .then(ab => new Promise((ok, ko) => audioCtx().decodeAudioData(ab, ok, ko)));
+    honkBuf[url].catch(() => { delete honkBuf[url]; });
+  }
+  return honkBuf[url];
+}
+async function playHonk(s, vol = 1) {
+  if (!s) return;
+  try {
+    const c = audioCtx(); if (c.state === 'suspended') await c.resume();
+    const src = c.createBufferSource(), g = c.createGain();
+    src.buffer = await honkBuffer(s.url); g.gain.value = vol;
+    src.connect(g).connect(c.destination); src.start();
+  } catch (e) {
+    try { const a = new Audio(s.url); a.volume = vol; await a.play(); } catch (e2) { /* el navegador lo bloqueó */ }
+  }
+}
+
 /* ================= Imágenes ================= */
 function loadImg(file) {
   return new Promise((res, rej) => {
@@ -335,7 +362,7 @@ const S = {
   origin: null, dest: null, pick: 'dest', oref: '', dref: '', veh: 'moto', pay: 'efectivo_usd',
   svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
   accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false, places: [], oauto: false, dauto: false,
-  aPlaces: [], aPin: null,
+  aPlaces: [], aPin: null, honks: [], aHonks: [], honkLeft: null, honkTrip: null, honkWait: false,
   code: '', codeInput: '', cupMsg: '', quote: null, locErr: '',
   trip: null, tDriver: null, tDriverP: null, done: null, stars: 0, history: [], sos: false,
   // conductor
@@ -424,6 +451,8 @@ async function loadAll() {
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('places').select('id, name, kind, lat, lng').eq('active', true).limit(1000)
   ]);
+  sb.from('honk_sounds').select('id, name, emoji, url').eq('active', true).order('sort').order('created_at')
+    .then(({ data }) => { S.honks = data || []; });
   if (p.error) { toastErr(p.error); }
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   enablePush('silent');
@@ -464,7 +493,9 @@ async function watchTrip() {
   const id = S.trip.id;
   ch.trip = sb.channel('trip-' + id)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: 'id=eq.' + id }, pl => onTrip(pl.new))
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'trip_honks', filter: 'trip_id=eq.' + id }, pl => onHonk(pl.new))
     .subscribe();
+  S.honks.forEach(x => honkBuffer(x.url).catch(() => {})); // se precargan para que suenen al instante
   // Respaldo por si la conexión en tiempo real se cae (internet inestable)
   timers.trip = setInterval(async () => {
     const { data } = await sb.from('trips').select('*').eq('id', id).maybeSingle();
@@ -495,6 +526,17 @@ async function onTrip(t) {
   if (prev.status !== t.status && t.status === 'llego') { toast(isEnv(t) ? 'El repartidor llegó a buscar el pedido.' : '¡Tu conductor llegó!', 'ok'); buzz(); }
   if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) toast('Tu envío va en camino.', 'ok');
   if (S.view === 'p') render();
+}
+async function onHonk(h) {
+  if (!S.trip || h.trip_id !== S.trip.id) return;
+  let s = S.honks.find(x => x.id === h.sound_id);
+  if (!s) { const { data } = await sb.from('honk_sounds').select('id, name, emoji, url').eq('id', h.sound_id).maybeSingle(); s = data; if (s) S.honks.push(s); }
+  if (!s) return;
+  const who = ((S.tDriverP && S.tDriverP.full_name) || 'Tu conductor').split(' ')[0];
+  if (!honkMute) playHonk(s);
+  try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* sin vibración */ }
+  toast(`${s.emoji} ${who} te mandó: ${s.name}`);
+  const c = $('#drvcard'); if (c) { c.classList.remove('honked'); void c.offsetWidth; c.classList.add('honked'); }
 }
 function buzz() { sfx('alert'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ } }
 async function loadTripDriver() {
@@ -622,9 +664,10 @@ function pHTML() {
     })[t.status];
     let h = `<div class="pad"><div class="row" style="justify-content:flex-start">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : ''}<div><p class="big">${head[0]}</p><p class="mut">${head[1]}</p></div></div>`;
     if (d && p) {
-      h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
+      h += `<div class="card" id="drvcard"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
         <div><b>${esc(p.full_name)}</b> · ${stars1(d)}<p class="mut">${esc(d.vehicle_desc)} · Placa <b>${esc(d.plate)}</b></p>${uniBadge(d)}</div></div>
-        ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}</div>`;
+        ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
+        ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar los sonidos del conductor' : '🔇 Silenciar los sonidos del conductor'}</button>` : ''}</div>`;
     }
     if (isEnv(t)) h += pkgCard(t);
     if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
@@ -879,6 +922,7 @@ function dHTML() {
       <div class="sum"><div><span>Cobrar con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div><div class="mut"><span>Comisión MachiGo</span><span>${fx(t.commission)}</span></div></div>
       <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
       ${p.phone ? `<a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
+      ${t.status === 'llego' && S.honks.length ? honkCard(t) : ''}
       <button type="button" class="btn" data-a="advance" data-v="${next[0]}">${next[1]}</button>
       ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
   } else if (d.online) {
@@ -893,6 +937,17 @@ function dHTML() {
       : '<div class="card row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div>';
   }
   return h + '</div>';
+}
+
+function honkCard(t) {
+  if (S.honkTrip !== t.id) {
+    S.honkTrip = t.id; S.honkLeft = null;
+    sb.from('trip_honks').select('id', { count: 'exact', head: true }).eq('trip_id', t.id)
+      .then(({ count }) => { S.honkLeft = Math.max(0, 15 - (count || 0)); if (S.view === 'd') render(); });
+  }
+  const left = S.honkLeft;
+  return `<div class="honks"><p><b>Avísale con un sonido</b> <span class="mut small">${left == null ? '' : left > 0 ? `· te quedan ${left}` : '· ya no quedan'}</span></p>
+    <div class="hgrid">${S.honks.map(s => `<button type="button" class="hbtn" data-a="honk" data-v="${s.id}" ${S.honkWait || left === 0 ? 'disabled' : ''}><span aria-hidden="true">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div></div>`;
 }
 
 /* ================= Admin ================= */
@@ -918,6 +973,9 @@ async function loadAdmin() {
     const dm = Object.fromEntries((d.data || []).map(x => [x.id, x]));
     S.aBal = (b.data || []).map(x => ({ ...x, d: dm[x.driver_id] || {} })).sort((x, y) => y.debt - x.debt);
     S.aPays = (p.data || []).map(x => ({ ...x, d: dm[x.driver_id] || {} }));
+  } else if (tab === 'sounds') {
+    const { data, error } = await sb.from('honk_sounds').select('*').order('sort').order('created_at');
+    if (error) toastErr(error); S.aHonks = data || []; S.honks = S.aHonks.filter(x => x.active);
   } else if (tab === 'coupons') {
     const { data, error } = await sb.from('coupons').select('*').order('created_at', { ascending: false });
     if (error) toastErr(error); S.aCoupons = data || [];
@@ -937,7 +995,7 @@ async function loadAdmin() {
   if (S.view === 'a') render();
 }
 function aHTML() {
-  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
@@ -961,6 +1019,13 @@ function aHTML() {
       <button class="btn">Guardar lugar</button></form>
       <div class="list">${S.aPlaces.map(p => `<div class="it"><div class="row between"><b>${esc(p.name)}</b><span class="badge">${esc(p.kind)}</span></div>
         <div class="row wrap2"><button type="button" class="btn3" data-a="plsee" data-v="${p.lat},${p.lng}">Ver en el mapa</button><button type="button" class="btn3 danger" data-a="pldel" data-v="${p.id}">${S.confirm === 'l' + p.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">Todavía no agregaste lugares.</p>'}</div>`;
+  } else if (S.aTab === 'sounds') {
+    h += `<form id="fhonk" class="card"><h2>Agregar sonido</h2><p class="mut small">Los conductores los envían cuando ya llegaron y el pasajero los escucha en su teléfono. Usa audios cortos (1 a 3 segundos) de máximo 300 KB: MP3, M4A, OGG o WAV.</p>
+      <div class="row wrap2"><label style="flex:1;min-width:160px">Nombre<input name="name" maxlength="30" minlength="2" required placeholder="Ej. ¡Epa, bájate!"></label><label style="width:96px">Emoji<input name="emoji" maxlength="8" value="🔔" required></label></div>
+      <label>Archivo de audio<input type="file" name="file" accept="audio/*" required></label>
+      <button class="btn">Subir sonido</button></form>
+      <div class="list">${S.aHonks.map(s => `<div class="it"><div class="row between"><b>${esc(s.emoji)} ${esc(s.name)}</b><span class="badge${s.active ? '' : ' w'}">${s.active ? 'Activo' : 'Pausado'}</span></div>
+        <div class="row wrap2"><button type="button" class="btn3" data-a="hplay" data-v="${s.id}">▶ Escuchar</button><button type="button" class="btn3" data-a="htog" data-v="${s.id}">${s.active ? 'Pausar' : 'Activar'}</button><button type="button" class="btn3 danger" data-a="hdel" data-v="${s.id}">${S.confirm === 'h' + s.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">No hay sonidos.</p>'}</div>`;
   } else if (S.aTab === 'pay') {
     const lim = debtLimit(), tot = S.aBal.reduce((a, x) => a + +x.debt, 0), pend = S.aPays.filter(p => p.status === 'reportado');
     const nm = x => esc(x.d.profiles && x.d.profiles.full_name || 'Conductor') + (x.d.plate ? ' · ' + esc(x.d.plate) : '');
@@ -1135,6 +1200,31 @@ panel.addEventListener('click', async e => {
   else if (a === 'savepl') {
     const sv = saved(); sv[v] = { n: S.dref, ll: S.dest }; localStorage.setItem(LS_SAVED, JSON.stringify(sv));
     toast(`Guardado como ${v === 'casa' ? 'Casa' : 'Trabajo'}.`, 'ok'); renderPanel();
+  }
+  else if (a === 'honk') {
+    if (S.honkWait || !S.dTrip) return;
+    const s = S.honks.find(x => x.id === +v); playHonk(s, .5);
+    S.honkWait = true; render();
+    const { data, error } = await sb.rpc('send_honk', { p_trip: S.dTrip.id, p_sound: +v });
+    if (error) toastErr(error); else { S.honkLeft = data; toast(`${s ? s.emoji + ' ' : ''}Le sonó al pasajero.`); }
+    setTimeout(() => { S.honkWait = false; if (S.view === 'd') render(); }, 3000);
+    if (S.view === 'd') render();
+  }
+  else if (a === 'honkmute') { honkMute = !honkMute; localStorage.setItem(HONK_KEY, honkMute ? '0' : '1'); render(); }
+  else if (a === 'hplay') playHonk(S.aHonks.find(x => x.id === +v));
+  else if (a === 'htog') {
+    const s = S.aHonks.find(x => x.id === +v); if (!s) return;
+    const { error } = await sb.from('honk_sounds').update({ active: !s.active }).eq('id', s.id);
+    if (error) toastErr(error); else { toast(s.active ? 'Sonido pausado.' : 'Sonido activado.'); loadAdmin(); }
+  }
+  else if (a === 'hdel') {
+    if (S.confirm !== 'h' + v) { S.confirm = 'h' + v; render(); return; }
+    S.confirm = null;
+    const s = S.aHonks.find(x => x.id === +v);
+    const { error } = await sb.from('honk_sounds').delete().eq('id', +v);
+    if (error) { toastErr(error); return; }
+    if (s && s.storage_path) await sb.storage.from('honk-sounds').remove([s.storage_path]);
+    toast('Sonido borrado.'); loadAdmin();
   }
   else if (a === 'pldel') {
     if (S.confirm !== 'l' + v) { S.confirm = 'l' + v; render(); return; }
@@ -1379,6 +1469,23 @@ panel.addEventListener('submit', async e => {
     lock(false);
     if (error) toast(/duplicate|unique/i.test(error.message) ? 'Ya existe un cupón con ese código.' : errMsg(error));
     else { toast('Cupón ' + code + ' creado.'); loadAdmin(); }
+  } else if (f.id === 'fhonk') {
+    const file = F.get('file');
+    if (!file || !file.size) { toast('Elige un archivo de audio.', 'err'); return; }
+    if (!/^audio\//.test(file.type)) { toast('Ese archivo no es un audio.', 'err'); return; }
+    if (file.size > 307200) { toast('El audio pesa mucho (máximo 300 KB). Usa uno más corto.', 'err'); return; }
+    lock(true);
+    try {
+      const ext = ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4)) || 'mp3';
+      const path = crypto.randomUUID() + '.' + ext;
+      const up = await sb.storage.from('honk-sounds').upload(path, file, { contentType: file.type, cacheControl: '31536000' });
+      if (up.error) throw up.error;
+      const url = sb.storage.from('honk-sounds').getPublicUrl(path).data.publicUrl;
+      const { error } = await sb.from('honk_sounds').insert({ name: val('name'), emoji: val('emoji') || '🔔', url, storage_path: path, sort: 100 });
+      if (error) { await sb.storage.from('honk-sounds').remove([path]); throw error; }
+      toast('Sonido agregado.', 'ok'); f.reset(); loadAdmin();
+    } catch (err) { toastErr(/mime|not supported/i.test(err.message || '') ? { message: 'Ese formato de audio no se acepta. Usa MP3, M4A, OGG o WAV.' } : err); }
+    finally { lock(false); }
   } else if (f.id === 'fplace') {
     if (!S.aPin) { toast('Toca el mapa donde está el lugar.', 'err'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     lock(true);

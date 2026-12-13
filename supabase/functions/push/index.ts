@@ -63,6 +63,21 @@ Deno.serve(async (req) => {
     }));
   }
 
+  if (body.event === 'honk') {
+    if (t.status !== 'llego') return json({ ok: true, skipped: 'estado' });
+    const { data: h } = await db.from('trip_honks').select('sound_id, honk_sounds(name, emoji)').eq('id', body.honk).eq('trip_id', t.id).single();
+    if (!h) return json({ ok: true, skipped: 'ruido' });
+    const s = h.honk_sounds as unknown as { name: string; emoji: string } | null;
+    const { data: p } = await db.from('profiles').select('full_name').eq('id', t.driver_id).single();
+    const who = (p?.full_name ?? '').split(' ')[0] || 'Tu conductor';
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id);
+    return json(await send(subs ?? [], {
+      title: `${s?.emoji ?? '🔔'} ${who} te está llamando`,
+      body: `${s?.name ?? 'Sonido'} · ${env ? 'Está afuera esperando el pedido.' : 'Está afuera esperándote.'}`,
+      tag: 'honk-' + t.id, url: './?v=p', kind: 'status'
+    }));
+  }
+
   if (body.event === 'status') {
     if (t.status === 'cancelado' && t.cancelled_by === 'pasajero') return json({ ok: true, skipped: 'propio' });
     const text: Record<string, [string, string]> = env ? {

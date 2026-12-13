@@ -301,3 +301,15 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 @media(prefers-reduced-motion:no-preference){.sug:not([hidden]){animation:rise .18s ease both}}
 .route{position:relative;z-index:5}
 .route{scroll-margin-top:150px}
+
+/* Ruidos del conductor */
+.honks{margin:4px 0 12px;padding:14px;border-radius:16px;background:var(--soft)}
+.honks .hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:10px}
+.hbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;min-height:68px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:13px;line-height:1.15;text-align:center;transition:transform .12s}
+.hbtn span{font-size:26px;line-height:1}
+.hbtn:active:not(:disabled){transform:scale(.92)}
+.hbtn:disabled{opacity:.45}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes honked{0%,100%{transform:none}20%{transform:rotate(-1.5deg) scale(1.02)}45%{transform:rotate(1.5deg) scale(1.02)}70%{transform:rotate(-.6deg)}}
+  .honked{animation:honked .6s ease}
+}
