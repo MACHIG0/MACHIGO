@@ -44,6 +44,33 @@ Deno.serve(async (req) => {
   if (!cfg.vapid_private) return json({ error: 'sin claves' }, 500);
   webpush.setVapidDetails('https://machig0.github.io/MACHIGO/', cfg.vapid_public, cfg.vapid_private);
 
+  // Pedidos de la Vitrina
+  if (body.event === 'order_new' || body.event === 'order_status') {
+    const { data: o } = await db.from('orders').select('*, businesses(name, owner_id)').eq('id', body.order).single();
+    if (!o) return json({ error: 'pedido' }, 404);
+    const b = o.businesses as unknown as { name: string; owner_id: string | null } | null;
+    if (body.event === 'order_new') {
+      if (!b?.owner_id || o.status !== 'nuevo') return json({ ok: true, skipped: 'estado' });
+      const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', b.owner_id);
+      return json(await send(subs ?? [], {
+        title: `🛍️ Pedido nuevo #${o.id}`,
+        body: `${o.customer_name ?? 'Un cliente'} · ${o.items_count} producto${o.items_count === 1 ? '' : 's'} · ${money(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retira en tienda'}`,
+        tag: 'order-' + o.id, url: './?v=biz', kind: 'status'
+      }));
+    }
+    const name = b?.name ?? 'El negocio';
+    const text: Record<string, [string, string]> = {
+      aceptado: [`${name} aceptó tu pedido`, 'Lo están preparando.'],
+      rechazado: [`${name} no pudo tomar tu pedido`, o.reject_reason ?? 'Abre MachiGo para ver los detalles.'],
+      listo: o.fulfillment === 'retiro' ? [`Tu pedido está listo`, `Ya puedes retirarlo en ${name}.`] : ['', ''],
+      entregado: o.fulfillment === 'retiro' ? [`Pedido entregado`, `¿Qué tal ${name}? Califícalo en MachiGo.`] : [`¡Tu pedido llegó!`, `¿Qué tal ${name}? Califícalo en MachiGo.`]
+    };
+    const m = text[o.status];
+    if (!m || !m[0]) return json({ ok: true, skipped: 'sin mensaje' });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', o.customer_id);
+    return json(await send(subs ?? [], { title: m[0], body: m[1], tag: 'order-' + o.id, url: './?v=orders', kind: 'status' }));
+  }
+
   const { data: t } = await db.from('trips').select('*').eq('id', body.trip).single();
   if (!t) return json({ error: 'viaje' }, 404);
   const env = t.service === 'envio';

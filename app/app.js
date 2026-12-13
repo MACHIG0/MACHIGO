@@ -457,13 +457,14 @@ async function loadAll() {
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
-  S.view = qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
+  S.view = qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
   await enterView();
 }
 async function enterView() {
   render();
   if (S.view === 'p') await loadPassenger();
   else if (S.view === 'd') await loadDriverView();
+  else if (S.view === 'v') { if (V) await V.load(); }
   else await loadAdmin();
 }
 
@@ -976,6 +977,8 @@ async function loadAdmin() {
   } else if (tab === 'sounds') {
     const { data, error } = await sb.from('honk_sounds').select('*').order('sort').order('created_at');
     if (error) toastErr(error); S.aHonks = data || []; S.honks = S.aHonks.filter(x => x.active);
+  } else if (tab === 'biz') {
+    if (V) await V.loadAdmin();
   } else if (tab === 'coupons') {
     const { data, error } = await sb.from('coupons').select('*').order('created_at', { ascending: false });
     if (error) toastErr(error); S.aCoupons = data || [];
@@ -995,7 +998,7 @@ async function loadAdmin() {
   if (S.view === 'a') render();
 }
 function aHTML() {
-  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
@@ -1061,6 +1064,8 @@ function aHTML() {
         <p class="mut small">${c.discount_type === 'pct' ? Number(c.value) + '%' : fx(c.value)} de descuento · ${c.vehicle === 'all' ? 'moto y carro' : 'solo ' + c.vehicle} · ${c.used_count}/${c.max_uses || '∞'} usos · ${c.per_user_limit} por persona${c.expires_on ? ' · vence ' + esc(c.expires_on) : ''}${c.first_trip_only ? ' · solo primer viaje' : ''}</p>
         <div class="row wrap2"><button type="button" class="btn3" data-a="ctog" data-v="${c.id}">${c.active ? 'Pausar' : 'Activar'}</button>
         <button type="button" class="btn3 danger" data-a="cdel" data-v="${c.id}">${S.confirm === 'c' + c.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">No hay cupones todavía.</p>'}</div>`;
+  } else if (S.aTab === 'biz') {
+    h += V ? V.adminHTML() : '';
   } else if (S.aTab === 'fares') {
     const s = S.settings || {};
     h += `<form id="ffare" class="card"><h2>Tarifas</h2>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
@@ -1122,12 +1127,13 @@ function render() {
   const logged = !!S.session && !S.recovery;
   tabsEl.hidden = !logged;
   if (logged) {
-    const t = [['p', 'Pasajero'], ['d', 'Conductor']];
+    const t = [['p', 'Pasajero'], ['v', 'Vitrina'], ['d', 'Conductor']];
     if (S.profile && S.profile.role === 'admin') t.push(['a', 'Admin']);
     tabsEl.innerHTML = t.map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}">${n}</button>`).join('');
   }
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); return; }
   if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
+  else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } }
   animate(); hideSplash();
@@ -1138,6 +1144,7 @@ let lastKey = '';
 function viewKey() {
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
+  if (S.view === 'v') return 'v-' + (V ? V.key() : '');
   if (S.view === 'd') { const d = S.driver; return 'd-' + (!d ? 'reg' : d.status) + (S.dTrip ? S.dTrip.status : d && d.online ? 'on' : 'off'); }
   return 'a-' + S.aTab;
 }
@@ -1533,9 +1540,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
-    if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
+    if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
     enterView();
   });
 }
+/* ================= Vitrina (vitrina.js) ================= */
+function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
+const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
+  pmFields, readPM, pmBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();

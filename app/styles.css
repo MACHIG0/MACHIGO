@@ -313,3 +313,70 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
   @keyframes honked{0%,100%{transform:none}20%{transform:rotate(-1.5deg) scale(1.02)}45%{transform:rotate(1.5deg) scale(1.02)}70%{transform:rotate(-.6deg)}}
   .honked{animation:honked .6s ease}
 }
+
+/* ===== Vitrina ===== */
+@media(max-width:480px){.seg button{padding:0 9px;font-size:13px}header h1{font-size:0;width:0;overflow:hidden;margin:0}}
+.vtabs .chip{display:inline-flex;align-items:center;gap:6px}
+.vnum{background:var(--acc);color:#3B2A00;border-radius:999px;min-width:22px;height:22px;display:inline-grid;place-items:center;font-size:12px;padding:0 6px}
+.vhero h2{margin:0}.vhero p{margin:4px 0 0}
+.vsearch input{min-height:52px;font-size:16px}
+.vcats{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none}
+.vcats .chip{flex:none}
+.vopen{flex-direction:row;align-items:center;gap:10px;font-weight:500}
+.vopen input{width:22px;min-height:22px;height:22px;accent-color:var(--pri);box-shadow:none}
+.vmalls{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px;scrollbar-width:none}
+.vmall{flex:none;width:150px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:linear-gradient(160deg,var(--soft),var(--card));border-radius:16px;padding:14px;color:var(--ink);box-shadow:var(--sh1)}
+.vmall b{font-size:14px;line-height:1.25}.vmall small{color:var(--mut);font-size:12px}
+.vgrid{display:grid;gap:10px}
+@media(min-width:620px){.vgrid{grid-template-columns:1fr 1fr}}
+.vbiz{display:flex;gap:14px;align-items:center;text-align:left;width:100%;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:12px 14px;color:var(--ink);box-shadow:var(--sh1);transition:transform .12s,box-shadow .12s}
+.vbiz:hover{box-shadow:var(--sh2)}.vbiz:active{transform:scale(.985)}
+.vbiz.feat{border-color:var(--acc);background:linear-gradient(120deg,var(--acc-soft),var(--card) 60%)}
+.vtx{display:flex;flex-direction:column;gap:3px;flex:1}
+.vtx b{font-size:16px;line-height:1.25}.vtx small{color:var(--mut);font-size:13px}
+.vtags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
+.vtags .badge{font-size:12px;padding:2px 10px}
+.vlogo{width:56px;height:56px;border-radius:14px;background:var(--soft);display:grid;place-items:center;font-size:28px;flex:none;overflow:hidden;border:1px solid var(--line)}
+.vlogo img{width:100%;height:100%;object-fit:cover}
+.vlogo.sm{width:40px;height:40px;font-size:20px;border-radius:10px}
+.vlogo.xl{width:76px;height:76px;font-size:38px;border-radius:18px;box-shadow:0 0 0 3px var(--card),var(--sh2)}
+.vhead{padding:0;overflow:hidden;gap:12px}.vhead>*:not(.vcover){margin-left:20px;margin-right:20px}.vhead>:last-child{margin-bottom:20px}
+.vhead .vtop{display:flex;gap:14px;align-items:center;margin-top:20px}
+.vhead .vcover+.vtop{margin-top:-38px}
+.vhead h2{margin:0}.vhead p{margin:0}
+.vcover{width:100%;aspect-ratio:16/7;object-fit:cover;display:block;border-radius:12px}
+.vhead .vcover{border-radius:0}
+.vmallhead{flex-direction:row;align-items:center}.vmallhead h2{margin:0}.vmallhead p{margin:2px 0 0}
+.vprods{display:grid;gap:10px}
+@media(min-width:620px){.vprods{grid-template-columns:1fr 1fr}}
+.vprod{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:var(--sh1)}
+.vprod.off{opacity:.6}
+.vprod>img{width:78px;height:78px;border-radius:12px;object-fit:cover;flex:none}
+.vptx{display:flex;flex-direction:column;gap:2px;flex:1}
+.vptx small{color:var(--mut);font-size:13px;line-height:1.35}
+.vprice{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.vprice s{color:var(--mut);font-size:13px}
+.vadd{flex:none;min-height:42px;padding:0 14px}
+.vqty{display:flex;align-items:center;gap:6px;flex:none}
+.vqty button{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--prit);font-size:22px;font-weight:700;line-height:1}
+.vqty b{min-width:22px;text-align:center}
+.vqty.sm button{width:34px;height:34px;font-size:18px}
+.vline{gap:10px}.vline>span:first-child{flex:1}
+.vcart{position:sticky;bottom:12px;z-index:5;margin-top:4px}
+.vcart .btn{width:100%;justify-content:space-between;display:flex;align-items:center;padding:0 20px;box-shadow:var(--sh3)}
+.vitems{margin:0;padding-left:18px;font-size:14px}.vitems li{margin:2px 0}
+.vorder.new{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft),var(--sh2)}
+.vrate{display:flex;flex-direction:column;gap:6px}
+.vrate .stars button{font-size:30px;min-width:40px;min-height:40px}
+.vplans{display:grid;gap:12px}
+@media(min-width:620px){.vplans{grid-template-columns:1fr 1fr}}
+.vplans p{margin:4px 0 0}
+.vpit{flex-direction:row;align-items:flex-start;gap:12px}
+.vpit img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
+.vpit p{margin:2px 0}
+.vday{display:inline-flex;align-items:center;gap:6px;flex-direction:row;padding:0 12px}
+.vday input{width:18px;min-height:18px;height:18px;accent-color:var(--pri);box-shadow:none}
+.vpromo h3{margin:0}.vpromo p{margin:0}
+@media(prefers-reduced-motion:no-preference){.vbiz,.vprod{animation:rise .25s ease both}}
+.vhead .vcover+.vtop{align-items:flex-start}.vhead .vcover+.vtop>div{padding-top:44px}
+.vtabs .chip{padding:0 12px;font-size:13.5px}
+@media(max-width:370px){header{padding-left:12px;padding-right:12px}.seg button{padding:0 7px;font-size:12.5px}.seg{gap:2px;padding:3px}.vtabs .chip{padding:0 10px;font-size:13px}}

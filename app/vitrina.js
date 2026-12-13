@@ -1,0 +1,810 @@
+// MachiGo · Vitrina: negocios de Machiques, catálogo, pedidos con delivery MachiGo, "Mi negocio" y admin.
+// app.js llama a window.MGV(api) y usa lo que devuelve.
+window.MGV = function (M) {
+'use strict';
+const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch } = M;
+const rate = () => Number(S.settings && S.settings.bs_rate || 0);
+const set = () => S.settings || {};
+const CAT = {
+  comida: ['🍔', 'Comida'], ropa: ['👕', 'Ropa'], calzado: ['👟', 'Calzado'], farmacia: ['💊', 'Farmacia'], supermercado: ['🛒', 'Mercado'],
+  tecnologia: ['📱', 'Tecnología'], belleza: ['💅', 'Belleza'], hogar: ['🏠', 'Hogar'], motos: ['🏍️', 'Motos'], servicios: ['🛠️', 'Servicios'],
+  otros: ['🛍️', 'Otros'], centro_comercial: ['🏬', 'Centro comercial']
+};
+const OST = { nuevo: ['Nuevo', 'w'], aceptado: ['Preparando', ''], listo: ['Listo', ''], en_camino: ['En camino', ''], entregado: ['Entregado', ''], cancelado: ['Cancelado', 'x'], rechazado: ['Rechazado', 'x'] };
+const OPEN = ['nuevo', 'aceptado', 'listo', 'en_camino'];
+const DAYS = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
+const MEDIA = 'business-media';
+const today = () => new Date().toLocaleDateString('en-CA');
+const isFull = b => !!b && b.status === 'activo' && b.plan === 'completo' && !!b.paid_until && b.paid_until >= today();
+const daysLeft = d => Math.max(0, Math.round((new Date(d + 'T23:59:59') - Date.now()) / 864e5));
+const dfmt = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }) : '';
+const featured = b => !!b.featured_until && b.featured_until >= today();
+const normPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('58') && d.length === 12) d = '0' + d.slice(2); return d; };
+const igClean = v => String(v || '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '');
+const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const pathOf = url => { const m = String(url || '').match(/\/business-media\/([^?]+)/); return m ? decodeURIComponent(m[1]) : null; };
+const pmOf = b => b && b.pm_bank && b.pm_phone && b.pm_id ? { bank: b.pm_bank, phone: b.pm_phone, id: b.pm_id } : null;
+const logoIn = b => b.logo_url ? `<img src="${esc(b.logo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`;
+const stars = b => b.rating_count ? `★ ${Number(b.rating).toFixed(1).replace('.', ',')} <span class="mut small">(${b.rating_count})</span>` : '';
+const waLink = (phone, text) => `https://wa.me/${phoneDigits(phone)}${text ? '?text=' + encodeURIComponent(text) : ''}`;
+
+// ¿Abierto ahora? true / false / null (sin horario)
+function isOpen(b, at) {
+  if (b.closed_now) return false;
+  const h = b.hours || {};
+  if (!Array.isArray(h.d) || !h.o || !h.c) return null;
+  const n = at || new Date(), day = n.getDay(), t = n.toTimeString().slice(0, 5);
+  if (h.c > h.o) return h.d.includes(day) && t >= h.o && t < h.c;
+  return (h.d.includes(day) && t >= h.o) || (h.d.includes((day + 6) % 7) && t < h.c);
+}
+const t12 = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'p. m.' : 'a. m.'; h = h % 12 || 12; return `${h}${m ? ':' + String(m).padStart(2, '0') : ''} ${ap}`; };
+function hoursText(b) {
+  const h = b.hours || {};
+  if (!Array.isArray(h.d) || !h.d.length) return '';
+  const d = [...h.d].sort((a, b2) => ((a + 6) % 7) - ((b2 + 6) % 7));
+  const all = d.length === 7 ? 'Todos los días' : d.map(x => DAYS[x]).join(', ');
+  return `${all} · ${t12(h.o)} a ${t12(h.c)}`;
+}
+function openBadge(b) {
+  const o = isOpen(b);
+  if (o === true) return '<span class="badge">Abierto</span>';
+  if (o === false) return '<span class="badge x">Cerrado</span>';
+  return '';
+}
+
+/* ---------- Estado ---------- */
+const CART_KEY = 'machigo-carrito';
+const st = {
+  tab: 'shop', cat: '', q: '', openNow: false, mall: null, biz: null, products: [], loading: false, checkout: false,
+  list: [], loaded: false, orders: [], ordersLoaded: false,
+  mine: null, mineLoaded: false, mTab: 'orders', mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
+  regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
+  ful: 'delivery', veh: 'moto', dest: null, destLabel: '', phone: '', pay: 'efectivo_usd', dpay: 'efectivo_usd', notes: '', quote: null,
+  aBiz: [], aPays: [], aFilter: 'todos', aOwner: null, aConfirm: null
+};
+let cart = (() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || { biz: null, items: {} }; } catch (e) { return { biz: null, items: {} }; } })();
+const saveCart = () => localStorage.setItem(CART_KEY, JSON.stringify(cart));
+const cartLines = () => st.biz && cart.biz === st.biz.id ? st.products.filter(p => cart.items[p.id] > 0 && p.available).map(p => ({ p, q: cart.items[p.id] })) : [];
+const cartTotal = () => cartLines().reduce((s, l) => s + l.q * Number(l.p.price), 0);
+const cartCount = () => cartLines().reduce((s, l) => s + l.q, 0);
+
+function rr() {
+  if (S.view !== 'v') return;
+  const y = window.scrollY;
+  // Conserva lo que el usuario escribió en los formularios (salvo justo después de guardar)
+  const keep = rr.fresh ? [] : [...panel.querySelectorAll('form[id^=v]')].map(f => [f.id, [...f.elements].filter(x => x.name && x.type !== 'file').map(x => [x.name, x.type === 'checkbox' ? x.checked : x.value])]);
+  rr.fresh = false;
+  panel.innerHTML = html(); M.animate();
+  for (const [id, vals] of keep) {
+    const f = document.getElementById(id); if (!f) continue;
+    for (const [n, v] of vals) { const el = f.elements.namedItem(n); if (!el || !el.tagName) continue; if (el.type === 'checkbox') el.checked = v; else el.value = v; }
+  }
+  if (!rr.top) window.scrollTo(0, y);
+  rr.top = false;
+}
+const goTop = () => { rr.top = true; window.scrollTo(0, 0); };
+
+/* ---------- Carga ---------- */
+async function loadList() {
+  const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
+  if (error) { toastErr(error); return; }
+  st.list = data || []; st.loaded = true;
+}
+async function loadMine() {
+  const { data } = await sb.from('businesses').select('*').eq('owner_id', uid()).maybeSingle();
+  st.mine = data || null; st.mineLoaded = true;
+  if (st.mine) subBizOrders(); else unsub('vbiz');
+}
+async function loadOrders() {
+  const { data, error } = await sb.from('orders').select('*, order_items(*), businesses(id, name, phone, logo_url, category, pm_bank, pm_phone, pm_id)')
+    .eq('customer_id', uid()).order('created_at', { ascending: false }).limit(30);
+  if (error) { toastErr(error); return; }
+  // Avisa de los cambios de estado (llegue por tiempo real o por la revisión periódica)
+  if (st.ordersLoaded && S.view === 'v') for (const o of data || []) {
+    const old = st.orders.find(x => x.id === o.id);
+    if (!old || old.status === o.status) continue;
+    const n = (o.businesses && o.businesses.name) || 'El negocio';
+    const msg = { aceptado: `${n} aceptó tu pedido`, rechazado: `${n} no pudo tomar tu pedido`, listo: o.fulfillment === 'retiro' ? 'Tu pedido está listo para retirar' : '', en_camino: 'Tu pedido va en camino con MachiGo', entregado: '¡Pedido entregado!' }[o.status];
+    if (msg) { toast(msg, o.status === 'rechazado' ? 'err' : 'ok'); sfx(o.status === 'rechazado' ? 'alert' : 'ok'); }
+  }
+  st.orders = data || []; st.ordersLoaded = true;
+}
+async function loadMineTab() {
+  const b = st.mine; if (!b) return;
+  if (st.mTab === 'orders') {
+    const { data, error } = await sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0)
+      .order('created_at', { ascending: false }).limit(60);
+    if (error) toastErr(error);
+    const fresh = seen.ready ? (data || []).filter(o => o.status === 'nuevo' && !seen.has(o.id)) : [];
+    if (fresh.length) { buzz(); toast(`🛍️ Pedido nuevo #${fresh[0].id} · ${fx(fresh[0].subtotal)}`, 'ok'); }
+    st.mOrders = data || []; (data || []).forEach(o => seen.add(o.id)); seen.ready = true;
+  } else if (st.mTab === 'products') {
+    const { data, error } = await sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name');
+    if (error) toastErr(error); st.mProducts = data || [];
+  } else if (st.mTab === 'plan') {
+    const [p, s] = await Promise.all([
+      sb.from('business_payments').select('*').eq('business_id', b.id).order('created_at', { ascending: false }).limit(20),
+      sb.rpc('biz_stats', { p_business: b.id })
+    ]);
+    st.mPays = p.data || []; st.mStats = s.data || null;
+  }
+}
+async function load() {
+  subMyOrders();
+  await Promise.all([st.tab === 'shop' || !st.loaded ? loadList() : null, st.tab === 'mine' || !st.mineLoaded ? loadMine() : null, st.tab === 'orders' || !st.ordersLoaded ? loadOrders() : null]);
+  if (st.tab === 'shop' && st.biz) await openBiz(st.biz.id, true);
+  if (st.tab === 'mine') await loadMineTab();
+  rr();
+}
+async function openBiz(id, quiet) {
+  let b = st.list.find(x => x.id === id) || (st.mine && st.mine.id === id ? st.mine : null);
+  if (!b) { const r = await sb.from('businesses').select('*').eq('id', id).maybeSingle(); b = r.data; }
+  if (!b) { toast('Ese negocio ya no está disponible.'); st.biz = null; return; }
+  st.biz = b; st.products = [];
+  if (!quiet) { st.checkout = false; goTop(); rr(); if (!st.mine || st.mine.id !== b.id) sb.rpc('biz_view', { p_business: b.id }).then(() => {}); }
+  if (isFull(b) || (st.mine && st.mine.id === b.id)) {
+    const { data } = await sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name');
+    if (st.biz && st.biz.id === b.id) st.products = data || [];
+  }
+  if (!quiet) rr();
+}
+
+/* ---------- Tiempo real ---------- */
+const seen = new Set();
+let ordT = 0, bizT = 0;
+function subMyOrders() {
+  if (ch.vord) return;
+  ch.vord = sb.channel('vord-' + uid()).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: 'customer_id=eq.' + uid() }, () => {
+    clearTimeout(ordT); ordT = setTimeout(async () => { await loadOrders(); if (st.tab === 'orders') rr(); }, 400);
+  }).subscribe();
+}
+// Respaldo por si el tiempo real se cae (señal inestable)
+setInterval(async () => {
+  if (S.view !== 'v' || document.hidden || !S.session) return;
+  if (st.tab === 'orders' && st.orders.some(o => OPEN.includes(o.status))) { await loadOrders(); if (st.tab === 'orders') rr(); }
+  else if (st.tab === 'mine' && st.mTab === 'orders' && st.mine && isFull(st.mine)) { await loadMineTab(); if (st.tab === 'mine' && st.mTab === 'orders') rr(); }
+}, 15000);
+function subBizOrders() {
+  const b = st.mine; if (!b || ch.vbiz) return;
+  ch.vbiz = sb.channel('vbiz-' + b.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'business_id=eq.' + b.id }, p => {
+    const o = p.new || {};
+    if (o.id && o.items_count > 0 && o.status === 'nuevo' && !seen.has(o.id)) {
+      seen.add(o.id); buzz(); toast(`🛍️ Pedido nuevo #${o.id} · ${fx(o.subtotal)}`, 'ok');
+    }
+    clearTimeout(bizT); bizT = setTimeout(async () => {
+      if (st.tab === 'mine' && st.mTab === 'orders') { await loadMineTab(); rr(); }
+    }, 300);
+  }).subscribe();
+}
+
+/* ---------- HTML: pestañas ---------- */
+function html() {
+  const nOpen = st.orders.filter(o => OPEN.includes(o.status)).length;
+  const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
+  let h = `<div class="pad"><div class="tabs2 vtabs">
+    <button type="button" class="chip" data-a="vtab" data-v="shop" aria-pressed="${st.tab === 'shop'}">🛍️ Explorar</button>
+    <button type="button" class="chip" data-a="vtab" data-v="orders" aria-pressed="${st.tab === 'orders'}">🧾 Pedidos${nOpen ? ` <b class="vnum">${nOpen}</b>` : ''}</button>
+    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">🏪 Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button></div>`;
+  if (st.tab === 'orders') h += ordersHTML();
+  else if (st.tab === 'mine') h += mineHTML();
+  else if (st.biz && st.checkout) h += checkoutHTML();
+  else if (st.biz) h += bizHTML();
+  else h += shopHTML();
+  return h + '</div>';
+}
+
+/* ---------- Explorar ---------- */
+function filtered() {
+  const q = norm(st.q).trim();
+  return st.list.filter(b => !b.is_mall
+    && (!st.mall || b.mall_id === st.mall)
+    && (!st.cat || b.category === st.cat)
+    && (!st.openNow || isOpen(b) === true)
+    && (!q || norm(b.name + ' ' + (b.description || '') + ' ' + (b.address || '') + ' ' + (CAT[b.category] || [])[1]).includes(q)));
+}
+function bizCard(b) {
+  const mall = b.mall_id && st.list.find(x => x.id === b.mall_id);
+  return `<button type="button" class="vbiz${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
+    <span class="vlogo">${logoIn(b)}</span>
+    <span class="vtx"><b>${esc(b.name)}</b>
+      <small>${CAT[b.category] ? CAT[b.category][1] : ''}${mall ? ' · ' + esc(mall.name) : ''}${b.rating_count ? ' · ' + stars(b) : ''}</small>
+      <span class="vtags">${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}${isFull(b) ? '<span class="badge">Pide en la app</span>' : ''}${openBadge(b)}</span></span></button>`;
+}
+function listHTML() {
+  const L = filtered();
+  const feat = L.filter(featured), rest = L.filter(b => !featured(b));
+  rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || a.name.localeCompare(b.name));
+  if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
+  if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
+  return `<p class="mut small">${L.length} negocio${L.length === 1 ? '' : 's'}</p><div class="vgrid">${feat.concat(rest).map(bizCard).join('')}</div>`;
+}
+function shopHTML() {
+  const malls = st.list.filter(b => b.is_mall);
+  const mall = st.mall && malls.find(m => m.id === st.mall);
+  const cats = Object.entries(CAT).filter(([k]) => k !== 'centro_comercial' && st.list.some(b => b.category === k && !b.is_mall));
+  let h = '';
+  if (mall) {
+    h += `<button type="button" class="linkbtn" data-a="vmall" data-v="">← Toda la Vitrina</button>
+      <div class="card vmallhead"><span class="vlogo">${logoIn(mall)}</span><div><h2>${esc(mall.name)}</h2><p class="mut small">${esc(mall.address || '')}</p>${mall.description ? `<p class="small">${esc(mall.description)}</p>` : ''}</div></div>`;
+  } else {
+    h += `<div class="vhero"><h2>Vitrina de Machiques</h2><p class="mut">Tiendas, comida y centros comerciales. Pide y te lo lleva MachiGo.</p></div>`;
+  }
+  h += `<div class="sbox vsearch"><input id="vq" type="search" value="${esc(st.q)}" placeholder="Busca pizza, zapatos, farmacia…" aria-label="Buscar negocios" autocomplete="off"></div>
+    <div class="vcats" role="group" aria-label="Categorías"><button type="button" class="chip" data-a="vcat" data-v="" aria-pressed="${!st.cat}">Todo</button>${cats.map(([k, [e, n]]) => `<button type="button" class="chip" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}">${e} ${n}</button>`).join('')}</div>
+    <label class="vopen"><input type="checkbox" id="vopen" ${st.openNow ? 'checked' : ''}> Solo abiertos ahora</label>`;
+  if (!mall && malls.length && !st.q && !st.cat) h += `<h3>Centros comerciales</h3><div class="vmalls">${malls.map(m => {
+    const n = st.list.filter(b => b.mall_id === m.id).length;
+    return `<button type="button" class="vmall" data-a="vmall" data-v="${m.id}"><span class="vlogo">${logoIn(m)}</span><b>${esc(m.name)}</b><small>${n ? n + ' negocio' + (n === 1 ? '' : 's') : esc(m.address || '')}</small></button>`;
+  }).join('')}</div>`;
+  h += `<div id="vlist">${listHTML()}</div>`;
+  if (!st.mine) h += `<div class="card soft vpromo"><h3>¿Tienes un negocio en Machiques?</h3><p class="small">Aparece gratis en la Vitrina. Con el plan completo recibes pedidos con catálogo y delivery MachiGo: <b>${fx(set().biz_price ?? 15)} al mes, el primer mes gratis</b>.</p><button type="button" class="btn2" data-a="vtab" data-v="mine">Registrar mi negocio</button></div>`;
+  return h;
+}
+
+/* ---------- Ficha del negocio ---------- */
+function prodCard(p, own) {
+  const q = cart.biz === st.biz.id ? cart.items[p.id] || 0 : 0;
+  const off = p.old_price && +p.old_price > +p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
+  return `<div class="vprod${p.available ? '' : ' off'}">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">` : ''}
+    <div class="vptx"><b>${esc(p.name)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}
+    <span class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''}</span>
+    <span class="mut small">${bsf(p.price, rate())}</span></div>
+    ${own ? '' : !p.available ? '<span class="badge x">Agotado</span>' : q ? `<div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div>` : `<button type="button" class="btn3 vadd" data-a="vplus" data-v="${p.id}">Agregar</button>`}</div>`;
+}
+function sectionsHTML(list, own) {
+  const groups = new Map();
+  for (const p of list) { const k = p.section || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  return [...groups].map(([k, ps]) => `${k ? `<h3>${esc(k)}</h3>` : ''}<div class="vprods">${ps.map(p => prodCard(p, own)).join('')}</div>`).join('');
+}
+function bizHTML() {
+  const b = st.biz, full = isFull(b), own = st.mine && st.mine.id === b.id;
+  const mall = b.mall_id && st.list.find(x => x.id === b.mall_id);
+  const hrs = hoursText(b);
+  let h = `<button type="button" class="linkbtn" data-a="vback">← Volver</button>
+    <div class="card vhead">${b.cover_url ? `<img class="vcover" src="${esc(b.cover_url)}" alt="">` : ''}
+    <div class="vtop"><span class="vlogo xl">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2>
+      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}${mall ? ` · <button type="button" class="linkbtn" data-a="vmall" data-v="${mall.id}">${esc(mall.name)}</button>` : ''}</p>
+      <p class="vtags">${openBadge(b)}${b.rating_count ? `<span class="small">${stars(b)}</span>` : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</p></div></div>
+    ${b.description ? `<p>${esc(b.description)}</p>` : ''}
+    ${b.address ? `<p class="small">📍 ${esc(b.address)}</p>` : ''}${hrs ? `<p class="small">🕒 ${esc(hrs)}</p>` : ''}
+    <div class="row wrap2">${b.phone ? `<a class="btn3" href="${waLink(b.phone, `Hola, te escribo desde la Vitrina MachiGo.`)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn3" href="tel:${esc(b.phone)}">Llamar</a>` : ''}
+      ${b.instagram ? `<a class="btn3" href="https://instagram.com/${esc(b.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}
+      ${b.catalog_url ? `<a class="btn3" href="${esc(b.catalog_url)}" target="_blank" rel="noopener">Catálogo</a>` : ''}
+      ${b.lat != null ? '<button type="button" class="btn3" data-a="vride">Llévame</button>' : ''}</div></div>`;
+  if (full) {
+    const ps = st.products;
+    if (b.closed_now) h += '<p class="note">El negocio está cerrado ahora. Puedes ver el catálogo y pedir cuando abra.</p>';
+    h += ps.length ? sectionsHTML(ps, own) : '<p class="mut">Este negocio todavía no tiene productos en su catálogo.</p>';
+    const n = cartCount();
+    if (n && !own) h += `<div class="vcart"><button type="button" class="btn" data-a="vcheckout"><span>Ver mi pedido · ${n} producto${n === 1 ? '' : 's'}</span><b>${fx(cartTotal())}</b></button></div>`;
+  } else {
+    h += `<div class="card soft"><p style="font-weight:600">Este negocio aún no recibe pedidos en la app</p>
+      <p class="small">${b.lat != null ? 'Igual te lo buscamos: pide un envío MachiGo y el repartidor pasa por allá.' : 'Escríbele directamente para pedir.'}</p>
+      ${b.lat != null ? '<button type="button" class="btn2" data-a="vbuy">Mándame a buscar algo aquí</button>' : ''}</div>`;
+    if (b.source_note && !b.owner_id) h += `<p class="mut small">${esc(b.source_note)}</p>${claimBtn(b)}`;
+  }
+  return h;
+}
+function claimBtn(b) {
+  const w = set().mg_whatsapp;
+  if (st.mine) return '';
+  return w ? `<a class="btn3" href="${waLink(w, `Hola MachiGo, quiero reclamar mi negocio "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">¿Es tu negocio? Reclámalo</a>`
+    : '<button type="button" class="btn3" data-a="vtab" data-v="mine">¿Es tu negocio? Regístralo y lo unimos</button>';
+}
+
+/* ---------- Pedido (carrito) ---------- */
+function checkoutHTML() {
+  const b = st.biz, L = cartLines(), sub = cartTotal();
+  if (!L.length) { st.checkout = false; return bizHTML(); }
+  const del = st.ful === 'delivery';
+  const canDel = b.delivery && b.lat != null, canPick = b.pickup;
+  if (!canDel && del) st.ful = 'retiro';
+  if (!canPick && !del) st.ful = 'delivery';
+  const pm = pmOf(b), q = st.quote;
+  let h = `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button><h2>Tu pedido en ${esc(b.name)}</h2>
+    <div class="card">${L.map(({ p, q: n }) => `<div class="row between vline"><span><b>${n}×</b> ${esc(p.name)}</span><span class="vqty sm"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></span><b>${fx(n * p.price)}</b></div>`).join('')}
+    <div class="sum"><div><span>Productos</span><b>${fx(sub)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(sub, rate())}</span></div></div></div>
+    <h3>¿Cómo lo recibes?</h3><div class="chips">
+      ${canDel ? `<button type="button" class="chip" data-a="vful" data-v="delivery" aria-pressed="${st.ful === 'delivery'}">🏍️ Delivery MachiGo</button>` : ''}
+      ${canPick ? `<button type="button" class="chip" data-a="vful" data-v="retiro" aria-pressed="${st.ful === 'retiro'}">🏪 Lo retiro en la tienda</button>` : ''}</div>`;
+  if (st.ful === 'delivery') {
+    h += `<div class="card soft"><div class="row between"><p style="font-weight:600">¿A dónde te lo llevamos?</p><button type="button" class="btn3" data-a="vgps" style="flex:none">${st.dest ? '✓ Ubicado' : '📍 Usar mi ubicación'}</button></div>
+      <label>Dirección o referencia<input data-vf="destLabel" value="${esc(st.destLabel)}" maxlength="120" required placeholder="Ej. Barrio El Carmen, casa azul frente a la cancha"></label>
+      <div class="chips">${['moto', 'carro'].map(v => `<button type="button" class="chip" data-a="vveh" data-v="${v}" aria-pressed="${st.veh === v}">${VEH[v]}</button>`).join('')}</div>
+      <p class="small">${st.dest ? (q ? `Delivery: <b>${fx(q.total)}</b> (${bsf(q.total, q.bs_rate || rate())}) · ${Number(q.distance_km).toFixed(1).replace('.', ',')} km. Se lo pagas al conductor al recibir.` : 'Calculando el delivery…') : 'Toca “Usar mi ubicación” para calcular el delivery.'}</p>
+      <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
+  }
+  h += `<h3>¿Cómo le pagas a ${esc(b.name)}?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'pago_movil' || pm).map(([k, n]) => `<button type="button" class="chip" data-a="vpay" data-v="${k}" aria-pressed="${st.pay === k}">${n}</button>`).join('')}</div>`;
+  if (st.pay === 'pago_movil' && pm) h += pmBox(`Pago Móvil de ${esc(b.name)}`, pm, sub, rate(), '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale el comprobante por WhatsApp.</p>');
+  else if (st.pay !== 'pago_movil') h += `<p class="mut small">${st.ful === 'delivery' ? 'El repartidor paga los productos en el negocio y tú se los pagas al recibir, junto con el delivery.' : 'Pagas al retirar en la tienda.'}</p>`;
+  h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
+    <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
+    <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido · ${fx(sub)}</button>
+    <p class="mut small">El negocio confirma tu pedido. ${st.ful === 'delivery' ? 'Cuando esté listo, un conductor MachiGo lo recoge y te lo lleva.' : 'Te avisamos cuando esté listo.'}</p>`;
+  return h;
+}
+let quoteT = 0;
+function requoteDel() {
+  clearTimeout(quoteT); st.quote = null;
+  const b = st.biz; if (!b || !st.dest || b.lat == null) return;
+  quoteT = setTimeout(async () => {
+    const { data, error } = await sb.rpc('quote_trip', { p_vehicle: st.veh, p_origin_lat: b.lat, p_origin_lng: b.lng, p_dest_lat: st.dest[0], p_dest_lng: st.dest[1], p_code: null });
+    if (error) { toastErr(error); return; }
+    st.quote = data; if (st.checkout) rr();
+  }, 200);
+}
+async function placeOrder() {
+  const b = st.biz, L = cartLines();
+  const phone = normPhone(st.phone || (S.profile && S.profile.phone));
+  if (phone && !/^04\d{9}$/.test(phone)) { toast('Escribe tu teléfono como 0414-1234567.', 'err'); return; }
+  if (st.ful === 'delivery') {
+    if (!st.dest) { toast('Toca “Usar mi ubicación” para saber a dónde llevarlo.', 'err'); return; }
+    if (st.destLabel.trim().length < 3) { toast('Escribe una dirección o referencia para el repartidor.', 'err'); const i = panel.querySelector('[data-vf=destLabel]'); if (i) i.focus(); return; }
+  }
+  st.busy = true; rr();
+  const { data, error } = await sb.rpc('place_order', {
+    p_business: b.id, p_items: L.map(l => ({ id: l.p.id, qty: l.q })), p_fulfillment: st.ful, p_vehicle: st.veh,
+    p_dest_lat: st.dest ? st.dest[0] : null, p_dest_lng: st.dest ? st.dest[1] : null, p_dest_label: st.destLabel || null,
+    p_phone: phone || null, p_pay: st.pay, p_delivery_pay: st.ful === 'delivery' ? st.dpay : null, p_notes: st.notes || null
+  });
+  st.busy = false;
+  if (error) { toastErr(error); rr(); return; }
+  sfx('ok'); toast(`¡Pedido #${data} enviado! Te avisamos cuando ${b.name} lo confirme.`, 'ok');
+  cart = { biz: null, items: {} }; saveCart(); st.checkout = false; st.notes = '';
+  st.tab = 'orders'; goTop(); await loadOrders(); rr();
+}
+
+/* ---------- Mis pedidos ---------- */
+function itemsHTML(o) {
+  return `<ul class="vitems">${(o.order_items || []).map(i => `<li><b>${i.qty}×</b> ${esc(i.name)} <span class="mut">${fx(i.price * i.qty)}</span></li>`).join('')}</ul>`;
+}
+function ordersHTML() {
+  if (!st.ordersLoaded) return '<p class="mut">Cargando tus pedidos…</p>';
+  if (!st.orders.length) return '<div class="card soft"><p>Todavía no has hecho pedidos.</p><button type="button" class="btn2" data-a="vtab" data-v="shop">Explorar la Vitrina</button></div>';
+  return '<h2>Mis pedidos</h2><div class="list">' + st.orders.map(o => {
+    const b = o.businesses || {}, [sn, sc] = OST[o.status] || [o.status, ''];
+    const msg = {
+      nuevo: 'Esperando que el negocio lo confirme.', aceptado: 'El negocio lo está preparando.',
+      listo: o.fulfillment === 'retiro' ? 'Ya puedes retirarlo en la tienda.' : 'Listo. Buscando un conductor MachiGo…',
+      en_camino: 'Un conductor MachiGo lo lleva a tu casa.', entregado: '', cancelado: '', rechazado: o.reject_reason ? 'Motivo: ' + o.reject_reason : ''
+    }[o.status];
+    const pm = o.pay_method === 'pago_movil' && OPEN.includes(o.status) && o.status !== 'nuevo' ? pmOf(b) : null;
+    const r = st.rateFor[o.id] || 0;
+    return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
+      ${msg ? `<p class="small">${esc(msg)}</p>` : ''}${itemsHTML(o)}
+      <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
+      ${pm ? pmBox('Págale al negocio por Pago Móvil', pm, o.subtotal, o.bs_rate) : ''}
+      <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
+      ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina MachiGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
+      ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
+      ${['entregado', 'cancelado', 'rechazado'].includes(o.status) && b.id ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}">Pedir otra vez</button>` : ''}</div>
+      ${o.status === 'entregado' && !o.rating ? `<div class="vrate"><span class="small">¿Qué tal ${esc(b.name || 'el negocio')}?</span><div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === r}" class="${n <= r ? 'on' : ''}" data-a="vstar" data-v="${o.id}|${n}" aria-label="${n} estrellas">★</button>`).join('')}</div>${r ? `<button type="button" class="btn3" data-a="vrate" data-v="${o.id}">Enviar</button>` : ''}</div>` : o.rating ? `<p class="mut small">Calificaste ${'★'.repeat(o.rating)}</p>` : ''}
+    </div>`;
+  }).join('') + '</div>';
+}
+
+/* ---------- Mi negocio ---------- */
+function catOptions(sel, withMall) {
+  return Object.entries(CAT).filter(([k]) => withMall || k !== 'centro_comercial').map(([k, [e, n]]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${e} ${n}</option>`).join('');
+}
+function mallOptions(sel) {
+  return '<option value="">No está en un centro comercial</option>' + st.list.filter(b => b.is_mall).map(m => `<option value="${m.id}" ${sel === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+}
+function mineHTML() {
+  if (!st.mineLoaded) return '<p class="mut">Cargando…</p>';
+  const b = st.mine;
+  if (!b) return `<div class="vhero"><h2>Vende en la Vitrina MachiGo</h2><p class="mut">Tu tienda, tu catálogo y delivery en todo Machiques.</p></div>
+    <div class="card soft vplans"><div><b>Gratis</b><p class="small">Apareces en la Vitrina con tu horario, contacto, ubicación y redes.</p></div>
+    <div><b>Completo · ${fx(set().biz_price ?? 15)}/mes</b><p class="small">Catálogo con fotos y precios, pedidos en la app, delivery MachiGo, ofertas y estadísticas. <b>Primer mes gratis.</b></p></div></div>
+    <form id="vreg" class="card list"><h3>Registra tu negocio</h3>
+    <label>Nombre del negocio<input name="name" required minlength="2" maxlength="80"></label>
+    <div class="grid2"><label>Categoría<select name="category" required>${catOptions('comida')}</select></label>
+    <label>Centro comercial<select name="mall">${mallOptions(null)}</select></label></div>
+    <label>¿Qué vendes? (corto)<textarea name="description" maxlength="400" rows="2" placeholder="Ej. Hamburguesas, perros calientes y batidos"></textarea></label>
+    <label>Dirección<input name="address" maxlength="160" placeholder="Ej. Av. Santa Teresa, al lado de la farmacia"></label>
+    <label>WhatsApp del negocio<input name="phone" type="tel" maxlength="14" placeholder="0414-1234567"></label>
+    <div class="row between"><p class="small" id="vllmsg">${st.regLL ? '✓ Ubicación guardada' : 'Si estás en el negocio, guarda la ubicación para el delivery.'}</p><button type="button" class="btn3" data-a="vreggps" style="flex:none">📍 Estoy en el negocio</button></div>
+    <button class="btn">Registrar gratis</button><p class="mut small">MachiGo revisa y aprueba tu negocio. ¿Tu negocio ya aparece en la Vitrina? Regístralo igual y te unimos con esa ficha.</p></form>`;
+  const full = isFull(b), price = Number(set().biz_price ?? 15);
+  let banner;
+  if (b.status === 'pendiente') banner = '<div class="card soft"><span class="badge w">En revisión</span><p class="small">MachiGo está revisando tu negocio. Mientras tanto, completa tus datos y carga tu catálogo.</p></div>';
+  else if (b.status === 'suspendido') banner = '<div class="card soft"><span class="badge x">Suspendido</span><p class="small">Tu negocio no aparece en la Vitrina. Escríbele a MachiGo.</p></div>';
+  else if (full) banner = `<div class="card soft"><div class="row between"><div><span class="badge">Plan completo</span><p class="small">Activo hasta el ${dfmt(b.paid_until)} · quedan ${daysLeft(b.paid_until)} días.</p></div>
+      <div class="row" style="flex:none;gap:8px"><span class="small">${b.closed_now ? 'Cerrado' : 'Abierto'}</span><button type="button" class="switch" role="switch" aria-checked="${!b.closed_now}" aria-label="Recibir pedidos ahora" data-a="vclosed"></button></div></div></div>`;
+  else banner = `<div class="card soft"><span class="badge w">Plan gratis</span><p class="small">Ya apareces en la Vitrina. Activa el plan completo para recibir pedidos con tu catálogo y delivery MachiGo.</p>
+      ${b.trial_used ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mi mes gratis</button>`}</div>`;
+  const tabs = [['orders', 'Pedidos'], ['products', 'Catálogo'], ['info', 'Mis datos'], ['plan', 'Plan y pagos']];
+  let h = `<div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2><p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}</p></div></div>
+    ${b.status === 'activo' ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}" style="flex:none">Ver mi vitrina</button>` : ''}</div>${banner}
+    <div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="vmtab" data-v="${k}" aria-pressed="${st.mTab === k}">${n}</button>`).join('')}</div>`;
+  if (st.mTab === 'orders') h += inboxHTML();
+  else if (st.mTab === 'products') h += productsHTML();
+  else if (st.mTab === 'info') h += infoHTML();
+  else h += planHTML();
+  return h;
+}
+function inboxHTML() {
+  const b = st.mine;
+  if (!isFull(b) && !st.mOrders.length) return '<p class="mut">Aquí te llegan los pedidos cuando actives el plan completo.</p>';
+  const act = st.mOrders.filter(o => OPEN.includes(o.status)), old = st.mOrders.filter(o => !OPEN.includes(o.status)).slice(0, 15);
+  const card = o => {
+    const [sn, sc] = OST[o.status] || [o.status, ''], del = o.fulfillment === 'delivery';
+    let btns = '';
+    if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
+    else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? 'Está listo · pedir MachiGo' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
+    else if (o.status === 'listo') btns = del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|en_camino">Pedir conductor MachiGo</button>` : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`;
+    else if (o.status === 'en_camino') btns = '<p class="ok small">Un conductor MachiGo va con el pedido. Se marca entregado solo.</p>';
+    return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
+      <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery MachiGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de MachiGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
+      ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
+      ${del && o.dest_label ? `<p class="small">📍 ${esc(o.dest_label)}</p>` : ''}${o.notes ? `<p class="note small">${esc(o.notes)}</p>` : ''}
+      ${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
+      ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
+  };
+  return `${S.pushOn ? '' : '<p class="note small">Activa las notificaciones en Pasajero → Mi cuenta para enterarte de cada pedido aunque la app esté cerrada.</p>'}
+    ${act.length ? act.map(card).join('') : '<p class="mut">No tienes pedidos en curso.</p>'}
+    ${old.length ? '<h3>Anteriores</h3>' + old.map(card).join('') : ''}`;
+}
+function productsHTML() {
+  const p = st.editP ? st.mProducts.find(x => x.id === st.editP) || {} : {};
+  const secs = [...new Set(st.mProducts.map(x => x.section).filter(Boolean))];
+  return `${isFull(st.mine) ? '' : '<p class="note small">Tu catálogo se muestra a los clientes cuando el plan completo está activo.</p>'}
+    <form id="vprod" class="card list"><h3>${st.editP ? 'Editar producto' : 'Agregar producto'}</h3>
+    <label>Nombre<input name="name" required minlength="2" maxlength="80" value="${esc(p.name)}" placeholder="Ej. Hamburguesa doble"></label>
+    <div class="grid2"><label>Precio $<input name="price" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${p.price ?? ''}"></label>
+    <label>Precio antes $ (oferta)<input name="old_price" type="number" inputmode="decimal" step="0.01" min="0" value="${p.old_price ?? ''}" placeholder="Opcional"></label></div>
+    <label>Sección<input name="section" maxlength="40" value="${esc(p.section)}" list="vsecs" placeholder="Ej. Hamburguesas, Damas, Bebidas"><datalist id="vsecs">${secs.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
+    <label>Descripción (opcional)<textarea name="description" maxlength="300" rows="2">${esc(p.description)}</textarea></label>
+    <label>Foto${p.photo_url ? ' (déjala vacía para mantener la actual)' : ''}<input name="photo" type="file" accept="image/*"></label>
+    <label class="chk"><input type="checkbox" name="available" ${p.available === false ? '' : 'checked'}> Disponible</label>
+    <button class="btn">${st.editP ? 'Guardar cambios' : 'Agregar al catálogo'}</button>
+    ${st.editP ? '<button type="button" class="btn3" data-a="vpedit" data-v="">Cancelar edición</button>' : ''}</form>
+    <p class="mut small">${st.mProducts.length} de 300 productos</p>
+    <div class="list">${st.mProducts.map(x => `<div class="it vpit">${x.photo_url ? `<img src="${esc(x.photo_url)}" alt="" loading="lazy">` : ''}<div style="flex:1"><b>${esc(x.name)}</b> · ${fx(x.price)}${x.old_price ? ` <s class="mut">${fx(x.old_price)}</s>` : ''}
+      <p class="mut small">${esc(x.section || 'Sin sección')}${x.available ? '' : ' · <span class="bad">Agotado</span>'}</p>
+      <div class="row wrap2"><button type="button" class="btn3" data-a="vpedit" data-v="${x.id}">Editar</button><button type="button" class="btn3" data-a="vptog" data-v="${x.id}">${x.available ? 'Marcar agotado' : 'Marcar disponible'}</button>
+      <button type="button" class="btn3 danger" data-a="vpdel" data-v="${x.id}">${st.confirm === 'p' + x.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div></div>`).join('')}</div>`;
+}
+function infoHTML() {
+  const b = st.mine, h = b.hours || {}, days = Array.isArray(h.d) ? h.d : [1, 2, 3, 4, 5, 6];
+  return `<div class="card"><h3>Logo y portada</h3><div class="row wrap2">
+      <label class="btn3 file">Cambiar logo<input type="file" accept="image/*" data-vup="logo"></label>
+      <label class="btn3 file">Cambiar portada<input type="file" accept="image/*" data-vup="cover"></label></div>
+      ${b.cover_url ? `<img class="vcover" src="${esc(b.cover_url)}" alt="">` : '<p class="mut small">La portada es una foto ancha de tu local o tus productos.</p>'}</div>
+    <form id="vinfo" class="card list"><h3>Datos del negocio</h3>
+    <label>Nombre<input name="name" required minlength="2" maxlength="80" value="${esc(b.name)}"></label>
+    <div class="grid2"><label>Categoría<select name="category">${catOptions(b.category)}</select></label><label>Centro comercial<select name="mall">${mallOptions(b.mall_id)}</select></label></div>
+    <label>Descripción<textarea name="description" maxlength="400" rows="3">${esc(b.description)}</textarea></label>
+    <label>Dirección<input name="address" maxlength="160" value="${esc(b.address)}"></label>
+    <div class="grid2"><label>WhatsApp<input name="phone" type="tel" maxlength="14" value="${esc(phoneFmt(b.phone))}" placeholder="0414-1234567"></label>
+    <label>Instagram<input name="instagram" maxlength="60" value="${esc(b.instagram)}" placeholder="@minegocio"></label></div>
+    <label>Enlace a tu catálogo o página (opcional)<input name="catalog_url" type="url" maxlength="290" value="${esc(b.catalog_url)}" placeholder="https://…"></label>
+    <div class="row between"><p class="small" id="vllmsg">${b.lat != null || st.infoLL ? '✓ Ubicación en el mapa' : '<span class="bad">Sin ubicación: el delivery necesita saber dónde estás.</span>'}</p><button type="button" class="btn3" data-a="vinfogps" style="flex:none">📍 Estoy en el negocio</button></div>
+    <p style="font-weight:600">Horario</p><div class="chips">${DAYS.map((d, i) => `<label class="chip vday"><input type="checkbox" name="d${i}" ${days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+    <div class="grid2"><label>Abre<input name="o" type="time" value="${esc(h.o || '08:00')}"></label><label>Cierra<input name="c" type="time" value="${esc(h.c || '18:00')}"></label></div>
+    <label class="chk"><input type="checkbox" name="delivery" ${b.delivery ? 'checked' : ''}> Ofrezco delivery con MachiGo</label>
+    <label class="chk"><input type="checkbox" name="pickup" ${b.pickup ? 'checked' : ''}> Se puede retirar en la tienda</label>
+    <p style="font-weight:600">Pago Móvil del negocio</p><p class="mut small">Para que tus clientes te paguen directo. MachiGo no cobra comisión por tus ventas.</p>
+    ${pmFields('bpm', { bank: b.pm_bank, phone: b.pm_phone, id: b.pm_id }, false)}
+    <button class="btn">Guardar datos</button></form>`;
+}
+function planHTML() {
+  const b = st.mine, s = set(), price = Number(s.biz_price ?? 15), mg = s.mg_pm_bank && s.mg_pm_phone && s.mg_pm_id ? { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id } : null;
+  const x = st.mStats;
+  const pend = st.mPays.some(p => p.status === 'reportado');
+  return `${x ? `<div class="stats"><div><b>${x.views}</b><span>Visitas (30 días)</span></div><div><b>${x.orders}</b><span>Pedidos</span></div><div><b>${fx(x.sales)}</b><span>Vendido</span></div></div>` : ''}
+    <div class="card"><h3>Plan completo · ${fx(price)} al mes</h3><p class="small">Catálogo, pedidos en la app, delivery MachiGo, ofertas y estadísticas. MachiGo no cobra comisión por tus ventas.</p>
+    ${isFull(b) ? `<p class="ok small">Activo hasta el ${dfmt(b.paid_until)}</p>` : ''}
+    ${!b.trial_used && b.status === 'activo' ? '<button type="button" class="btn" data-a="vtrial">Activar mi mes gratis</button>' : ''}
+    ${b.status !== 'activo' ? '<p class="mut small">Podrás activar el plan cuando MachiGo apruebe tu negocio.</p>' : ''}</div>
+    ${b.status === 'activo' && (b.trial_used || isFull(b)) ? `<form id="vpay" class="card list"><h3>Pagar la mensualidad</h3>
+      <label>Meses<select name="months" data-vf="months">${[1, 2, 3, 6, 12].map(m => `<option value="${m}" ${+st.months === m ? 'selected' : ''}>${m} ${m === 1 ? 'mes' : 'meses'} · ${fx(price * m)}</option>`).join('')}</select></label>
+      ${mg ? pmBox('Pago Móvil de MachiGo', mg, price * (+st.months || 1), rate(), `<p class="mut small">Titular: ${esc(s.mg_pm_name || 'MachiGo')}</p>`) : '<p class="note">Pídele a MachiGo los datos de pago.</p>'}
+      <label>Número de referencia<input name="reference" required minlength="4" maxlength="40" inputmode="numeric" placeholder="Últimos dígitos del comprobante"></label>
+      <button class="btn" ${pend ? 'disabled' : ''}>${pend ? 'Tienes un pago por confirmar' : 'Ya pagué, avisar a MachiGo'}</button></form>` : ''}
+    <div class="card soft"><h3>⭐ Destaca tu negocio</h3><p class="small">Sale de primero en la Vitrina por ${fx(s.biz_featured_price ?? 5)} al mes.</p>
+      ${s.mg_whatsapp ? `<a class="btn3" href="${waLink(s.mg_whatsapp, `Hola MachiGo, quiero destacar "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">Pedirlo por WhatsApp</a>` : '<p class="mut small">Pídeselo a MachiGo.</p>'}</div>
+    ${st.mPays.length ? `<h3>Mis pagos</h3><div class="list">${st.mPays.map(p => `<div class="it"><div class="row between"><b>${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status === 'reportado' ? 'Por confirmar' : p.status === 'confirmado' ? 'Confirmado' : 'Rechazado'}</span></div><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}${p.note ? ' · ' + esc(p.note) : ''}</p></div>`).join('')}</div>` : ''}`;
+}
+
+/* ---------- Admin: Negocios ---------- */
+async function loadAdmin() {
+  const [b, p] = await Promise.all([
+    sb.from('businesses').select('*').order('created_at', { ascending: false }).limit(1000),
+    sb.from('business_payments').select('*, businesses(name)').eq('status', 'reportado').order('created_at')
+  ]);
+  if (b.error) toastErr(b.error);
+  st.aBiz = b.data || []; st.aPays = p.data || [];
+  st.list = st.aBiz.filter(x => x.status === 'activo');
+}
+function adminHTML() {
+  const s = set(), F = st.aFilter;
+  const L = st.aBiz.filter(b => F === 'todos' || (F === 'malls' ? b.is_mall : F === 'completo' ? isFull(b) : b.status === F));
+  const cnt = k => st.aBiz.filter(b => b.status === k).length;
+  const malls = st.aBiz.filter(b => b.is_mall);
+  return `<h2>Negocios</h2><div class="stats"><div><b>${st.aBiz.filter(isFull).length}</b><span>Plan completo</span></div><div><b>${cnt('activo')}</b><span>En la Vitrina</span></div><div><b>${cnt('pendiente')}</b><span>Por aprobar</span></div></div>
+    ${st.aPays.length ? `<div class="card"><h3>Pagos por confirmar</h3>${st.aPays.map(p => `<div class="it"><b>${esc(p.businesses && p.businesses.name)} · ${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}</p>
+      <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
+    <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
+    <div class="list">${L.map(b => `<div class="it"><div class="row between"><b>${esc(b.name)}</b><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
+      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}</p>
+      <div class="row wrap2">${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+        ${b.is_mall ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
+        <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
+        <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
+        <button type="button" class="btn3 danger" data-a="vadel" data-v="${b.id}">${st.aConfirm === b.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div>
+      ${st.aOwner === b.id ? `<form id="vaowner" class="fadd" data-id="${b.id}"><label>Correo de la cuenta MachiGo del dueño<input name="email" type="email" placeholder="Vacío para quitar el dueño"></label><button class="btn2">Guardar</button></form>` : ''}</div>`).join('') || '<p class="mut">No hay negocios aquí.</p>'}</div>
+    <form id="vanew" class="card list"><h3>Agregar negocio o centro comercial</h3>
+      <label>Nombre<input name="name" required minlength="2" maxlength="80"></label>
+      <div class="grid2"><label>Categoría<select name="category">${catOptions('comida', true)}</select></label><label>Centro comercial<select name="mall"><option value="">Ninguno</option>${malls.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>
+      <label>Dirección<input name="address" maxlength="160"></label>
+      <div class="grid2"><label>Teléfono<input name="phone" type="tel" maxlength="14"></label><label>Instagram<input name="instagram" maxlength="60"></label></div>
+      <label>Descripción<textarea name="description" maxlength="400" rows="2"></textarea></label>
+      <label>Coordenadas (opcional)<input name="ll" placeholder="10.0605, -72.5530"></label>
+      <label>Nota de fuente (opcional)<input name="source_note" maxlength="200" placeholder="Información pública en Instagram"></label>
+      <button class="btn">Agregar (queda activo, plan gratis)</button></form>
+    <form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
+      <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.5" min="0" value="${s.biz_price ?? 15}"></label>
+      <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
+      <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 30}"></label></div>
+      <label>WhatsApp de MachiGo (para reclamos y destacados)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
+      <button class="btn">Guardar</button></form>`;
+}
+
+/* ---------- Eventos ---------- */
+const addDays = (d, n) => { const x = new Date(((d && d >= today()) ? d : today()) + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); };
+async function adminUpdate(id, patch, msg) {
+  const { error } = await sb.from('businesses').update(patch).eq('id', id);
+  if (error) toastErr(error); else { if (msg) toast(msg, 'ok'); await loadAdmin(); M.render(); }
+}
+async function bizUpdate(patch, msg) {
+  const { data, error } = await sb.from('businesses').update(patch).eq('id', st.mine.id).select().single();
+  if (error) { toastErr(error); return false; }
+  st.mine = data; if (msg) toast(msg, 'ok'); rr(); return true;
+}
+async function upMedia(file, max, square, prefix) {
+  if (!/^image\//.test(file.type)) throw new Error('Elige una imagen (JPG, PNG o WebP).');
+  const blob = await toJpeg(file, max, square);
+  const path = `${st.mine.id}/${prefix}-${Date.now()}.jpg`;
+  const { error } = await sb.storage.from(MEDIA).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  if (error) throw error;
+  return sb.storage.from(MEDIA).getPublicUrl(path).data.publicUrl;
+}
+const rmMedia = url => { const p = pathOf(url); if (p) sb.storage.from(MEDIA).remove([p]); };
+
+function addToCart(id, d) {
+  const b = st.biz; if (!b) return;
+  if (cart.biz !== b.id) {
+    if (d < 0) return;
+    if (cart.biz && Object.values(cart.items).some(n => n > 0)) toast(`Empezamos un pedido nuevo en ${b.name}.`);
+    cart = { biz: b.id, items: {} };
+  }
+  const n = Math.max(0, Math.min(50, (cart.items[id] || 0) + d));
+  if (n) cart.items[id] = n; else delete cart.items[id];
+  saveCart(); sfx('tap'); rr();
+}
+
+panel.addEventListener('input', e => {
+  if (S.view !== 'v') return;
+  const el = e.target;
+  if (el.id === 'vq') {
+    const was = !!st.q.trim(); st.q = el.value;
+    if (was !== !!st.q.trim()) { rr(); const i = $('#vq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    else { const l = $('#vlist'); if (l) l.innerHTML = listHTML(); }
+    return;
+  }
+  if (el.dataset.vf) st[el.dataset.vf] = el.value;
+});
+panel.addEventListener('change', async e => {
+  if (S.view !== 'v' && S.view !== 'a') return;
+  const el = e.target;
+  if (el.id === 'vopen') { st.openNow = el.checked; const l = $('#vlist'); if (l) l.innerHTML = listHTML(); return; }
+  if (el.dataset.vf) { st[el.dataset.vf] = el.value; if (el.dataset.vf === 'months') rr(); return; }
+  const k = el.dataset.vup; if (!k) return;
+  const file = el.files && el.files[0]; el.value = ''; if (!file) return;
+  try {
+    toast('Subiendo foto…');
+    const old = st.mine[k + '_url'];
+    const url = await upMedia(file, k === 'logo' ? 400 : 1400, k === 'logo', k);
+    if (await bizUpdate({ [k + '_url']: url }, k === 'logo' ? 'Logo actualizado.' : 'Portada actualizada.')) rmMedia(old);
+  } catch (err) { toastErr(err); }
+});
+panel.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.dataset.a[0] !== 'v' || !/^v[a-z]+$/.test(b.dataset.a)) return;
+  const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'vtab') { st.tab = v; st.confirm = null; if (v === 'shop' && !st.mine) st.biz = st.biz || null; if (S.view !== 'v') { st.biz = null; M.goView('v'); return; } goTop(); rr(); await load(); }
+  else if (a === 'vcat') { st.cat = v; rr(); }
+  else if (a === 'vmall') { st.mall = v ? +v : null; st.biz = null; st.checkout = false; st.cat = ''; goTop(); rr(); }
+  else if (a === 'vbiz') { st.tab = 'shop'; if (!st.loaded) await loadList(); await openBiz(+v); }
+  else if (a === 'vback') { st.biz = null; st.checkout = false; goTop(); rr(); }
+  else if (a === 'vplus' || a === 'vminus') addToCart(+v, a === 'vplus' ? 1 : -1);
+  else if (a === 'vcheckout') {
+    st.checkout = true; goTop();
+    if (!st.dest && S.origin) { st.dest = S.origin; st.destLabel = st.destLabel || S.oref || ''; }
+    if (!st.biz.delivery || st.biz.lat == null) st.ful = 'retiro';
+    rr(); requoteDel();
+  }
+  else if (a === 'vnocheck') { st.checkout = false; rr(); }
+  else if (a === 'vful') { st.ful = v; rr(); }
+  else if (a === 'vveh') { st.veh = v; rr(); requoteDel(); }
+  else if (a === 'vpay') { st.pay = v; rr(); }
+  else if (a === 'vgps') {
+    b.textContent = 'Ubicando…';
+    try {
+      st.dest = await locate(); rr(); requoteDel();
+      if (!st.destLabel && M.reverseName) { const n = await M.reverseName(st.dest); if (n && !st.destLabel) { st.destLabel = n; rr(); } }
+    } catch (err) { toast(err.message, 'err'); rr(); }
+  }
+  else if (a === 'vorder') placeOrder();
+  else if (a === 'vride' || a === 'vbuy') {
+    const x = st.biz, ll = [x.lat, x.lng];
+    if (a === 'vride') { S.svc = 'viaje'; S.dest = ll; S.dref = x.name; S.dauto = false; S.pick = S.origin ? 'none' : 'origin'; }
+    else { S.svc = 'envio'; S.origin = ll; S.oref = x.name; S.oauto = false; S.pick = 'dest'; S.pkgKind = { comida: 'comida', ropa: 'ropa', calzado: 'ropa' }[x.category] || 'paquete'; S.pkgDesc = `Comprar en ${x.name}: `; }
+    M.goView('p'); M.requote();
+  }
+  else if (a === 'vtrack') M.goView('p');
+  else if (a === 'vocancel') {
+    if (st.confirm !== 'oc' + v) { st.confirm = 'oc' + v; rr(); return; }
+    st.confirm = null; const { error } = await sb.rpc('cancel_order', { p_order: +v });
+    if (error) toastErr(error); else toast('Pedido cancelado.'); await loadOrders(); rr();
+  }
+  else if (a === 'vstar') { const [o, n] = v.split('|'); st.rateFor[o] = +n; rr(); }
+  else if (a === 'vrate') {
+    const { error } = await sb.rpc('rate_order', { p_order: +v, p_stars: st.rateFor[v] });
+    if (error) toastErr(error); else { toast('¡Gracias por calificar!', 'ok'); sfx('ok'); } await loadOrders(); rr();
+  }
+  // Mi negocio
+  else if (a === 'vmtab') { st.mTab = v; st.editP = null; st.confirm = null; if (st.tab !== 'mine') { st.tab = 'mine'; goTop(); } rr(); await loadMineTab(); rr(); }
+  else if (a === 'vreggps' || a === 'vinfogps') {
+    // Sin volver a pintar: no borra lo que ya escribió en el formulario
+    const txt = b.textContent; b.textContent = 'Ubicando…';
+    try {
+      const ll = await locate();
+      if (a === 'vreggps') st.regLL = ll;
+      else {
+        const { data, error } = await sb.from('businesses').update({ lat: ll[0], lng: ll[1] }).eq('id', st.mine.id).select().single();
+        if (error) throw error; st.mine = data; st.infoLL = ll;
+      }
+      const m = $('#vllmsg'); if (m) m.textContent = a === 'vreggps' ? '✓ Ubicación guardada' : '✓ Ubicación en el mapa';
+      toast('Ubicación guardada.', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+    b.textContent = txt;
+  }
+  else if (a === 'vtrial') {
+    const { data, error } = await sb.rpc('biz_start_trial');
+    if (error) toastErr(error); else { st.mine = data; sfx('ok'); toast(`¡Listo! Plan completo gratis hasta el ${dfmt(data.paid_until)} Carga tu catálogo.`, 'ok'); st.mTab = 'products'; await loadMineTab(); rr(); }
+  }
+  else if (a === 'vclosed') await bizUpdate({ closed_now: !st.mine.closed_now }, st.mine.closed_now ? 'Abierto: ya recibes pedidos.' : 'Cerrado: no recibirás pedidos por ahora.');
+  else if (a === 'vou') {
+    const [id, s] = v.split('|');
+    let reason = null;
+    if (s === 'rechazado') { reason = window.prompt('¿Por qué no puedes tomar el pedido? (opcional)', 'Se agotó un producto'); if (reason === null) return; }
+    b.disabled = true;
+    const { error } = await sb.rpc('biz_order_update', { p_order: +id, p_status: s, p_reason: reason });
+    if (error) toastErr(error); else { sfx('ok'); toast(s === 'listo' || s === 'en_camino' ? (st.mOrders.find(o => o.id === +id) || {}).fulfillment === 'delivery' ? 'Listo. Avisamos a los conductores MachiGo.' : 'Le avisamos al cliente.' : 'Pedido actualizado.', 'ok'); }
+    await loadMineTab(); rr();
+  }
+  else if (a === 'vpedit') { st.editP = v ? +v : null; rr.fresh = true; rr(); const f = $('#vprod'); if (f && v) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (a === 'vptog') {
+    const p = st.mProducts.find(x => x.id === +v);
+    const { error } = await sb.from('products').update({ available: !p.available }).eq('id', p.id);
+    if (error) toastErr(error); else p.available = !p.available; rr();
+  }
+  else if (a === 'vpdel') {
+    if (st.confirm !== 'p' + v) { st.confirm = 'p' + v; rr(); return; }
+    st.confirm = null; const p = st.mProducts.find(x => x.id === +v);
+    const { error } = await sb.from('products').delete().eq('id', +v);
+    if (error) toastErr(error); else { rmMedia(p && p.photo_url); toast('Producto borrado.'); if (st.editP === +v) st.editP = null; }
+    await loadMineTab(); rr();
+  }
+  // Admin
+  else if (a === 'vafilter') { st.aFilter = v; M.render(); }
+  else if (a === 'vapay') {
+    const [id, s] = v.split('|');
+    const { error } = await sb.rpc('admin_review_biz_payment', { p_payment: +id, p_status: s, p_note: null });
+    if (error) toastErr(error); else toast(s === 'confirmado' ? 'Pago confirmado: plan extendido.' : 'Pago rechazado.', 'ok');
+    await loadAdmin(); M.render();
+  }
+  else if (a === 'vastat') { const [id, s] = v.split('|'); await adminUpdate(+id, { status: s }, s === 'activo' ? 'Negocio aprobado.' : 'Negocio suspendido.'); }
+  else if (a === 'vadays') { const x = st.aBiz.find(y => y.id === +v); await adminUpdate(x.id, { plan: 'completo', paid_until: addDays(x.paid_until, 30) }, 'Plan extendido 30 días.'); }
+  else if (a === 'vafeat') { const x = st.aBiz.find(y => y.id === +v); await adminUpdate(x.id, { featured_until: featured(x) ? null : addDays(x.featured_until, 30) }, featured(x) ? 'Ya no está destacado.' : 'Destacado por 30 días.'); }
+  else if (a === 'vaown') { st.aOwner = st.aOwner === +v ? null : +v; M.render(); const i = panel.querySelector('#vaowner input'); if (i) i.focus(); }
+  else if (a === 'vadel') {
+    if (st.aConfirm !== +v) { st.aConfirm = +v; M.render(); return; }
+    st.aConfirm = null; const { error } = await sb.from('businesses').delete().eq('id', +v);
+    if (error) toastErr(error); else toast('Negocio borrado.'); await loadAdmin(); M.render();
+  }
+});
+panel.addEventListener('submit', async e => {
+  const f = e.target; if (!/^v/.test(f.id)) return;
+  e.preventDefault();
+  const F = new FormData(f), val = k => String(F.get(k) || '').trim();
+  const btn = f.querySelector('button:not([type=button])');
+  const lock = on => { if (btn) btn.disabled = on; };
+  try {
+    if (f.id === 'vreg') {
+      const phone = normPhone(val('phone'));
+      if (phone && !/^04\d{9}$/.test(phone)) throw new Error('Escribe el WhatsApp como 0414-1234567.');
+      lock(true);
+      const { data, error } = await sb.rpc('register_business', {
+        p_name: val('name'), p_category: val('category'), p_mall: val('mall') ? +val('mall') : null, p_description: val('description'),
+        p_address: val('address'), p_lat: st.regLL ? st.regLL[0] : null, p_lng: st.regLL ? st.regLL[1] : null, p_phone: phone || null
+      });
+      lock(false); if (error) throw error;
+      st.mine = data; st.mTab = 'info'; sfx('ok'); toast('¡Negocio registrado! MachiGo lo revisará pronto.', 'ok'); subBizOrders(); goTop(); rr();
+    } else if (f.id === 'vinfo') {
+      const phone = normPhone(val('phone'));
+      if (phone && !/^04\d{9}$/.test(phone)) throw new Error('Escribe el WhatsApp como 0414-1234567.');
+      const cat = val('catalog_url');
+      if (cat && !/^https:\/\//.test(cat)) throw new Error('El enlace del catálogo debe empezar por https://');
+      const pm = readPM(F, 'bpm');
+      const d = [0, 1, 2, 3, 4, 5, 6].filter(i => F.get('d' + i));
+      if (d.length && val('o') === val('c')) throw new Error('La hora de abrir y de cerrar no pueden ser iguales.');
+      lock(true);
+      await bizUpdate({
+        name: val('name'), category: val('category'), mall_id: val('mall') ? +val('mall') : null, description: val('description') || null,
+        address: val('address') || null, phone: phone || null, instagram: igClean(val('instagram')) || null, catalog_url: cat || null,
+        hours: d.length ? { d, o: val('o'), c: val('c') } : {}, delivery: !!F.get('delivery'), pickup: !!F.get('pickup'),
+        pm_bank: pm ? pm.bank : null, pm_phone: pm ? pm.phone : null, pm_id: pm ? pm.id : null
+      }, 'Datos guardados.');
+      lock(false);
+    } else if (f.id === 'vprod') {
+      const price = Number(val('price')), old = val('old_price') ? Number(val('old_price')) : null;
+      if (!(price > 0)) throw new Error('Escribe el precio.');
+      if (old != null && old <= price) throw new Error('El precio de antes debe ser mayor que el precio de oferta.');
+      lock(true);
+      const prev = st.editP ? st.mProducts.find(x => x.id === st.editP) : null;
+      const file = F.get('photo');
+      let photo = prev ? prev.photo_url : null;
+      if (file && file.size) photo = await upMedia(file, 900, true, 'p');
+      const row = { name: val('name'), price, old_price: old || null, section: val('section') || null, description: val('description') || null, photo_url: photo, available: !!F.get('available') };
+      const r = prev ? await sb.from('products').update(row).eq('id', prev.id) : await sb.from('products').insert({ ...row, business_id: st.mine.id, sort: st.mProducts.length });
+      lock(false);
+      if (r.error) { if (photo && (!prev || photo !== prev.photo_url)) rmMedia(photo); throw r.error; }
+      if (prev && photo !== prev.photo_url) rmMedia(prev.photo_url);
+      toast(prev ? 'Producto actualizado.' : 'Producto agregado.', 'ok'); st.editP = null;
+      await loadMineTab(); rr.fresh = true; rr();
+      const n = panel.querySelector('#vprod input[name=name]'); if (n && !prev) n.focus();
+    } else if (f.id === 'vpay') {
+      const m = +val('months') || 1;
+      lock(true);
+      const { error } = await sb.rpc('report_biz_payment', { p_months: m, p_amount: Number(set().biz_price ?? 15) * m, p_reference: val('reference') });
+      lock(false); if (error) throw error;
+      toast('Pago reportado. MachiGo lo confirmará pronto.', 'ok'); await loadMineTab(); rr.fresh = true; rr();
+    } else if (f.id === 'vaowner') {
+      lock(true);
+      const { error } = await sb.rpc('admin_set_business_owner', { p_business: +f.dataset.id, p_email: val('email') });
+      lock(false); if (error) throw error;
+      toast(val('email') ? 'Dueño asignado.' : 'Dueño quitado.', 'ok'); st.aOwner = null; await loadAdmin(); M.render();
+    } else if (f.id === 'vanew') {
+      let lat = null, lng = null;
+      if (val('ll')) { const m = val('ll').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); if (!m) throw new Error('Escribe las coordenadas como 10.0605, -72.5530'); lat = +m[1]; lng = +m[2]; }
+      const phone = normPhone(val('phone'));
+      if (phone && !/^04\d{9}$/.test(phone)) throw new Error('Escribe el teléfono como 0414-1234567.');
+      lock(true);
+      const mallCat = val('category') === 'centro_comercial';
+      const { error } = await sb.from('businesses').insert({
+        name: val('name'), category: val('category'), is_mall: mallCat, mall_id: !mallCat && val('mall') ? +val('mall') : null,
+        address: val('address') || null, phone: phone || null, instagram: igClean(val('instagram')) || null, description: val('description') || null,
+        lat, lng, status: 'activo', source_note: val('source_note') || null
+      });
+      lock(false); if (error) throw error;
+      toast('Negocio agregado a la Vitrina.', 'ok'); f.reset(); await loadAdmin(); M.render();
+    } else if (f.id === 'vaset') {
+      const w = normPhone(val('mg_whatsapp'));
+      if (w && !/^04\d{9}$/.test(w)) throw new Error('Escribe el WhatsApp como 0412-1234567.');
+      lock(true);
+      const { error } = await sb.from('app_settings').update({ biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_trial_days: Math.round(Number(val('biz_trial_days'))), mg_whatsapp: w || null }).eq('id', 1);
+      lock(false); if (error) throw error;
+      Object.assign(S.settings, { biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_trial_days: Math.round(Number(val('biz_trial_days'))), mg_whatsapp: w || null });
+      toast('Guardado.', 'ok');
+    }
+  } catch (err) { lock(false); toastErr(err); }
+});
+
+return {
+  html, load, loadAdmin, adminHTML,
+  key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
+  route: q => { if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
+};
+};
