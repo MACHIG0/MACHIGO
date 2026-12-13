@@ -90,6 +90,36 @@ const stars1 = d => '★ ' + Number(d.rating).toFixed(1).replace('.', ',') + (d.
 const KIND = { comida: 'Comida', ropa: 'Ropa', paquete: 'Paquete', documentos: 'Documentos', otro: 'Otro' };
 const KIND_PH = { comida: 'Ej. 2 hamburguesas de la arepera de la plaza', ropa: 'Ej. Bolsa con 3 franelas, tienda del centro', paquete: 'Ej. Caja mediana, frágil', documentos: 'Ej. Sobre con papeles', otro: 'Describe qué llevamos' };
 const isEnv = t => t && t.service === 'envio';
+const BANKS = ['0102 Banco de Venezuela', '0134 Banesco', '0105 Mercantil', '0108 Provincial', '0191 BNC', '0175 Banco Bicentenario',
+  '0114 Bancaribe', '0151 BFC Fondo Común', '0172 Bancamiga', '0163 Banco del Tesoro', '0171 Banco Activo', '0174 Banplus',
+  '0138 Banco Plaza', '0115 Banco Exterior', '0104 Venezolano de Crédito', '0169 R4 Mi Banco', '0177 Banfanb', '0128 Banco Caroní',
+  '0137 Sofitasa', '0156 100% Banco', '0168 Bancrecer', '0157 Delsur', '0166 Banco Agrícola'];
+const phoneFmt = p => p ? String(p).replace(/^(\d{4})(\d{7})$/, '$1-$2') : '';
+// Campos de Pago Móvil (banco, teléfono, cédula) para formularios
+function pmFields(pre, v, req) {
+  const id = String(v.id || ''), kind = id ? id[0] : 'V', num = id ? id.slice(2) : '';
+  return `<label>Banco<select name="${pre}_bank" ${req ? 'required' : ''}><option value="">Elige el banco</option>${BANKS.map(b => `<option ${b === v.bank ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+    <div class="grid2"><label>Teléfono del Pago Móvil<input name="${pre}_phone" type="tel" inputmode="numeric" maxlength="14" value="${esc(phoneFmt(v.phone))}" placeholder="0412-1234567" ${req ? 'required' : ''}></label>
+    <label>Cédula o RIF<div class="row" style="gap:6px"><select name="${pre}_kind" style="flex:none;width:auto;padding:0 8px" aria-label="Tipo de documento">${['V', 'E', 'J', 'P', 'G'].map(k => `<option ${k === kind ? 'selected' : ''}>${k}</option>`).join('')}</select><input name="${pre}_num" inputmode="numeric" maxlength="10" value="${esc(num)}" placeholder="12345678" ${req ? 'required' : ''}></div></label></div>`;
+}
+// Lee y valida los campos; devuelve null si están vacíos, o lanza un error claro
+function readPM(F, pre) {
+  const bank = String(F.get(pre + '_bank') || ''), phone = String(F.get(pre + '_phone') || '').replace(/\D/g, ''), num = String(F.get(pre + '_num') || '').replace(/\D/g, '');
+  if (!bank && !phone && !num) return null;
+  if (!BANKS.includes(bank)) throw new Error('Elige el banco del Pago Móvil.');
+  if (!/^04\d{9}$/.test(phone)) throw new Error('El teléfono del Pago Móvil debe ser como 0412-1234567.');
+  if (!/^\d{5,10}$/.test(num)) throw new Error('Revisa el número de cédula del Pago Móvil.');
+  return { bank, phone, id: String(F.get(pre + '_kind') || 'V') + '-' + num };
+}
+const copyBtn = (v, label) => `<button type="button" class="copy" data-a="copy" data-v="${esc(v)}" aria-label="Copiar ${label}">Copiar</button>`;
+function pmBox(title, v, amountUsd, rateBs, extra) {
+  return `<div class="pm"><p style="font-weight:700">${title}</p>
+    <div class="pmrow"><span>Banco</span><b>${esc(v.bank)}</b>${copyBtn(v.bank.slice(0, 4), 'código del banco')}</div>
+    <div class="pmrow"><span>Teléfono</span><b>${esc(phoneFmt(v.phone))}</b>${copyBtn(v.phone, 'teléfono')}</div>
+    <div class="pmrow"><span>Cédula</span><b>${esc(v.id)}</b>${copyBtn(v.id.replace('-', ''), 'cédula')}</div>
+    ${amountUsd != null ? `<div class="pmrow tot"><span>Monto</span><b>${bsf(amountUsd, rateBs)}</b>${copyBtn((Number(amountUsd) * Number(rateBs)).toFixed(2).replace('.', ','), 'monto')}</div>` : ''}
+    ${extra || ''}</div>`;
+}
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || '';
   if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos.';
@@ -132,7 +162,8 @@ const S = {
   // conductor
   dTrip: null, dPass: null, open: [], me: null, earn: { n: 0, total: 0, com: 0 },
   // admin
-  aTab: 'drivers', aDrivers: [], aCoupons: [], aTrips: [], aStats: null, confirm: null
+  bal: null, pays: [],
+  aTab: 'drivers', aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, confirm: null
 };
 const ch = {};      // canales de tiempo real
 const timers = {};
@@ -408,6 +439,9 @@ function pHTML() {
         ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}</div>`;
     }
     if (isEnv(t)) h += pkgCard(t);
+    if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
+      ? pmBox('Paga por Pago Móvil al conductor', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
+      : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>' : '<button type="button" class="btn3 danger" data-a="cancel">Cancelar viaje</button>'}</div>`;
@@ -478,7 +512,7 @@ async function loadDriverView() {
     const { data: t } = await sb.from('trips').select('*').eq('driver_id', id).in('status', ['aceptado', 'llego', 'en_viaje']).maybeSingle();
     S.dTrip = t || null;
     if (S.dTrip) { await loadPass(); watchDTrip(); }
-    await loadEarn();
+    await loadEarn(); await loadBal();
     if (S.driver.online) { startGps(); await loadOpen(); subOpen(); }
   }
   if (S.view === 'd') render();
@@ -530,8 +564,18 @@ function startGps() {
   { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
 function stopGps() { if (S.watchId != null) navigator.geolocation.clearWatch(S.watchId); S.watchId = null; }
+async function loadBal() {
+  const [b, p] = await Promise.all([
+    sb.rpc('driver_balances'),
+    sb.from('commission_payments').select('*').eq('driver_id', uid()).order('created_at', { ascending: false }).limit(5)
+  ]);
+  S.bal = (b.data || []).find(x => x.driver_id === uid()) || null; S.pays = p.data || [];
+}
+const debtLimit = () => Number(S.settings && S.settings.debt_limit != null ? S.settings.debt_limit : 10);
+const blocked = () => !!S.bal && Number(S.bal.debt) > debtLimit();
 async function toggleOnline() {
   const on = !S.driver.online;
+  if (on && blocked()) { toast(`Debes ${fx(S.bal.debt)} en comisiones. Paga a MachiGo para volver a conectarte.`, 'err'); return; }
   const { error } = await sb.from('drivers').update({ online: on }).eq('id', uid());
   if (error) { toastErr(error); return; }
   S.driver.online = on;
@@ -574,6 +618,31 @@ function pkgCard(t) {
     ${t.purchase_amount ? `<p class="small"><b>Comprar con dinero del repartidor:</b> ≈ ${fx(t.purchase_amount)} (el cliente lo paga al recibir)</p>` : ''}
     ${t.recipient_name || t.recipient_phone ? `<p class="small"><b>Recibe:</b> ${esc(t.recipient_name || '')}${t.recipient_phone ? ` · <a href="tel:${esc(t.recipient_phone)}">${esc(t.recipient_phone)}</a>` : ''}</p>` : ''}</div>`;
 }
+function debtCard(d) {
+  const b = S.bal || { debt: 0, pending: 0 }, debt = Number(b.debt), lim = debtLimit(), s = S.settings || {};
+  const pct = lim > 0 ? Math.min(100, debt / lim * 100) : (debt > 0 ? 100 : 0);
+  const over = debt > lim;
+  let h = `<div class="card debt${over ? ' over' : ''}"><div class="row between"><div><h3>Comisiones MachiGo</h3><p class="mut small">Cobras tú cada servicio; a MachiGo le toca su comisión.</p></div></div>
+    <div class="debtnum"><b>${fx(debt)}</b><span>${debt > 0 ? 'por pagar · ' + bsf(debt, rate()) : '¡Estás al día!'}</span></div>
+    <div class="prog"><div class="row between small"><span>Límite para seguir conectado</span><b>${fx(lim)}</b></div><i style="--p:${pct}%"></i></div>
+    ${over ? `<p class="bad" role="alert">Pasaste el límite: paga para volver a conectarte.</p>` : ''}
+    ${Number(b.pending) > 0 ? `<p class="small">Reportaste ${fx(b.pending)}: MachiGo lo está revisando.</p>` : ''}`;
+  if (debt > 0) {
+    h += s.mg_pm_phone ? pmBox('Paga por Pago Móvil a MachiGo', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, debt, rate(), s.mg_pm_name ? `<p class="mut small">Titular: ${esc(s.mg_pm_name)}</p>` : '')
+      : '<p class="note">Pregúntale a MachiGo cómo pagar.</p>';
+    h += `<form id="fpay" class="list"><p style="font-weight:600">¿Ya pagaste? Repórtalo</p>
+      <div class="grid2"><label>Monto en $<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${debt.toFixed(2)}" required></label>
+      <label>Referencia<input name="reference" inputmode="numeric" maxlength="20" minlength="4" placeholder="Últimos dígitos" required></label></div>
+      <button class="btn2">Reportar pago</button></form>`;
+  }
+  if (S.pays.length) h += `<div class="list" style="gap:8px">${S.pays.map(p => `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${fx(p.amount)}${p.reference ? ' · ref. ' + esc(p.reference) : ''}</span><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status}</span></div>${p.note ? `<p class="mut small">${esc(p.note)}</p>` : ''}`).join('')}</div>`;
+  h += '</div>';
+  const has = d.pm_phone && d.pm_bank && d.pm_id;
+  h += `<details class="card" id="pmacc" ${has ? '' : 'open'}><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Pago Móvil ${has ? '<span class="badge">listo</span>' : '<span class="badge w">falta</span>'}</summary>
+    <p class="mut small">Los pasajeros que elijan Pago Móvil verán estos datos para pagarte.</p>
+    <form id="fpm" class="list">${pmFields('pm', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, true)}<button class="btn2">Guardar Pago Móvil</button></form></details>`;
+  return h;
+}
 function uniCard(d) {
   const u = uniform(d);
   if (u.delivered) return `<div class="card uni-card got"><div class="row" style="justify-content:flex-start"><span class="uni-ico">${SHIRT}</span><div><h3>Uniforme oficial MachiGo</h3><p class="mut small">Ya recibiste tu uniforme. ¡Úsalo con orgullo!</p></div></div></div>`;
@@ -596,6 +665,7 @@ function dHTML() {
         ${DOCS.map(docRow).join('')}
         <label class="chk" id="helmetchk" ${S.regVeh === 'moto' ? '' : 'hidden'}><input type="checkbox" name="helmet_ok"> Confirmo que tengo casco para mí y para mi pasajero, y que los usaremos en cada viaje.</label>
       </div>
+      <div class="docs"><div><h3>Tu Pago Móvil <span class="mut small" style="font-weight:500">(recomendado)</span></h3><p class="mut small">Para que los pasajeros te paguen. Puedes agregarlo después.</p></div>${pmFields('pm', {}, false)}</div>
       <button class="btn">Enviar registro</button>
     </form></div>`;
   if (d.status !== 'aprobado') return `<div class="pad"><div class="card"><h2>${d.status === 'pendiente' ? 'Tu registro está en revisión' : 'Tu cuenta de conductor está suspendida'}</h2>
@@ -607,7 +677,7 @@ function dHTML() {
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
     <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
-  if (!S.dTrip) h += uniCard(d);
+  if (!S.dTrip) h += debtCard(d) + uniCard(d);
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -646,6 +716,16 @@ async function loadAdmin() {
     ]);
     const { data, error } = r; if (s.data) S.settings = s.data;
     if (error) toastErr(error); S.aDrivers = data || [];
+  } else if (tab === 'pay') {
+    const [b, p, d] = await Promise.all([
+      sb.rpc('driver_balances'),
+      sb.from('commission_payments').select('*').order('created_at', { ascending: false }).limit(40),
+      sb.from('drivers').select('id, plate, vehicle_type, online, pm_phone, profiles(full_name, phone, avatar_url)')
+    ]);
+    if (b.error) toastErr(b.error);
+    const dm = Object.fromEntries((d.data || []).map(x => [x.id, x]));
+    S.aBal = (b.data || []).map(x => ({ ...x, d: dm[x.driver_id] || {} })).sort((x, y) => y.debt - x.debt);
+    S.aPays = (p.data || []).map(x => ({ ...x, d: dm[x.driver_id] || {} }));
   } else if (tab === 'coupons') {
     const { data, error } = await sb.from('coupons').select('*').order('created_at', { ascending: false });
     if (error) toastErr(error); S.aCoupons = data || [];
@@ -665,7 +745,7 @@ async function loadAdmin() {
   if (S.view === 'a') render();
 }
 function aHTML() {
-  const tabs = [['drivers', 'Conductores'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['drivers', 'Conductores'], ['pay', 'Cobros'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
@@ -680,6 +760,24 @@ function aHTML() {
         ${u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
+  } else if (S.aTab === 'pay') {
+    const lim = debtLimit(), tot = S.aBal.reduce((a, x) => a + +x.debt, 0), pend = S.aPays.filter(p => p.status === 'reportado');
+    const nm = x => esc(x.d.profiles && x.d.profiles.full_name || 'Conductor') + (x.d.plate ? ' · ' + esc(x.d.plate) : '');
+    h += `<h2>Cobros a conductores</h2>
+      <div class="stats"><div><b>${fx(tot)}</b><span>Te deben</span></div><div><b>${pend.length}</b><span>Pagos por revisar</span></div><div><b>${S.aBal.filter(x => +x.debt > lim).length}</b><span>Bloqueados</span></div></div>
+      <button type="button" class="btn3" data-a="areload">Actualizar</button>`;
+    h += `<h3>Pagos reportados</h3><div class="list">${pend.map(p => `<div class="it"><div class="row between"><b>${nm(p)}</b><b>${fx(p.amount)}</b></div>
+        <p class="mut small">${esc(timeAgo(p.created_at))} · Referencia <b>${esc(p.reference || '—')}</b> · ${bsf(p.amount, rate())}</p>
+        <p class="small mut">Revisa en tu banco que llegó antes de confirmar.</p>
+        <div class="row wrap2"><button type="button" class="btn2" data-a="pconf" data-v="${p.id}">Confirmar</button><button type="button" class="btn3 danger" data-a="prej" data-v="${p.id}">${S.confirm === 'p' + p.id ? '¿Seguro? Rechazar' : 'Rechazar'}</button></div></div>`).join('') || '<p class="mut">No hay pagos por revisar.</p>'}</div>`;
+    h += `<h3>Deuda por conductor</h3><div class="list">${S.aBal.map(x => `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(x.d.profiles)}</span><div style="flex:1;min-width:0">
+        <div class="row between"><b>${nm(x)}</b>${+x.debt > lim ? '<span class="badge x">bloqueado</span>' : +x.debt > 0 ? '<span class="badge w">debe</span>' : '<span class="badge">al día</span>'}</div>
+        <p class="small"><b>${fx(x.debt)}</b> por pagar · ${fx(x.earned)} en comisiones · ${fx(x.paid)} pagado${+x.pending ? ' · ' + fx(x.pending) + ' por revisar' : ''}</p>
+        <p class="mut small">${x.d.pm_phone ? 'Tiene Pago Móvil' : 'Sin Pago Móvil'}${x.d.profiles && x.d.profiles.phone ? ' · ' + esc(x.d.profiles.phone) : ''}</p></div></div>
+        ${S.addPay === x.driver_id ? `<form class="fadd row" data-id="${x.driver_id}"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+x.debt).toFixed(2)}" aria-label="Monto recibido en dólares" required><button class="btn2" style="flex:none">Guardar</button></form>`
+          : `<button type="button" class="btn3" data-a="addpay" data-v="${x.driver_id}">Registrar pago recibido</button>`}</div>`).join('') || '<p class="mut">No hay conductores todavía.</p>'}</div>`;
+    const done = S.aPays.filter(p => p.status !== 'reportado').slice(0, 15);
+    if (done.length) h += `<h3>Historial</h3><div class="list">${done.map(p => `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${nm(p)} · ${fx(p.amount)}</span><span class="badge ${p.status === 'rechazado' ? 'x' : ''}">${p.status}</span></div>`).join('')}</div>`;
   } else if (S.aTab === 'coupons') {
     h += `<form id="fcup" class="card" novalidate><h2>Crear cupón</h2>
       <div class="grid2">
@@ -709,6 +807,11 @@ function aHTML() {
       <div class="grid2"><label>Calificación mínima<input name="uniform_min_rating" type="number" step="0.1" min="1" max="5" value="${s.uniform_min_rating ?? 4.5}"></label>
       <label>Servicios completados<input name="uniform_min_trips" type="number" step="1" min="1" value="${s.uniform_min_trips ?? 20}"></label></div>
       <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
+      <p style="font-weight:700">Cobro de comisiones</p>
+      <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
+      <p style="font-weight:700">Pago Móvil de MachiGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
+      ${pmFields('mg', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, false)}
+      <label>Titular<input name="mg_name" maxlength="80" value="${esc(s.mg_pm_name)}"></label>
       <button class="btn">Guardar</button></form>`;
   } else {
     const st = S.aStats || { n: 0, total: 0, com: 0 };
@@ -828,6 +931,16 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'logout') { await sb.auth.signOut(); }
+  else if (a === 'copy') {
+    try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }
+  }
+  else if (a === 'addpay') { S.addPay = v; render(); const i = panel.querySelector('.fadd input'); if (i) i.select(); }
+  else if (a === 'pconf' || a === 'prej') {
+    if (a === 'prej' && S.confirm !== 'p' + v) { S.confirm = 'p' + v; render(); return; }
+    S.confirm = null;
+    const { error } = await sb.rpc('admin_review_payment', { p_payment: +v, p_status: a === 'pconf' ? 'confirmado' : 'rechazado', p_note: a === 'prej' ? 'No encontramos el pago. Revisa la referencia.' : null });
+    if (error) toastErr(error); else { toast(a === 'pconf' ? 'Pago confirmado.' : 'Pago rechazado.', a === 'pconf' ? 'ok' : undefined); loadAdmin(); }
+  }
   // conductor
   else if (a === 'online') toggleOnline();
   else if (a === 'dreload') loadDriverView();
@@ -847,6 +960,8 @@ panel.addEventListener('click', async e => {
       toast(`${isEnv(data) ? 'Entrega lista' : 'Viaje terminado'}. Cobra ${fx(data.total)}${data.purchase_amount ? ' + la compra' : ''}.`, 'ok'); S.dTrip = null; unsub('dtrip');
       const r = await sb.from('drivers').select('*').eq('id', uid()).maybeSingle(); if (r.data) S.driver = r.data;
       if (!was && uniform(S.driver).earned) setTimeout(() => toast('¡Desbloqueaste el Uniforme oficial MachiGo!', 'ok'), 3400);
+      await loadBal();
+      if (!S.driver.online) { stopGps(); unsub('open'); S.open = []; setTimeout(() => toast('Llegaste al límite de comisiones por pagar. Paga a MachiGo para seguir recibiendo servicios.', 'err'), 3400); }
       await loadEarn(); await loadOpen();
     }
     else S.dTrip = data;
@@ -983,6 +1098,8 @@ panel.addEventListener('submit', async e => {
     if (miss.length) { toast('Falta: ' + miss.map(k => DOCS.find(x => x[0] === k)[1].toLowerCase()).join(', ') + '.', 'err'); panel.querySelector('.doc.miss').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const moto = F.get('vehicle_type') === 'moto';
     if (moto && !F.get('helmet_ok')) { toast('Confirma que tienes casco para ti y tu pasajero.', 'err'); $('#helmetchk').classList.add('miss'); return; }
+    let pm;
+    try { pm = readPM(F, 'pm'); } catch (err) { toast(err.message, 'err'); return; }
     lock(true);
     try {
       if (F.get('phone')) {
@@ -994,7 +1111,8 @@ panel.addEventListener('submit', async e => {
       btn.textContent = 'Enviando registro…';
       const { data, error } = await sb.from('drivers').insert({
         id: uid(), vehicle_type: F.get('vehicle_type'), vehicle_desc: val('vehicle_desc'), plate: val('plate').toUpperCase(),
-        license_path: paths.license, vehicle_doc_path: paths.vehdoc, helmet_path: moto ? paths.helmet : null, helmet_ok: moto && !!F.get('helmet_ok')
+        license_path: paths.license, vehicle_doc_path: paths.vehdoc, helmet_path: moto ? paths.helmet : null, helmet_ok: moto && !!F.get('helmet_ok'),
+        ...(pm ? { pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id } : {})
       }).select().single();
       if (error) throw error;
       S.driver = data; Object.keys(regFiles).forEach(k => delete regFiles[k]);
@@ -1016,13 +1134,33 @@ panel.addEventListener('submit', async e => {
     lock(false);
     if (error) toast(/duplicate|unique/i.test(error.message) ? 'Ya existe un cupón con ese código.' : errMsg(error));
     else { toast('Cupón ' + code + ' creado.'); loadAdmin(); }
+  } else if (f.id === 'fpm') {
+    let pm;
+    try { pm = readPM(F, 'pm'); if (!pm) throw new Error('Completa tus datos de Pago Móvil.'); } catch (err) { toast(err.message, 'err'); return; }
+    lock(true);
+    const { error } = await sb.from('drivers').update({ pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id }).eq('id', uid());
+    lock(false);
+    if (error) toastErr(error); else { Object.assign(S.driver, { pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id }); toast('Pago Móvil guardado.', 'ok'); render(); }
+  } else if (f.id === 'fpay') {
+    lock(true);
+    const { error } = await sb.rpc('report_payment', { p_amount: parseFloat(F.get('amount')), p_reference: val('reference') });
+    lock(false);
+    if (error) toastErr(error); else { toast('Pago reportado. MachiGo lo confirmará pronto.', 'ok'); await loadBal(); render(); }
+  } else if (f.classList.contains('fadd')) {
+    lock(true);
+    const { error } = await sb.rpc('admin_add_payment', { p_driver: f.dataset.id, p_amount: parseFloat(F.get('amount')), p_note: 'Pago recibido' });
+    lock(false);
+    if (error) toastErr(error); else { S.addPay = null; toast('Pago registrado.', 'ok'); loadAdmin(); }
   } else if (f.id === 'ffare') {
+    let mg;
+    try { mg = readPM(F, 'mg'); } catch (err) { toast(err.message, 'err'); return; }
     lock(true);
     const n = k => Math.max(0, parseFloat(F.get(k)) || 0);
     const results = await Promise.all([
       ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
+        debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
         updated_at: new Date().toISOString() }).eq('id', 1)
     ]);
     lock(false);

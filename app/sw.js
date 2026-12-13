@@ -1,6 +1,6 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) y el mapa siempre se piden a internet.
-const VERSION = 'machigo-v4';
+const VERSION = 'machigo-v5';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];

@@ -256,3 +256,19 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 }
 .acc>.row.between{margin-top:6px;padding-top:16px;border-top:1px solid var(--line)}
 .uni-card.got h3{color:#FDE68A}
+
+/* ================= Pago Móvil y comisiones ================= */
+.pm{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;background:var(--soft);border:1px solid var(--line)}
+.pmrow{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:10px;font-size:15px}
+.pmrow span{color:var(--mut);font-size:13px}
+.pmrow b{overflow-wrap:anywhere}
+.pmrow.tot{border-top:1px dashed var(--line);padding-top:8px}.pmrow.tot b{font-size:17px;color:var(--prit)}
+.copy{border:1px solid var(--line);background:var(--card);color:var(--prit);font-weight:600;font-size:13px;border-radius:10px;padding:6px 10px;min-height:34px}
+.copy:active{transform:scale(.95)}
+.debtnum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.debtnum b{font-family:"Space Grotesk",Inter,sans-serif;font-size:34px;line-height:1;color:var(--ink)}
+.debtnum span{color:var(--mut);font-size:14px}
+.card.debt.over{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft),var(--sh2)}
+.card.debt.over .prog i::after{background:var(--bad)}
+.fadd input{flex:1}
+@media(max-width:420px){.card .pm .pmrow{grid-template-columns:1fr auto;row-gap:2px}.card .pm .pmrow span{grid-column:1/-1}}
