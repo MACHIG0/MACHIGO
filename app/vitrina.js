@@ -190,6 +190,7 @@ function html() {
   else if (st.biz && st.checkout) h += checkoutHTML();
   else if (st.biz) h += bizHTML();
   else h += shopHTML();
+  if (!st.biz || st.tab !== 'shop') h += M.helpCard();
   return h + '</div>';
 }
 
@@ -286,8 +287,9 @@ function bizHTML() {
   return h;
 }
 function claimBtn(b) {
-  const w = set().mg_whatsapp;
+  const w = set().mg_whatsapp, tg = M.tgUrl();
   if (st.mine) return '';
+  if (tg) return `<a class="btn3" href="${tg}" target="_blank" rel="noopener">${M.TG} ¿Es tu negocio? Reclámalo por Telegram</a>`;
   return w ? `<a class="btn3" href="${waLink(w, `Hola MachiGo, quiero reclamar mi negocio "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">¿Es tu negocio? Reclámalo</a>`
     : '<button type="button" class="btn3" data-a="vtab" data-v="mine">¿Es tu negocio? Regístralo y lo unimos</button>';
 }
@@ -503,7 +505,7 @@ function planHTML() {
       <label>Número de referencia<input name="reference" required minlength="4" maxlength="40" inputmode="numeric" placeholder="Últimos dígitos del comprobante"></label>
       <button class="btn" ${pend ? 'disabled' : ''}>${pend ? 'Tienes un pago por confirmar' : 'Ya pagué, avisar a MachiGo'}</button></form>` : ''}
     <div class="card soft"><h3>⭐ Destaca tu negocio</h3><p class="small">Sale de primero en la Vitrina por ${fx(s.biz_featured_price ?? 5)} al mes.</p>
-      ${s.mg_whatsapp ? `<a class="btn3" href="${waLink(s.mg_whatsapp, `Hola MachiGo, quiero destacar "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">Pedirlo por WhatsApp</a>` : '<p class="mut small">Pídeselo a MachiGo.</p>'}</div>
+      ${M.tgUrl() ? `<a class="btn3" href="${M.tgUrl()}" target="_blank" rel="noopener">${M.TG} Pedirlo por Telegram</a>` : s.mg_whatsapp ? `<a class="btn3" href="${waLink(s.mg_whatsapp, `Hola MachiGo, quiero destacar "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">Pedirlo por WhatsApp</a>` : '<p class="mut small">Pídeselo a MachiGo.</p>'}</div>
     ${st.mPays.length ? `<h3>Mis pagos</h3><div class="list">${st.mPays.map(p => `<div class="it"><div class="row between"><b>${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status === 'reportado' ? 'Por confirmar' : p.status === 'confirmado' ? 'Confirmado' : 'Rechazado'}</span></div><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}${p.note ? ' · ' + esc(p.note) : ''}</p></div>`).join('')}</div>` : ''}`;
 }
 
@@ -540,14 +542,16 @@ function adminHTML() {
       <label>Dirección<input name="address" maxlength="160"></label>
       <div class="grid2"><label>Teléfono<input name="phone" type="tel" maxlength="14"></label><label>Instagram<input name="instagram" maxlength="60"></label></div>
       <label>Descripción<textarea name="description" maxlength="400" rows="2"></textarea></label>
-      <label>Coordenadas (opcional)<input name="ll" placeholder="10.0605, -72.5530"></label>
+      <div class="row" style="align-items:flex-end;gap:8px"><label style="flex:1">Coordenadas (opcional)<input name="ll" placeholder="10.0605, -72.5530"></label><button type="button" class="btn3" data-a="vanewgps" style="flex:none">📍 Estoy aquí</button></div>
+      <p class="mut small">Si estás en el local, toca “Estoy aquí”. También puedes copiar las coordenadas de Google Maps (mantén presionado el sitio).</p>
       <label>Nota de fuente (opcional)<input name="source_note" maxlength="200" placeholder="Información pública en Instagram"></label>
       <button class="btn">Agregar (queda activo, plan gratis)</button></form>
     <form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
       <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.5" min="0" value="${s.biz_price ?? 15}"></label>
       <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
       <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 30}"></label></div>
-      <label>WhatsApp de MachiGo (para reclamos y destacados)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
+      <label>Telegram de atención al cliente (usuario, sin @)<input name="mg_telegram" maxlength="33" value="${esc(s.mg_telegram)}" placeholder="MachiGoAyuda"></label>
+      <label>WhatsApp de MachiGo (opcional)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
       <button class="btn">Guardar</button></form>`;
 }
 
@@ -698,6 +702,11 @@ panel.addEventListener('click', async e => {
     await loadMineTab(); rr();
   }
   // Admin
+  else if (a === 'vanewgps') {
+    const txt = b.textContent; b.textContent = 'Ubicando…';
+    try { const ll = await locate(); const i = panel.querySelector('#vanew [name=ll]'); if (i) i.value = ll[0].toFixed(6) + ', ' + ll[1].toFixed(6); toast('Ubicación lista.', 'ok'); } catch (err) { toast(err.message, 'err'); }
+    b.textContent = txt;
+  }
   else if (a === 'vafilter') { st.aFilter = v; M.render(); }
   else if (a === 'vapay') {
     const [id, s] = v.split('|');
@@ -793,10 +802,12 @@ panel.addEventListener('submit', async e => {
     } else if (f.id === 'vaset') {
       const w = normPhone(val('mg_whatsapp'));
       if (w && !/^04\d{9}$/.test(w)) throw new Error('Escribe el WhatsApp como 0412-1234567.');
+      const tg = val('mg_telegram').replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
+      if (tg && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(tg)) throw new Error('El usuario de Telegram debe tener de 5 a 32 letras, números o _.');
       lock(true);
-      const { error } = await sb.from('app_settings').update({ biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_trial_days: Math.round(Number(val('biz_trial_days'))), mg_whatsapp: w || null }).eq('id', 1);
+      const { error } = await sb.from('app_settings').update({ mg_telegram: tg || null, biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_trial_days: Math.round(Number(val('biz_trial_days'))), mg_whatsapp: w || null }).eq('id', 1);
       lock(false); if (error) throw error;
-      Object.assign(S.settings, { biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_trial_days: Math.round(Number(val('biz_trial_days'))), mg_whatsapp: w || null });
+      Object.assign(S.settings, { mg_telegram: tg || null, biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_trial_days: Math.round(Number(val('biz_trial_days'))), mg_whatsapp: w || null });
       toast('Guardado.', 'ok');
     }
   } catch (err) { lock(false); toastErr(err); }

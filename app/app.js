@@ -121,7 +121,11 @@ const isEnv = t => t && t.service === 'envio';
 /* ================= Buscador de direcciones ================= */
 const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const OSM_PLACES = (window.MACHIGO_PLACES || []).map(([n, k, lat, lng]) => ({ n, k, ll: [lat, lng], key: norm(n) }));
-const allPlaces = () => OSM_PLACES.concat((S.places || []).map(p => ({ n: p.name, k: p.kind, ll: [p.lat, p.lng], key: norm(p.name), mine: true })));
+const allPlaces = () => {
+  const seen = new Set();
+  return OSM_PLACES.concat((S.places || []).concat(S.bizPlaces || []).map(p => ({ n: p.name, k: p.kind, ll: [p.lat, p.lng], key: norm(p.name), mine: true })))
+    .filter(p => !p.mine || (seen.has(p.key) ? false : (seen.add(p.key), true)));
+};
 const LS_SAVED = 'machigo-lugares', LS_RECENT = 'machigo-recientes';
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 const saved = () => lsGet(LS_SAVED, {});
@@ -295,6 +299,14 @@ const pushRow = () => `<div class="row between"><div><p style="font-weight:600">
 const pushCard = () => `<div class="card pushcard"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
   <div><h3>Activa las notificaciones</h3><p class="mut small">Te avisamos de cada pedido nuevo aunque tengas el teléfono bloqueado o la app cerrada.${isIOS && !standalone() ? ' En iPhone, primero agrega MachiGo a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : ''}</p></div></div>
   <button type="button" class="btn" data-a="push">Activar notificaciones</button></div>`;
+// Atención al cliente por Telegram (el usuario se configura en Admin → Negocios)
+const TG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.2z"/></svg>';
+const tgUrl = () => S.settings && S.settings.mg_telegram ? 'https://t.me/' + S.settings.mg_telegram : null;
+function helpCard() {
+  const u = tgUrl(); if (!u) return '';
+  return `<div class="card soft help"><div class="row between"><div><p style="font-weight:700">Atención al cliente</p><p class="mut small">¿Necesitas ayuda, tienes un reclamo o falta un lugar en el mapa? Escríbenos.</p></div>
+    <a class="btn2 tg" href="${u}" target="_blank" rel="noopener" style="flex:none">${TG} Telegram</a></div></div>`;
+}
 const BANKS = ['0102 Banco de Venezuela', '0134 Banesco', '0105 Mercantil', '0108 Provincial', '0191 BNC', '0175 Banco Bicentenario',
   '0114 Bancaribe', '0151 BFC Fondo Común', '0172 Bancamiga', '0163 Banco del Tesoro', '0171 Banco Activo', '0174 Banplus',
   '0138 Banco Plaza', '0115 Banco Exterior', '0104 Venezolano de Crédito', '0169 R4 Mi Banco', '0177 Banfanb', '0128 Banco Caroní',
@@ -451,6 +463,8 @@ async function loadAll() {
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('places').select('id, name, kind, lat, lng').eq('active', true).limit(1000)
   ]);
+  sb.from('businesses').select('name, lat, lng, is_mall').eq('status', 'activo').not('lat', 'is', null).limit(1000)
+    .then(({ data }) => { S.bizPlaces = (data || []).map(b => ({ name: b.name, kind: b.is_mall ? 'Centro comercial' : 'Negocio', lat: b.lat, lng: b.lng })); });
   sb.from('honk_sounds').select('id, name, emoji, url').eq('active', true).order('sort').order('created_at')
     .then(({ data }) => { S.honks = data || []; });
   if (p.error) { toastErr(p.error); }
@@ -709,7 +723,7 @@ function pHTML() {
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
   h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
   if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos servicios</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
-  h += accountHTML();
+  h += accountHTML() + helpCard();
   return h + '</div>';
 }
 function accountHTML() {
@@ -937,6 +951,7 @@ function dHTML() {
         <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button></div>`; }).join('')}</div>`
       : '<div class="card row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div>';
   }
+  h += helpCard();
   return h + '</div>';
 }
 
@@ -1548,6 +1563,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 /* ================= Vitrina (vitrina.js) ================= */
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
-  pmFields, readPM, pmBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
+  pmFields, readPM, pmBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();
