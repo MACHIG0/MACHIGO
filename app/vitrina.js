@@ -2,7 +2,7 @@
 // app.js llama a window.MGV(api) y usa lo que devuelve.
 window.MGV = function (M) {
 'use strict';
-const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch } = M;
+const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, motoOk, NOMOTO } = M;
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 const set = () => S.settings || {};
 const CAT = {
@@ -384,6 +384,7 @@ function checkoutHTML() {
   const del = st.ful === 'delivery';
   const canDel = b.delivery && b.lat != null, canPick = b.pickup;
   if (!canDel && del) st.ful = 'retiro';
+  if (st.veh === 'moto' && vNoMoto(b)) st.veh = 'carro';
   if (!canPick && !del) st.ful = 'delivery';
   const pm = pmOf(b), q = st.quote;
   let h = `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button><h2>Tu pedido en ${esc(b.name)}</h2>
@@ -395,7 +396,8 @@ function checkoutHTML() {
   if (st.ful === 'delivery') {
     h += `<div class="card soft"><div class="row between"><p style="font-weight:600">¿A dónde te lo llevamos?</p><button type="button" class="btn3" data-a="vgps" style="flex:none">${st.dest ? '✓ Ubicado' : '📍 Usar mi ubicación'}</button></div>
       <label>Dirección o referencia<input data-vf="destLabel" value="${esc(st.destLabel)}" maxlength="120" required placeholder="Ej. Barrio El Carmen, casa azul frente a la cancha"></label>
-      <div class="chips">${['moto', 'carro'].map(v => `<button type="button" class="chip" data-a="vveh" data-v="${v}" aria-pressed="${st.veh === v}">${VEH[v]}</button>`).join('')}</div>
+      <div class="chips">${['moto', 'carro'].map(v => `<button type="button" class="chip" data-a="vveh" data-v="${v}" aria-pressed="${st.veh === v}" ${v === 'moto' && vNoMoto(b) ? 'disabled' : ''}>${VEH[v]}</button>`).join('')}</div>
+      ${vNoMoto(b) ? `<p class="small">🚗 ${NOMOTO.replace('servicio', 'delivery')}</p>` : ''}
       <p class="small">${st.dest ? (q ? `Delivery: <b>${fx(q.total)}</b> (${bsf(q.total, q.bs_rate || rate())}) · ${Number(q.distance_km).toFixed(1).replace('.', ',')} km. Se lo pagas al conductor al recibir.` : 'Calculando el delivery…') : 'Toca “Usar mi ubicación” para calcular el delivery.'}</p>
       <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
   }
@@ -409,9 +411,11 @@ function checkoutHTML() {
   return h;
 }
 let quoteT = 0;
+const vNoMoto = b => !!(b && st.dest && !motoOk(b.lat != null ? [b.lat, b.lng] : null, st.dest));
 function requoteDel() {
   clearTimeout(quoteT); st.quote = null;
   const b = st.biz; if (!b || !st.dest || b.lat == null) return;
+  if (st.veh === 'moto' && vNoMoto(b)) st.veh = 'carro';
   quoteT = setTimeout(async () => {
     const { data, error } = await sb.rpc('quote_trip', { p_vehicle: st.veh, p_origin_lat: b.lat, p_origin_lng: b.lng, p_dest_lat: st.dest[0], p_dest_lng: st.dest[1], p_code: null });
     if (error) { toastErr(error); return; }
@@ -750,7 +754,7 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'vnocheck') { st.checkout = false; rr(); }
   else if (a === 'vful') { st.ful = v; rr(); }
-  else if (a === 'vveh') { st.veh = v; rr(); requoteDel(); }
+  else if (a === 'vveh') { if (v === 'moto' && vNoMoto(st.biz)) { toast(NOMOTO.replace('servicio', 'delivery')); return; } st.veh = v; rr(); requoteDel(); }
   else if (a === 'vpay') { st.pay = v; rr(); }
   else if (a === 'vgps') {
     b.textContent = 'Ubicando…';
