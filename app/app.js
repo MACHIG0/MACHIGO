@@ -415,7 +415,56 @@ function setMarker(key, ll, cls, title) {
   if (mk[key]) mk[key].setLatLng(ll);
   else mk[key] = L.marker(ll, { icon: pinIcon(cls), title: title || '', keyboard: false }).addTo(map);
 }
-function clearMarkers(keep) { for (const k of Object.keys(mk)) if (!keep || !keep.includes(k)) { map.removeLayer(mk[k]); delete mk[k]; } }
+function clearMarkers(keep) {
+  for (const k of Object.keys(mk)) if (!keep || !keep.includes(k)) { map.removeLayer(mk[k]); delete mk[k]; }
+  if (!keep || !keep.includes('route')) clearRoute();
+}
+/* Ruta por las calles (OSRM) con línea recta de respaldo; se actualiza mientras el conductor se mueve */
+const RT = { layer: null, gen: 0, key: '', from: null, at: 0, busy: false, info: '' };
+const RCOL = { pick: '#D97706', go: '#065F46', prev: '#065F46' };
+function clearRoute() {
+  RT.gen++; RT.key = ''; RT.from = null; RT.at = 0; RT.info = '';
+  if (RT.layer && map) map.removeLayer(RT.layer);
+  RT.layer = null; rInfo('');
+}
+function rInfo(txt) {
+  let el = $('#rinfo');
+  if (!el && txt) { el = document.createElement('div'); el.id = 'rinfo'; el.className = 'rinfo'; mapwrap.appendChild(el); }
+  if (el) { el.hidden = !txt; el.textContent = txt; }
+}
+function drawRoute(pts, kind, straight) {
+  if (RT.layer) map.removeLayer(RT.layer);
+  const c = RCOL[kind] || RCOL.go, dash = straight || kind === 'prev' ? '2 10' : null;
+  RT.layer = L.layerGroup([
+    L.polyline(pts, { color: '#fff', weight: 9, opacity: .9, interactive: false }),
+    L.polyline(pts, { color: c, weight: 5, opacity: .95, dashArray: dash, lineCap: 'round', interactive: false })
+  ]).addTo(map);
+}
+const minTxt = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+function routeLabel(kind, km, sec) {
+  const k = kmf(km), m = sec == null ? '' : ' · ~' + minTxt(sec);
+  return kind === 'pick' ? (S.view === 'd' ? '🛵 Al pasajero: ' : '🛵 Tu conductor viene: ') + k + m
+    : kind === 'go' ? '🏁 Al destino: ' + k + m : '🛣️ Recorrido: ' + k + m;
+}
+function setRoute(from, to, kind) {
+  if (!map || !from || !to) { clearRoute(); return; }
+  const key = kind + to.join(','), same = key === RT.key;
+  const moved = RT.from ? distKm(RT.from, from) / 1.25 * 1000 : 1e9;
+  if (same && (RT.busy || (moved < 80 && Date.now() - RT.at < 30000))) return;
+  if (!same) { RT.key = key; drawRoute([from, to], kind, true); rInfo(routeLabel(kind, distKm(from, to), null)); }
+  RT.busy = true; RT.from = from; RT.at = Date.now();
+  const gen = RT.gen, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+  const u = `https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
+  fetch(u, { signal: ctl.signal }).then(r => r.json()).then(j => {
+    const r = j && j.code === 'Ok' && j.routes && j.routes[0];
+    if (!r || gen !== RT.gen || key !== RT.key) return;
+    const pts = r.geometry.coordinates.map(([x, y]) => [y, x]);
+    drawRoute([from, ...pts, to], kind, false);
+    rInfo(routeLabel(kind, r.distance / 1000, r.duration * 1.15));
+  }).catch(() => {
+    if (gen === RT.gen && key === RT.key) { drawRoute([from, to], kind, true); rInfo(routeLabel(kind, distKm(from, to), null)); }
+  }).finally(() => { clearTimeout(tm); if (gen === RT.gen) RT.busy = false; });
+}
 function fitOnce(key, pts) {
   const p = pts.filter(Boolean);
   if (!p.length || key === lastFit) return;
@@ -643,12 +692,16 @@ function drawP() {
   if (t) {
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
-    clearMarkers(['o', 'd', 'car']);
+    clearMarkers(['o', 'd', 'car', 'route']);
     setMarker('o', o, 'o', 'Origen'); setMarker('d', d, 'd', 'Destino'); setMarker('car', car, 'c', 'Conductor');
+    if (t.status === 'aceptado' && car) setRoute(car, o, 'pick');
+    else if (t.status === 'en_viaje') setRoute(car || o, d, 'go');
+    else setRoute(o, d, 'prev');
     fitOnce('t' + t.id + t.status + !!car, t.status === 'en_viaje' ? [car || o, d] : [o, car || d]);
   } else {
-    clearMarkers(['o', 'd']);
+    clearMarkers(['o', 'd', 'route']);
     setMarker('o', S.origin, 'o', 'Origen'); setMarker('d', S.dest, 'd', 'Destino');
+    setRoute(S.origin, S.dest, 'prev');
     fitOnce('n' + !!S.origin + !!S.dest, [S.origin, S.dest]);
   }
 }
@@ -973,9 +1026,13 @@ function drawD() {
   setMarker('me', S.me, 'c', 'Tú');
   if (S.dTrip) {
     const t = S.dTrip;
-    keep.push('o', 'd');
-    setMarker('o', [t.origin_lat, t.origin_lng], 'o', 'Pasajero'); setMarker('d', [t.dest_lat, t.dest_lng], 'd', 'Destino');
+    keep.push('o', 'd', 'route');
+    const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
+    setMarker('o', o, 'o', 'Pasajero'); setMarker('d', d, 'd', 'Destino');
     clearMarkers(keep);
+    if (t.status === 'aceptado' && S.me) setRoute(S.me, o, 'pick');
+    else if (t.status === 'en_viaje') setRoute(S.me || o, d, 'go');
+    else setRoute(o, d, 'prev');
     fitOnce('dt' + t.id + t.status, t.status === 'en_viaje' ? [S.me, [t.dest_lat, t.dest_lng]] : [S.me, [t.origin_lat, t.origin_lng]]);
   } else {
     for (const t of S.open) { keep.push('t' + t.id); setMarker('t' + t.id, [t.origin_lat, t.origin_lng], 't', 'Pasajero esperando'); }
