@@ -440,7 +440,7 @@ const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_fr
 function estPrice(v, km) {
   const f = S.fares.find(x => x.vehicle_type === v);
   if (!f) return null;
-  const p = f.short_km != null ? (km <= +f.short_km ? +f.short_price : +f.long_price) : Math.max(+f.minimum, +f.base + +f.per_km * km);
+  const p = f.short_km != null ? (km <= +f.short_km ? +f.short_price : f.long_km == null || km <= +f.long_km ? +f.long_price : +f.xlong_price) : Math.max(+f.minimum, +f.base + +f.per_km * km);
   return p * (1 + nightPct() / 100);
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
@@ -1844,10 +1844,12 @@ function aHTML() {
         <button type="button" class="btn3 danger" data-a="unstaff" data-v="${x.id}">${S.confirm === 's' + x.id ? '¿Seguro? Quitar' : 'Quitar ayudante'}</button></div>`).join('') || '<p class="mut">Todavía no tienes ayudantes.</p>'}</div>`;
   } else if (S.aTab === 'fares') {
     const s = S.settings || {};
-    h += `<form id="ffare" class="card"><h2>Tarifas</h2><p class="mut small">Se cobra por carrera: la corta hasta los km que indiques y la larga de ahí en adelante (el recargo de noche se suma aparte).</p>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
+    h += `<form id="ffare" class="card"><h2>Tarifas</h2><p class="mut small">Se cobra por carrera: la corta hasta los km que indiques, la larga hasta su límite y la muy larga de ahí en adelante. Si dejas vacío “Larga hasta”, solo hay corta y larga. El recargo de noche se suma aparte.</p>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
       <div class="grid3"><label>Carrera corta $<input name="${f.vehicle_type}_short_price" type="number" step="0.05" min="0" required value="${f.short_price ?? f.minimum}"></label>
       <label>Carrera larga $<input name="${f.vehicle_type}_long_price" type="number" step="0.05" min="0" required value="${f.long_price ?? f.minimum}"></label>
-      <label>Corta hasta (km)<input name="${f.vehicle_type}_short_km" type="number" step="0.1" min="0.1" required value="${f.short_km ?? 5}"></label></div>`).join('')}
+      <label>Corta hasta (km)<input name="${f.vehicle_type}_short_km" type="number" step="0.1" min="0.1" required value="${f.short_km ?? 5}"></label></div>
+      <div class="grid2"><label>Larga hasta (km)<input name="${f.vehicle_type}_long_km" type="number" step="0.1" min="0.1" value="${f.long_km ?? ''}" placeholder="Vacío = sin límite"></label>
+      <label>Muy larga $<input name="${f.vehicle_type}_xlong_price" type="number" step="0.05" min="0" value="${f.xlong_price ?? ''}"></label></div>`).join('')}
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión VillaGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
       <p style="font-weight:700">Uniforme oficial VillaGo</p>
@@ -2358,12 +2360,13 @@ panel.addEventListener('submit', async e => {
     lock(false);
     if (error) toastErr(error); else { S.addPay = null; toast('Pago registrado.', 'ok'); loadAdmin(); }
   } else if (f.id === 'ffare') {
+    const tramo3 = v => { const lk = parseFloat(F.get(v + '_long_km')), sk = parseFloat(F.get(v + '_short_km')) || 0; return lk > sk ? { long_km: lk, xlong_price: Math.max(0, parseFloat(F.get(v + '_xlong_price')) || 0) } : { long_km: null, xlong_price: null }; };
     let mg;
     try { mg = readPM(F, 'mg'); } catch (err) { toast(err.message, 'err'); return; }
     lock(true);
     const n = k => Math.max(0, parseFloat(F.get(k)) || 0);
     const results = await Promise.all([
-      ...S.fares.map(x => sb.from('fares').update({ short_price: n(x.vehicle_type + '_short_price'), long_price: n(x.vehicle_type + '_long_price'), short_km: Math.max(0.1, n(x.vehicle_type + '_short_km')), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
+      ...S.fares.map(x => sb.from('fares').update({ short_price: n(x.vehicle_type + '_short_price'), long_price: n(x.vehicle_type + '_long_price'), short_km: Math.max(0.1, n(x.vehicle_type + '_short_km')), ...tramo3(x.vehicle_type), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
         night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
