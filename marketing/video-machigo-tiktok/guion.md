@@ -1,0 +1,23 @@
+# Guion — MachiGo TikTok/Reels (58 s)
+
+- ¿Tienes hambre, es tarde... y nadie te puede llevar a comprar?
+- No tienes quién te lleve, y a esta hora no vas a salir caminando.
+- Y el negocio que te gusta... no tiene delivery.
+- Tranquilo: abres MachiGo, miras la vitrina y pides desde tu casa.
+- Y te lo llevamos a tu puerta.
+- Comida de mercados y negocios.
+- Colonias y perfumes.
+- Cervezas y licor, porque también tenemos licorería. Solo para mayores de edad.
+- Y hasta funeraria, por si la necesitas.
+- Delivery, envíos, y viajes en moto o en carro.
+- Precio claro antes de pedir, en dólares y en bolívares.
+- Pagas en efectivo o pago móvil.
+- Sin descargar nada de ninguna tienda: entras desde el enlace.
+- Ves la foto, la placa y las estrellas del conductor.
+- Gira la ruleta y gana cupones de descuento.
+- Y en cada viaje o pedido sumas MachiPuntos, canjeables por delivery gratis o un viaje en moto gratis.
+- GPS sin conexión y GPS satelital, para que nadie se pierda.
+- Delivery las 24 horas, si nuestros conductores están disponibles.
+- Y el registro es gratis.
+- Abre MachiGo y pide desde tu casa.
+- El enlace está en la descripción.
