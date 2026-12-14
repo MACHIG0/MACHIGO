@@ -397,7 +397,7 @@ const S = {
   dTrip: null, dPass: null, open: [], me: null, earn: { n: 0, total: 0, com: 0 },
   // admin
   bal: null, pays: [],
-  aTab: 'live', live: null, aCodes: {}, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, confirm: null
+  aTab: 'live', live: null, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, confirm: null
 };
 const ch = {};      // canales de tiempo real
 const timers = {};
@@ -863,7 +863,7 @@ function pHTML() {
     let h = `<div class="pad"><div class="row" style="justify-content:flex-start">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : ''}<div><p class="big">${head[0]}</p><p class="mut">${head[1]}</p></div></div>`;
     if (d && p) {
       h += `<div class="card" id="drvcard"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
-        <div><b>${esc(p.full_name)}</b> · ${stars1(d)}<p class="mut">${esc(d.vehicle_desc)} · Placa <b>${esc(d.plate)}</b></p>${d.verified_phone ? '<span class="badge vok">✅ Número verificado</span> ' : ''}${uniBadge(d)}</div></div>
+        <div><b>${esc(p.full_name)}</b> · ${stars1(d)}<p class="mut">${esc(d.vehicle_desc)} · Placa <b>${esc(d.plate)}</b></p>${uniBadge(d)}</div></div>
         ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
         ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar los sonidos del conductor' : '🔇 Silenciar los sonidos del conductor'}</button>` : ''}</div>`;
     }
@@ -1073,21 +1073,14 @@ const regAvHTML = () => { const p = S.profile || {};
   return `<div class="doc${p.avatar_url ? ' has' : ''}" id="regav"><span class="av" aria-hidden="true" style="width:48px;height:48px;font-size:16px">${avatarIn(p)}</span>
     <div style="flex:1;min-width:0"><b>Foto de perfil</b> <span class="req opt">Recomendado</span><p class="mut small">Una foto clara de tu cara. Los pasajeros la ven para saber quién los busca.</p></div>
     <label class="btn3 file">${S.avBusy ? 'Subiendo…' : p.avatar_url ? 'Cambiar' : 'Subir'}<input type="file" accept="image/*" data-up="avatar" ${S.avBusy ? 'disabled' : ''} aria-label="Foto de perfil"></label></div>`; };
-// Perfil verificado: documentos + foto + número. Para los nuevos, el número es obligatorio.
-function profPct(d) { return 34 + (S.profile && S.profile.avatar_url ? 33 : 0) + (d.verified_phone ? 33 : 0); }
+// Perfil completo: documentos + foto de perfil (la foto es opcional, pero suma confianza)
 function profileCard(d) {
-  const pct = profPct(d), foto = !!(S.profile && S.profile.avatar_url), ph = S.profile && S.profile.phone, pend = d.status === 'pendiente';
-  if (pct >= 100) return '';
-  return `<div class="card${pend && !d.verified_phone ? ' warnc' : ''}"><div class="row between"><h3>🛡️ Perfil verificado</h3><b>${pct}%</b></div>
-    <div class="pbar"><i style="width:${pct}%"></i></div>
-    <p class="small"><span class="ok">✓ Documentos</span> · ${foto ? '<span class="ok">✓ Foto</span>' : '<span class="mut">○ Foto de perfil</span>'} · ${d.verified_phone ? '<span class="ok">✓ Número verificado</span>' : '<span class="mut">○ Número verificado</span>'}</p>
-    <p class="mut small">${pend ? 'Para aprobarte necesitamos verificar tu número.' : 'Completa tu perfil al 100 %: los pasajeros confían más en conductores verificados.'}</p>
-    ${foto ? '' : regAvHTML()}
-    ${d.verified_phone ? '' : `<div><p style="font-weight:600">📱 Verifica tu número${pend ? ' <span class="req">Obligatorio</span>' : ''}</p>
-    <p class="mut small">MachiGo te enviará por WhatsApp un código de 6 dígitos al ${ph ? `<b>${esc(ph)}</b>` : 'número de tu cuenta'}. Escríbelo aquí.</p>
-    <form id="fvphone" class="row"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="000000" aria-label="Código de verificación" style="flex:1;letter-spacing:.3em;font-weight:700;text-align:center">
-    <button class="btn2" style="flex:none">Verificar</button></form>
-    <p class="mut small">¿Ese no es tu número? Cámbialo en Mi cuenta antes de pedir el código.</p></div>`}</div>`;
+  if (S.profile && S.profile.avatar_url) return '';
+  return `<div class="card"><div class="row between"><h3>🛡️ Perfil completo</h3><b>50%</b></div>
+    <div class="pbar"><i style="width:50%"></i></div>
+    <p class="small"><span class="ok">✓ Documentos</span> · <span class="mut">○ Foto de perfil</span></p>
+    <p class="mut small">Sube tu foto para completar tu perfil al 100 %: los pasajeros confían más cuando ven quién los busca.</p>
+    ${regAvHTML()}</div>`;
 }
 function pkgCard(t) {
   return `<div class="pkg"><p><span class="badge w">${KIND[t.pkg_kind] || 'Envío'}</span> ${esc(t.pkg_desc)}</p>
@@ -1149,7 +1142,7 @@ function dHTML() {
   if (d.status !== 'aprobado') return `<div class="pad"><div class="card"><h2>${d.status === 'pendiente' ? 'Tu registro está en revisión' : 'Tu cuenta de conductor está suspendida'}</h2>
     <p class="mut">${d.status === 'pendiente' ? 'Te avisaremos cuando estés aprobado. Mientras tanto puedes usar MachiGo como pasajero.' : 'Comunícate con MachiGo para más información.'}</p>
     <p>${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}</p>
-    <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}${S.profile && S.profile.avatar_url ? ' · ✓ Foto' : ''}${d.verified_phone ? ' · ✓ Número verificado' : ''}</p>
+    <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}${S.profile && S.profile.avatar_url ? ' · ✓ Foto' : ''}</p>
     <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div>
     ${d.status === 'pendiente' ? profileCard(d) : ''}</div>`;
   let h = `<div class="pad"><div class="card"><div class="row between"><div style="flex:1"><h2>${d.online ? 'Conectado' : 'Desconectado'}</h2>
@@ -1210,9 +1203,8 @@ async function loadAdmin() {
   if (tab === 'drivers') {
     const [r, s] = await Promise.all([
       sb.from('drivers').select('*, profiles(full_name, phone, avatar_url)').order('created_at', { ascending: false }),
-      sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-      sb.from('phone_codes').select('driver_id, created_at')
-    ]).then(([a, b, c]) => { S.aCodes = Object.fromEntries((c.data || []).map(x => [x.driver_id, x.created_at])); return [a, b]; });
+      sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
+    ]);
     const { data, error } = r; if (s.data) S.settings = s.data;
     if (error) toastErr(error); S.aDrivers = data || [];
   } else if (tab === 'places') {
@@ -1421,17 +1413,6 @@ function visitsHTML() {
       <button type="button" class="btn2" data-a="backup">⬇️ Descargar copia de seguridad</button></div>
     <button type="button" class="btn3" data-a="atab" data-v="visits">Actualizar</button>`;
 }
-async function sendCode(id, btn) {
-  const w = window.open('', '_blank');
-  btn.disabled = true;
-  const { data, error } = await sb.rpc('admin_phone_code', { p_driver: id });
-  btn.disabled = false;
-  if (error) { if (w) w.close(); toastErr(error); return; }
-  const msg = `Hola ${first(data.name)}, tu código de verificación de MachiGo es: *${data.code}*\n\nEscríbelo en la app, en Conductor → Verifica tu número. Vence en 24 horas. No se lo compartas a nadie.`;
-  const url = `https://wa.me/${data.phone}?text=${encodeURIComponent(msg)}`;
-  if (w) w.location.href = url; else location.href = url;
-  S.aCodes[id] = new Date().toISOString(); render();
-}
 async function downloadBackup(btn) {
   btn.disabled = true; const t = btn.textContent; btn.textContent = 'Preparando…';
   try {
@@ -1465,8 +1446,7 @@ function aHTML() {
       return `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1;min-width:0"><div class="row between"><b>${esc(p.full_name || 'Sin nombre')}</b><span class="badge ${d.status === 'pendiente' ? 'w' : d.status === 'suspendido' ? 'x' : ''}">${d.status}</span></div>
         <p class="mut small">${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}${p.phone ? ' · ' + esc(p.phone) : ''} · ${d.online ? 'conectado' : 'desconectado'}</p>
         <p class="small">${stars1(d)} · ${u.trips} servicios ${uniBadge(d)}</p>
-        <p class="small">${p.avatar_url ? '<span class="ok">✓ Foto</span>' : '<span class="bad">✗ Sin foto</span>'} · ${d.verified_phone ? '<span class="ok">✓ Número verificado</span>' : `<span class="bad">✗ Número sin verificar</span>${S.aCodes[d.id] ? ` <span class="mut">(código enviado ${esc(timeAgo(S.aCodes[d.id]))})</span>` : ''}`}</p></div></div>
-        ${!d.verified_phone && p.phone ? `<button type="button" class="btn2" data-a="vcode" data-v="${d.id}">📲 ${S.aCodes[d.id] ? 'Enviar otro código' : 'Enviar código'} por WhatsApp</button>` : ''}
+        <p class="small">${p.avatar_url ? '<span class="ok">✓ Perfil completo</span>' : '<span class="mut">○ Sin foto de perfil</span>'}</p></div></div>
         <div class="row wrap2">${docs.length ? docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('') : '<span class="mut small">Sin documentos (registro anterior)</span>'}${d.vehicle_type === 'moto' ? `<span class="small ${d.helmet_ok ? 'ok' : 'bad'}">${d.helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
         ${u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
@@ -1801,7 +1781,6 @@ panel.addEventListener('click', async e => {
   // admin
   else if (a === 'backup') downloadBackup(b);
   else if (a === 'vday') { const [d, vis, nu, hi] = v.split('|'); S.aVday = `<b>${new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>: ${vis} personas · ${nu} nuevas · ${hi} visitas`; const i = $('#vdayinfo'); if (i) i.innerHTML = S.aVday; panel.querySelectorAll('.vbar').forEach(x => x.classList.toggle('on', x === b)); }
-  else if (a === 'vcode') { sendCode(v, b); }
   else if (a === 'lfocus') { if (S.live) { S.live.focus = +v; drawLive(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
@@ -1934,15 +1913,6 @@ panel.addEventListener('submit', async e => {
   } else if (f.id === 'fprof') {
     const { error } = await sb.from('profiles').update({ full_name: val('full_name'), phone: val('phone') || null }).eq('id', uid());
     if (error) toastErr(error); else { S.profile = { ...S.profile, full_name: val('full_name'), phone: val('phone') || null }; toast('Datos guardados.', 'ok'); }
-  } else if (f.id === 'fvphone') {
-    const code = String(F.get('code') || '').replace(/\D/g, '');
-    if (code.length !== 6) { toast('El código tiene 6 números.', 'err'); return; }
-    lock(true);
-    const { data, error } = await sb.rpc('verify_phone_code', { p_code: code });
-    lock(false);
-    if (error) { toastErr(error); return; }
-    if (!data || !data.ok) { toast((data && data.msg) || 'Código incorrecto.', 'err'); return; }
-    S.driver.verified_phone = phoneDigits(S.profile && S.profile.phone); toast('✅ ¡Número verificado!', 'ok'); render();
   } else if (f.id === 'fdrv') {
     const need = DOCS.map(x => x[0]).filter(docNeeded);
     const miss = need.filter(k => !regFiles[k]);
