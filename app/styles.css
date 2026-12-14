@@ -51,7 +51,7 @@ main{flex:1;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 /* ===== Mapa ===== */
 #mapwrap{position:relative;box-shadow:0 4px 14px rgba(6,78,59,.10);z-index:1}
 #map{height:42vh;min-height:260px;background:var(--soft)}
-.rinfo{position:absolute;left:12px;bottom:14px;z-index:500;max-width:calc(100% - 24px);background:var(--card);border-radius:12px;padding:7px 12px;font-size:13.5px;font-weight:700;box-shadow:var(--sh3);border-left:4px solid var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rinfo{position:absolute;left:12px;bottom:14px;z-index:500;max-width:calc(100% - 120px);background:var(--card);border-radius:12px;padding:7px 12px;font-size:13.5px;font-weight:700;box-shadow:var(--sh3);border-left:4px solid var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .maphint{position:absolute;left:58px;right:12px;top:12px;z-index:500;background:var(--card);border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600;box-shadow:var(--sh3);border-left:4px solid var(--acc)}
 .pin{width:24px;height:24px;border-radius:50%;border:4px solid #fff;box-shadow:0 2px 8px rgba(6,78,59,.45)}
 .pin.o{background:var(--pri)}
@@ -513,3 +513,34 @@ input[type=color]{min-height:48px;padding:4px}
 .px{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:30px;line-height:1;display:grid;place-items:center;z-index:1}
 .px:hover{background:rgba(0,0,0,.75)}
 @media(prefers-reduced-motion:reduce){.pmodal,.pbox{animation:none}}
+
+/* ===== Mapa: vista calles/satélite, nombres de calles, pin arrastrable y referencias ===== */
+.tl-calles{filter:contrast(1.12) saturate(1.2) brightness(.98)}
+.mapsw{display:flex;flex-direction:column;gap:8px;margin-bottom:6px!important}
+.mapsw button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:66px;min-height:52px;border:0;border-radius:14px;background:var(--card);color:var(--ink,#111);font-size:20px;line-height:1;box-shadow:var(--sh3);cursor:pointer;padding:6px 4px}
+.mapsw button span{font-size:10.5px;font-weight:700;letter-spacing:.1px}
+.mapsw button[aria-pressed=true]{background:var(--pri);color:#fff}
+.stl-w{pointer-events:none}
+.stl{position:absolute;white-space:nowrap;font-weight:800;font-size:12.5px;letter-spacing:.2px;color:#111;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 4px #fff,0 0 5px #fff}
+.sat .stl{color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 0 4px #000,0 1px 5px #000}
+.pin2{display:block;filter:drop-shadow(0 3px 3px rgba(0,0,0,.4))}
+.leaflet-marker-draggable .pin2{cursor:grab}
+.leaflet-dragging .leaflet-marker-draggable .pin2{transform:translateY(-6px) scale(1.12);transform-origin:50% 100%}
+.lmk{position:relative;width:14px;height:14px}
+.lmk i{position:absolute;inset:2px;border-radius:50%;background:#fff;border:3px solid var(--pri);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.lmk.esq i{inset:4px;border-width:2px;border-color:#555;background:#ffd84d}
+.lmk.mine i{border-color:var(--acc);background:var(--acc)}
+.lmk span{display:none;position:absolute;left:16px;top:-3px;white-space:nowrap;background:rgba(255,255,255,.95);color:#111;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.25);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.zl .lmk:not(.esq) span{display:block}
+.refpop{display:flex;flex-direction:column;gap:6px;min-width:190px}
+.refpop small{color:var(--mut,#666)}
+.refpop .row{gap:6px}.refpop .btn,.refpop .btn3{min-height:40px;font-size:14px;padding:6px 10px;flex:1}
+.coord{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.35;margin-top:-6px}
+.coord small{display:block;color:var(--mut,#666);font-size:12px}
+.coord .cdot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:3px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.coord .cdot.o{background:var(--pri)}.coord .cdot.d{background:var(--acc)}
+.refnote.must input{border-color:var(--acc)}
+input.need{border-color:var(--bad,#c00)!important;box-shadow:0 0 0 3px rgba(220,38,38,.18)}
+.refbox{border-radius:14px;padding:10px 12px;background:#FFF7E0;border-left:5px solid var(--acc);display:flex;flex-direction:column;gap:2px;margin:4px 0}
+.refbox b{font-size:13px}.refbox span{font-size:16px;font-weight:700}
+.refbox.d{background:#EEF6FF;border-left-color:var(--pri)}

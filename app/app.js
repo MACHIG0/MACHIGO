@@ -117,18 +117,52 @@ const stars1 = d => '★ ' + Number(d.rating).toFixed(1).replace('.', ',') + (d.
 const KIND = { comida: 'Comida', ropa: 'Ropa', paquete: 'Paquete', documentos: 'Documentos', otro: 'Otro' };
 const KIND_PH = { comida: 'Ej. 2 hamburguesas de la arepera de la plaza', ropa: 'Ej. Bolsa con 3 franelas, tienda del centro', paquete: 'Ej. Caja mediana, frágil', documentos: 'Ej. Sobre con papeles', otro: 'Describe qué llevamos' };
 const isEnv = t => t && t.service === 'envio';
+const refHTML = t => (t.origin_note ? `<div class="refbox"><b>🏠 ${isEnv(t) ? 'Dónde recoger' : 'Dónde está el pasajero'}</b><span>${esc(t.origin_note)}</span></div>` : '')
+  + (t.dest_note ? `<div class="refbox d"><b>🏠 ${isEnv(t) ? 'Casa donde entregar' : 'Referencia del destino'}</b><span>${esc(t.dest_note)}</span></div>` : '');
 
 /* ================= Buscador de direcciones ================= */
 const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const OSM_PLACES = (window.MACHIGO_PLACES || []).map(([n, k, lat, lng]) => ({ n, k, ll: [lat, lng], key: norm(n) }));
+const CALLES = window.GO_CALLES || [];
+const ESQ = (window.GO_ESQUINAS || []).map(([n, lat, lng]) => ({ n, k: 'Esquina', ll: [lat, lng], key: norm(n), esq: true }));
 const allPlaces = () => {
   const seen = new Set();
-  return OSM_PLACES.concat((S.places || []).concat(S.bizPlaces || []).map(p => ({ n: p.name, k: p.kind, ll: [p.lat, p.lng], key: norm(p.name), mine: true })))
+  return OSM_PLACES.concat(ESQ, myPts().map(p => ({ n: p.n, k: '⭐ Mi punto', ll: p.ll, key: norm(p.n), mypt: true })), (S.places || []).concat(S.bizPlaces || []).map(p => ({ n: p.name, k: p.kind, ll: [p.lat, p.lng], key: norm(p.name), mine: true })))
     .filter(p => !p.mine || (seen.has(p.key) ? false : (seen.add(p.key), true)));
 };
 const LS_SAVED = 'machigo-lugares', LS_RECENT = 'machigo-recientes';
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 const saved = () => lsGet(LS_SAVED, {});
+const LS_PTS = LS_SAVED.split('-')[0] + '-puntos', LS_NOTES = LS_SAVED.split('-')[0] + '-referencias', LS_MAP = LS_SAVED.split('-')[0] + '-mapa';
+const myPts = () => lsGet(LS_PTS, []);
+// Calle más cercana y esquina cercana, con los datos de OpenStreetMap que vienen en calles.js (sin internet)
+function segKm(p, a, b) {
+  const k = Math.cos(p[0] * Math.PI / 180) * 111.32, ax = (a[1] - p[1]) * k, ay = (a[0] - p[0]) * 110.57, bx = (b[1] - p[1]) * k, by = (b[0] - p[0]) * 110.57;
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+function nearInfo(ll) {
+  let street = null, sd = 0.07, corner = null, cd = 0.09;
+  for (const [n, , pts] of CALLES) for (let i = 1; i < pts.length; i++) { const d = segKm(ll, pts[i - 1], pts[i]); if (d < sd) { sd = d; street = n; } }
+  for (const c of ESQ) { const d = distKm(ll, c.ll); if (d < cd) { cd = d; corner = c.n; } }
+  return { street, corner, cd };
+}
+function nearText(ll) {
+  const i = nearInfo(ll);
+  if (i.corner && i.cd < 0.035) return 'Esquina de ' + i.corner;
+  if (i.street) {
+    const other = i.corner ? i.corner.split(' con ').find(x => x !== i.street) : '';
+    return i.street + (other && i.corner.includes(i.street) ? ' · cerca de la esquina con ' + other : '');
+  }
+  return '';
+}
+// Recuerda la referencia de la casa que el usuario escribió para un punto (para no escribirla otra vez)
+function noteNear(ll) { let best = '', bd = 0.04; for (const x of lsGet(LS_NOTES, [])) { const d = distKm(ll, x.ll); if (d < bd) { bd = d; best = x.t; } } return best; }
+function rememberNote(ll, t) {
+  if (!ll || !t || t.trim().length < 3) return;
+  const r = lsGet(LS_NOTES, []).filter(x => distKm(ll, x.ll) > 0.02); r.unshift({ ll, t: t.trim() });
+  localStorage.setItem(LS_NOTES, JSON.stringify(r.slice(0, 15)));
+}
 function addRecent(it) {
   if (!it || !it.ll || it.gps) return;
   const r = lsGet(LS_RECENT, []).filter(x => x.n !== it.n);
@@ -172,7 +206,10 @@ async function photon(q) {
 async function reverseName(ll) {
   let best = null, bd = 0.3;
   for (const p of allPlaces()) { const d = distKm(ll, p.ll) / 1.25; if (d < bd) { bd = d; best = p; } }
-  if (best && bd < 0.12) return 'Cerca de ' + best.n;
+  const ni = nearInfo(ll);
+  if (ni.corner && ni.cd < 0.035) return 'Esquina de ' + ni.corner;
+  if (best && bd < 0.12 && !best.esq) return 'Cerca de ' + best.n;
+  if (ni.street) return ni.street;
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 4000);
   try {
     const r = await fetch(`https://photon.komoot.io/reverse?lat=${ll[0]}&lon=${ll[1]}&limit=1`, { signal: ctl.signal });
@@ -245,6 +282,29 @@ function pickSug(which, idx) {
   sfx('ok'); lastFit = ''; render(); requote();
   if (which === 'o' && !S.dest) { const d = $('#q-d'); if (d) d.focus(); }
 }
+function locLine(w, env) {
+  const ll = w === 'o' ? S.origin : S.dest; if (!ll) return '';
+  let near = nearText(ll);
+  if (!near) { let bp = null, bd = 0.4; for (const p of allPlaces()) { if (p.esq || p.mypt) continue; const d = distKm(ll, p.ll); if (d < bd) { bd = d; bp = p; } } if (bp) near = 'cerca de ' + bp.n + ' (' + (bd < 0.1 ? 'a pasos' : Math.round(bd * 1000) + ' m') + ')'; }
+  return `<div class="coord"><span class="cdot ${w}"></span><div><b>${w === 'o' ? (env ? 'Recogida' : 'Te recogen') : (env ? 'Entrega' : 'Destino')}:</b> ${esc(near || 'calle sin nombre en el mapa')}
+    <small>${ll[0].toFixed(5)}, ${ll[1].toFixed(5)} · <button type="button" class="linkbtn" data-a="savept" data-v="${w}">⭐ Guardar punto</button></small></div></div>`;
+}
+function noteField(w, env) {
+  const ll = w === 'o' ? S.origin : S.dest; if (!ll) return '';
+  const f = w + 'note', k = ll[0].toFixed(5) + ll[1].toFixed(5);
+  if (!S[f] && S['_' + f] !== k) { S['_' + f] = k; S[f] = noteNear(ll); }
+  const req = env ? w === 'd' : w === 'o';
+  const lbl = w === 'o' ? (env ? '🏪 Referencia de dónde recogemos' : '🏠 Referencia de la casa o fachada donde te recogen') : (env ? '🏠 Referencia de la casa donde entregamos' : '🏠 Referencia del destino');
+  const ph = w === 'o' ? (env ? 'Ej. Local verde al lado de la farmacia' : 'Ej. Casa azul con portón negro, frente a la bodega') : (env ? 'Ej. Casa blanca de rejas negras, en la esquina' : 'Ej. Edificio de 2 pisos, al lado de la panadería');
+  return `<label class="refnote${req ? ' must' : ''}">${lbl}${req ? ' <b class="bad">*</b>' : ' <span class="mut">(opcional)</span>'}<input id="${f}" data-f="${f}" value="${esc(S[f] || '')}" maxlength="150" autocomplete="off" placeholder="${ph}"></label>`;
+}
+const needNote = () => S.svc === 'envio' ? ['dnote', 'Escribe una referencia de la casa donde entregamos: color, portón, esquina o negocio cercano.'] : ['onote', 'Escribe una referencia de dónde te recogen: color de la casa, portón, esquina o negocio cercano.'];
+function noteOk() {
+  const [f, msg] = needNote();
+  if ((S[f] || '').trim().length >= 3) return true;
+  toast(msg, 'err'); const i = $('#' + f); if (i) { i.classList.add('need'); i.focus(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  return false;
+}
 function routeHTML(env) {
   const sv = saved();
   const field = (w, ph, lbl) => `<div class="sbox"><input id="q-${w}" data-q="${w}" value="${esc(w === 'o' ? S.oref : S.dref)}" placeholder="${ph}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug-${w}" aria-label="${lbl}">
@@ -253,6 +313,7 @@ function routeHTML(env) {
   return `<div class="route"><div class="rline" aria-hidden="true"><i class="o"></i><span></span><i class="d"></i></div><div class="rf">
     ${field('o', S.origin ? (env ? 'Dónde recogemos: punto en el mapa' : 'Mi ubicación actual') : (env ? '¿Dónde recogemos el pedido?' : '¿Dónde te recogemos?'), env ? 'Dónde recogemos' : 'Dónde te recogemos')}
     ${field('d', env ? '¿A dónde lo llevamos?' : '¿A dónde vas? Escribe calle, sitio o lugar', env ? 'Dónde entregamos' : 'A dónde vas')}</div></div>
+    ${locLine('o', env)}${locLine('d', env)}
     ${S.dest && S.dref && !S.dauto ? `<p class="small mut savehint">Guardar destino como: ${['casa', 'trabajo'].map(k => `<button type="button" class="linkbtn" data-a="savepl" data-v="${k}">${sv[k] && sv[k].n === S.dref ? '✓ ' : ''}${k === 'casa' ? 'Casa' : 'Trabajo'}</button>`).join(' · ')}</p>` : ''}`;
 }
 
@@ -387,7 +448,7 @@ const S = {
   session: null, recovery: false, authMode: 'login', busy: false,
   profile: null, driver: null, fares: [], settings: null, view: 'p',
   // pasajero
-  origin: null, dest: null, pick: 'dest', oref: '', dref: '', veh: 'moto', pay: 'efectivo_usd',
+  origin: null, dest: null, pick: 'dest', oref: '', dref: '', onote: '', dnote: '', veh: 'moto', pay: 'efectivo_usd',
   svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
   accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false, places: [], oauto: false, dauto: false,
   aPlaces: [], aPin: null, honks: [], aHonks: [], honkLeft: null, honkTrip: null, honkWait: false,
@@ -409,13 +470,137 @@ const mk = {};
 let lastFit = '';
 function initMap() {
   if (map) return;
-  map = L.map('map', { zoomControl: true, attributionControl: true }).setView(C.center, C.zoom);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  }).addTo(map);
+  map = L.map('map', { zoomControl: true, attributionControl: true, maxZoom: 20 }).setView(C.center, C.zoom);
+  setBase(mapStyle);
+  new (L.Control.extend({ options: { position: 'bottomright' }, onAdd() {
+    const d = L.DomUtil.create('div', 'mapsw'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    d.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.st === 'ref') { showRefs = !showRefs; localStorage.setItem(LS_MAP + '-ref', showRefs ? '1' : '0'); drawRefs(true); }
+      else setBase(mapStyle === 'sat' ? 'calles' : 'sat');
+      updSw(); });
+    return d; } }))().addTo(map);
+  updSw();
   map.on('click', onMapClick);
+  let ovT = 0;
+  map.on('moveend zoomend', () => { clearTimeout(ovT); ovT = setTimeout(() => { drawStreets(); drawRefs(); }, 120); });
 }
-const pinIcon = cls => L.divIcon({ className: '', html: `<div class="pin ${cls}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+/* Vista "Calles" (OpenStreetMap con más contraste) o "Satélite" (Esri) con los nombres de las calles encima */
+const BASES = {
+  calles: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: 'tl-calles', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }),
+  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, attribution: '&copy; Esri, Maxar · &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' })
+};
+let baseLayer = null, mapStyle = localStorage.getItem(LS_MAP) === 'sat' ? 'sat' : 'calles', showRefs = localStorage.getItem(LS_MAP + '-ref') !== '0';
+function setBase(st) {
+  mapStyle = st; localStorage.setItem(LS_MAP, st);
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = BASES[st]().addTo(map); baseLayer.bringToBack();
+  map.getContainer().classList.toggle('sat', st === 'sat');
+  drawStreets(true);
+}
+function updSw() {
+  const d = map && map.getContainer().querySelector('.mapsw'); if (!d) return;
+  // Se actualizan los botones sin reemplazarlos: si el botón tocado desaparece, Leaflet pensaría que se tocó el mapa
+  if (!d.firstChild) d.innerHTML = '<button type="button" data-st="base"></button><button type="button" data-st="ref" aria-label="Mostrar puntos de referencia">📍<span>Referencias</span></button>';
+  const bb = d.querySelector('[data-st=base]');
+  bb.innerHTML = mapStyle === 'sat' ? '🗺️<span>Calles</span>' : '🛰️<span>Satélite</span>';
+  bb.setAttribute('aria-label', 'Cambiar a vista ' + (mapStyle === 'sat' ? 'de calles' : 'satélite'));
+  d.querySelector('[data-st=ref]').setAttribute('aria-pressed', showRefs);
+}
+let stLines = null, stLabels = null, stRend = null, stKey = '';
+function drawStreets(force) {
+  if (!map) return;
+  const z = map.getZoom(), sat = mapStyle === 'sat';
+  if (sat && z >= 14) {
+    if (!stLines) { stRend = stRend || L.canvas({ padding: 0.3 }); stLines = L.layerGroup(CALLES.map(([, r, pts]) => L.polyline(pts, { renderer: stRend, color: '#fff', weight: r === 0 ? 4 : r === 1 ? 3 : 2.2, opacity: 0.6, interactive: false }))); }
+    if (!map.hasLayer(stLines)) stLines.addTo(map);
+  } else if (stLines && map.hasLayer(stLines)) map.removeLayer(stLines);
+  const b = map.getBounds(), key = mapStyle + z + b.toBBoxString();
+  if (!force && key === stKey) return; stKey = key;
+  if (stLabels) { map.removeLayer(stLabels); stLabels = null; }
+  if (!sat || z < 16) return; // en la vista Calles los nombres ya vienen en el mapa
+  // Un nombre por calle en el tramo más largo que se ve en pantalla, sin encimarse
+  const sz = map.getSize(), placed = [], marks = [], best = new Map();
+  for (const [n, , pts] of CALLES) {
+    for (let i = 1; i < pts.length; i++) {
+      let a = map.latLngToContainerPoint(pts[i - 1]), c = map.latLngToContainerPoint(pts[i]);
+      const cl = clipSeg(a.x, a.y, c.x, c.y, 30, 30, sz.x - 90, sz.y - 40); if (!cl) continue;
+      const len = Math.hypot(cl[2] - cl[0], cl[3] - cl[1]), cur = best.get(n);
+      if (len > n.length * 7.2 + 16 && (!cur || len > cur.len)) best.set(n, { len, s: cl });
+    }
+  }
+  for (const [n, v] of [...best.entries()].sort((x, y) => y[1].len - x[1].len)) {
+    const [x0, y0, x1, y1] = v.s, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    if (placed.some(p => Math.hypot(p[0] - mx, p[1] - my) < 70)) continue;
+    placed.push([mx, my]);
+    let ang = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+    marks.push(L.marker(map.containerPointToLatLng([mx, my]), { interactive: false, keyboard: false, icon: L.divIcon({ className: 'stl-w', iconSize: [0, 0], html: `<div class="stl" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(n)}</div>` }) }));
+    if (marks.length >= 40) break;
+  }
+  stLabels = L.layerGroup(marks).addTo(map);
+}
+function clipSeg(x0, y0, x1, y1, xa, ya, xb, yb) {
+  let t0 = 0, t1 = 1; const dx = x1 - x0, dy = y1 - y0;
+  for (const [p, q] of [[-dx, x0 - xa], [dx, xb - x0], [-dy, y0 - ya], [dy, yb - y0]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const r = q / p; if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy];
+}
+/* Puntos de referencia y esquinas: se tocan para usarlos como recogida o destino */
+let refLayer = null, refKey = '';
+function drawRefs(force) {
+  if (!map) return;
+  const on = showRefs && S.view === 'p' && !S.trip && !S.done, z = map.getZoom();
+  const key = on + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + (S.places || []).length + '|' + myPts().length;
+  if (!force && key === refKey) return; refKey = key;
+  if (refLayer) { map.removeLayer(refLayer); refLayer = null; }
+  map.getContainer().classList.toggle('zl', z >= 17);
+  if (!on || z < 16) return;
+  const b = map.getBounds().pad(0.05), out = [];
+  const mine = myPts().map(p => ({ n: p.n, k: '⭐ Mi punto', ll: p.ll, mypt: true }));
+  const pool = mine.concat(allPlaces().filter(p => !p.mypt && !p.esq && p.k !== 'Calle'), z >= 18 ? ESQ : []);
+  for (const p of pool) { if (b.contains(p.ll)) out.push(p); if (out.length >= 70) break; }
+  refLayer = L.layerGroup(out.map(p => {
+    const m = L.marker(p.ll, { keyboard: false, zIndexOffset: -200, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: `<div class="lmk${p.esq ? ' esq' : ''}${p.mypt ? ' mine' : ''}"><i></i><span>${esc(p.esq ? p.n.replace(' con ', ' / ') : p.n)}</span></div>` }) });
+    m.on('click', () => refPopup(p, m)); return m;
+  })).addTo(map);
+}
+function refPopup(p, m) {
+  const env = S.svc === 'envio';
+  const html = `<div class="refpop"><b>${esc(p.esq ? 'Esquina ' + p.n : p.n)}</b><small>${esc(p.k || '')}</small>
+    <div class="row"><button type="button" class="btn3" data-r="o">${env ? 'Recoger aquí' : 'Recógeme aquí'}</button><button type="button" class="btn" data-r="d">${env ? 'Entregar aquí' : 'Ir aquí'}</button></div>
+    ${p.mypt ? '<button type="button" class="linkbtn" data-r="del">Borrar este punto</button>' : ''}</div>`;
+  const pop = L.popup({ closeButton: true, autoPan: true, offset: [0, -4] }).setLatLng(p.ll).setContent(html).openOn(map);
+  const el = pop.getElement(); if (!el) return;
+  el.addEventListener('click', e => {
+    const r = e.target.closest('[data-r]'); if (!r) return;
+    map.closePopup();
+    if (r.dataset.r === 'del') { localStorage.setItem(LS_PTS, JSON.stringify(myPts().filter(x => !(x.n === p.n && distKm(x.ll, p.ll) < 0.005)))); drawRefs(true); toast('Punto borrado.'); return; }
+    const name = p.esq ? 'Esquina de ' + p.n : p.n;
+    if (r.dataset.r === 'o') { S.origin = p.ll; S.oref = name; S.oauto = false; S.pick = S.dest ? 'none' : 'dest'; }
+    else { S.dest = p.ll; S.dref = name; S.dauto = false; S.pick = 'none'; }
+    addRecent({ n: name, k: p.k, ll: p.ll }); sfx('ok'); render(); requote();
+  });
+}
+/* Pin que se puede arrastrar para ubicar la casa exacta */
+function dragPin(w, on) {
+  const m = mk[w]; if (!m || !m.dragging) return;
+  if (!on) { m.dragging.disable(); return; }
+  m.dragging.enable();
+  if (m._go) return; m._go = 1;
+  m.on('dragstart', () => { hideSug(); map.closePopup(); });
+  m.on('dragend', () => {
+    if (S.view !== 'p' || S.trip || S.done) return;
+    const p = m.getLatLng(), ll = [p.lat, p.lng];
+    if (w === 'o') S.origin = ll; else S.dest = ll;
+    S[w === 'o' ? 'oref' : 'dref'] = ''; S[w + 'auto'] = true;
+    localStorage.setItem(LS_MAP + '-drag', '1');
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* sin vibración */ } render(); requote(); autoLabel(w);
+  });
+}
+const PIN2 = c => `<svg class="pin2" width="36" height="46" viewBox="0 0 36 46" aria-hidden="true"><path d="M18 44S33 29 33 17.5A15 15 0 0 0 3 17.5C3 29 18 44 18 44z" style="fill:${c}" stroke="#fff" stroke-width="3"/><circle cx="18" cy="17.5" r="6" fill="#fff"/></svg>`;
+const pinIcon = cls => cls === 'o' || cls === 'd' ? L.divIcon({ className: '', html: PIN2(cls === 'o' ? 'var(--pri)' : 'var(--acc)'), iconSize: [36, 46], iconAnchor: [18, 44] })
+  : L.divIcon({ className: '', html: `<div class="pin ${cls}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
 function setMarker(key, ll, cls, title) {
   if (!ll) { if (mk[key]) { map.removeLayer(mk[key]); delete mk[key]; } return; }
   if (mk[key]) mk[key].setLatLng(ll);
@@ -708,6 +893,7 @@ function drawP() {
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
     clearMarkers(['o', 'd', 'car', 'route']);
     setMarker('o', o, 'o', 'Origen'); setMarker('d', d, 'd', 'Destino'); setMarker('car', car, 'c', 'Conductor');
+    dragPin('o', false); dragPin('d', false);
     if (t.status === 'aceptado' && car) setRoute(car, o, 'pick');
     else if (t.status === 'en_viaje') setRoute(car || o, d, 'go');
     else setRoute(o, d, 'prev');
@@ -715,16 +901,18 @@ function drawP() {
   } else {
     clearMarkers(['o', 'd', 'route']);
     setMarker('o', S.origin, 'o', 'Origen'); setMarker('d', S.dest, 'd', 'Destino');
+    dragPin('o', !S.done); dragPin('d', !S.done);
     setRoute(S.origin, S.dest, 'prev');
     fitOnce('n' + !!S.origin + !!S.dest, [S.origin, S.dest]);
   }
+  drawRefs();
 }
 function pHint() {
   if (S.trip || S.done) return '';
   const env = S.svc === 'envio';
   if (S.pick === 'origin') return env ? 'Toca el mapa donde recogemos el pedido' : 'Toca el mapa donde te recogen';
   if (S.pick === 'dest' || !S.dest) return env ? 'Toca el mapa donde entregamos' : 'Toca el mapa para elegir tu destino';
-  return '';
+  return localStorage.getItem(LS_MAP + '-drag') ? '' : 'Mantén presionado un pin y arrástralo hasta tu casa exacta';
 }
 function cLock() {
   const u = S.cst && S.cst.blocked_until; if (!u || new Date(u) <= Date.now()) return '';
@@ -810,6 +998,7 @@ async function pedir() {
   if (!S.pushOn) enablePush('quiet');
   const env = S.svc === 'envio';
   if (env && S.pkgDesc.trim().length < 2) { toast('Cuéntanos qué vamos a llevar.', 'err'); const i = $('#pkgdesc'); if (i) i.focus(); return; }
+  if (!noteOk()) { renderPanel(); return; }
   S.busy = true; renderPanel();
   const { data, error } = await sb.rpc('request_trip', {
     p_vehicle: S.veh, p_origin_lat: S.origin[0], p_origin_lng: S.origin[1], p_origin_label: S.oref.trim() || null,
@@ -817,13 +1006,15 @@ async function pedir() {
     p_payment: S.pay, p_code: S.code || null,
     p_service: S.svc, p_pkg_kind: env ? S.pkgKind : null, p_pkg_desc: env ? S.pkgDesc.trim() : null,
     p_recipient_name: env ? S.rcpName.trim() || null : null, p_recipient_phone: env ? S.rcpPhone.trim() || null : null,
-    p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null
+    p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null,
+    p_origin_note: (S.onote || '').trim() || null, p_dest_note: (S.dnote || '').trim() || null
   });
   S.busy = false;
   if (error) { toastErr(error); const cs = await sb.rpc('my_cancel_status'); if (cs.data) S.cst = cs.data; renderPanel(); return; }
   sfx('ok');
   S.skew = Date.now() - Date.parse(data.created_at); S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
-  S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = '';
+  rememberNote(S.origin, S.onote); rememberNote(S.dest, S.dnote);
+  S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = ''; S.onote = ''; S.dnote = ''; S._onote = ''; S._dnote = '';
   await watchTrip(); render();
 }
 async function shareTrip() {
@@ -900,6 +1091,7 @@ function pHTML() {
     <div><h2>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
     <p class="mut">${S.origin ? (env ? 'Recogemos en el punto verde.' : 'Te recogemos en el punto verde.') : (S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…')} ${S.dest ? (env ? 'Entrega' : 'Destino') + ': punto amarillo · ' + kmf(km) : ''}</p></div>
     ${routeHTML(env)}
+    ${noteField('o', env)}${noteField('d', env)}
     <div class="row wrap2"><button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">${PIN} ${env ? 'Marcar recogida en el mapa' : 'Marcar recogida en el mapa'}</button>
     <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">${PIN} Marcar destino en el mapa</button></div>
     ${env ? `<div class="card soft envio"><p style="font-weight:600">¿Qué vamos a llevar?</p>
@@ -908,7 +1100,7 @@ function pHTML() {
       <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"></label>
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
-    <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Casa 12, tocar el timbre, es frágil' : 'Ej. Casa azul frente a la plaza, llevo un bolso'}"></label>
+    <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en Machiques y La Pastora' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
@@ -1047,6 +1239,7 @@ function drawD() {
     keep.push('o', 'd', 'route');
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     setMarker('o', o, 'o', 'Pasajero'); setMarker('d', d, 'd', 'Destino');
+    dragPin('o', false); dragPin('d', false);
     clearMarkers(keep);
     if (t.status === 'aceptado' && S.me) setRoute(S.me, o, 'pick');
     else if (t.status === 'en_viaje') setRoute(S.me || o, d, 'go');
@@ -1164,7 +1357,7 @@ function dHTML() {
     const goTo = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
     h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>
       ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
-      ${env ? pkgCard(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
+      ${refHTML(t)}${env ? pkgCard(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       <div class="sum"><div><span>Cobrar con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
       <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
       ${p.phone ? `<a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
@@ -1180,7 +1373,7 @@ function dHTML() {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
       return `<div class="it"><div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
-        ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
+        ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y MachiGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
         <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button></div>`; }).join('')}</div>`
       : '<div class="card row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div>';
@@ -1473,7 +1666,7 @@ function aHTML() {
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${adm && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
   } else if (S.aTab === 'places') {
-    const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Lugar'];
+    const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Esquina', 'Punto de referencia', 'Lugar'];
     h += `<form id="fplace" class="card"><h2>Agregar lugar popular</h2><p class="mut small">Aparecerá en el buscador de todos los pasajeros. Ya están incluidos ${OSM_PLACES.length} lugares y calles de OpenStreetMap.</p>
       <label>Nombre<input name="name" maxlength="80" minlength="2" required placeholder="Ej. Arepera El Zuliano"></label>
       <label>Tipo<select name="kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
@@ -1652,7 +1845,7 @@ tabsEl.addEventListener('click', e => {
 });
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
-  if (f) S[f] = el.value;
+  if (f) { S[f] = el.value; if (el.classList.contains('need') && el.value.trim().length >= 3) el.classList.remove('need'); }
   if (q) { S[q === 'o' ? 'oref' : 'dref'] = el.value; S[q + 'auto'] = false; showSug(q); }
 });
 panel.addEventListener('focusin', e => {
@@ -1745,9 +1938,18 @@ panel.addEventListener('click', async e => {
     S.code = c; S.cupMsg = ''; requote();
   }
   else if (a === 'nocup') { S.code = ''; S.codeInput = ''; S.cupMsg = ''; requote(); renderPanel(); }
-  else if (a === 'pedir') { S.confirm = 'pedir'; renderPanel(); }
+  else if (a === 'pedir') { if (noteOk()) { S.confirm = 'pedir'; renderPanel(); } }
   else if (a === 'pedirno') { S.confirm = null; renderPanel(); }
   else if (a === 'pedirok') pedir();
+  else if (a === 'savept') {
+    const ll = v === 'o' ? S.origin : S.dest; if (!ll) return;
+    const def = (v === 'o' ? S.oref : S.dref) || nearText(ll) || '';
+    const n = (prompt('Nombre para este punto (ej. Casa de mi mamá, Esquina de la bodega):', def.replace(/^Cerca de /, '')) || '').trim().slice(0, 60);
+    if (n.length < 2) return;
+    const list = myPts().filter(x => x.n !== n); list.unshift({ n, ll }); localStorage.setItem(LS_PTS, JSON.stringify(list.slice(0, 30)));
+    if (v === 'o') { S.oref = n; S.oauto = false; } else { S.dref = n; S.dauto = false; }
+    toast('⭐ Punto guardado. Lo verás en el buscador y en el mapa.'); renderPanel(); drawRefs(true);
+  }
   else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; renderPanel(); }
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
   else if (a === 'chatq') chatSend(v);
