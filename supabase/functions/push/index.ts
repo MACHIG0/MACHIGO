@@ -27,6 +27,25 @@ async function send(subs: Sub[], msg: Record<string, unknown>) {
   return { sent: res.filter(r => r.status === 'fulfilled').length, failed: res.filter(r => r.status === 'rejected').length, removed: dead.length };
 }
 
+async function notifyAdmins(t: Record<string, any>, env: boolean) {
+  const { data: admins } = await db.from('profiles').select('id').eq('role', 'admin');
+  const ids = (admins ?? []).map(a => a.id);
+  if (!ids.length) return { sent: 0 };
+  const [{ data: subs }, { data: ppl }, { data: d }] = await Promise.all([
+    db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids),
+    db.from('profiles').select('id, full_name').in('id', [t.driver_id, t.passenger_id]),
+    db.from('drivers').select('plate').eq('id', t.driver_id).single()
+  ]);
+  const nm = (id: string, fb: string) => (ppl ?? []).find(p => p.id === id)?.full_name || fb;
+  const first = (s: string) => s.trim().split(/\s+/)[0];
+  const route = [t.origin_label, t.dest_label].filter(Boolean).join(' → ');
+  return send(subs ?? [], {
+    title: `✅ ${first(nm(t.driver_id, 'Un conductor'))}${d?.plate ? ' (' + d.plate + ')' : ''} aceptó ${env ? 'un envío' : 'un viaje'}`,
+    body: `${nm(t.passenger_id, 'Cliente')} · ${VEH[t.vehicle_type] ?? ''} · ${km(t.distance_km)} · ${money(t.total)}${route ? ' · ' + route : ''}`,
+    tag: 'adm-' + t.id, url: './?v=a', kind: 'status'
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const { data: cfg } = await db.from('push_config').select('*').eq('id', 1).single();
@@ -143,7 +162,12 @@ Deno.serve(async (req) => {
     const m = text[t.status];
     if (!m) return json({ ok: true, skipped: 'sin mensaje' });
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id);
-    return json(await send(subs ?? [], { title: m[0], body: m[1], tag: 'mytrip-' + t.id, url: './?v=p', kind: 'status' }));
+    // Avisar también a los administradores cada vez que un conductor acepta
+    const [r, a] = await Promise.all([
+      send(subs ?? [], { title: m[0], body: m[1], tag: 'mytrip-' + t.id, url: './?v=p', kind: 'status' }),
+      t.status === 'aceptado' && t.driver_id ? notifyAdmins(t, env) : Promise.resolve(null)
+    ]);
+    return json(a ? { ...r, admin: a } : r);
   }
   return json({ error: 'evento' }, 400);
 });

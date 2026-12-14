@@ -433,3 +433,12 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .cmsg small{display:block;font-size:11px;opacity:.65;margin-top:2px;text-align:right}
 .chat .chips{margin-bottom:8px}.chat .chip{font-size:13px;min-height:34px}
 #chatin{flex:1;min-width:0}
+/* Admin · En vivo */
+.stats.s4{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:760px){.stats.s4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stats b.warnn{color:#B45309}
+.livedot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#DC2626;margin-left:6px;vertical-align:middle;animation:livep 1.6s ease-in-out infinite}
+@keyframes livep{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.5)}50%{box-shadow:0 0 0 7px rgba(220,38,38,0)}}
+@media (prefers-reduced-motion:reduce){.livedot{animation:none}}
+.feed{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
+.feed p{line-height:1.35}

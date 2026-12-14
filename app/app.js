@@ -391,7 +391,7 @@ const S = {
   dTrip: null, dPass: null, open: [], me: null, earn: { n: 0, total: 0, com: 0 },
   // admin
   bal: null, pays: [],
-  aTab: 'drivers', aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, confirm: null
+  aTab: 'live', live: null, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, confirm: null
 };
 const ch = {};      // canales de tiempo real
 const timers = {};
@@ -418,7 +418,9 @@ function setMarker(key, ll, cls, title) {
 function clearMarkers(keep) {
   for (const k of Object.keys(mk)) if (!keep || !keep.includes(k)) { map.removeLayer(mk[k]); delete mk[k]; }
   if (!keep || !keep.includes('route')) clearRoute();
+  if (liveLines && (!keep || !keep.includes('live'))) { map.removeLayer(liveLines); liveLines = null; }
 }
+let liveLines = null;
 /* Ruta por las calles (OSRM) con línea recta de respaldo; se actualiza mientras el conductor se mueve */
 const RT = { layer: null, gen: 0, key: '', from: null, at: 0, busy: false, info: '' };
 const RCOL = { pick: '#D97706', go: '#065F46', prev: '#065F46' };
@@ -559,7 +561,9 @@ async function loadAll() {
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
-  S.view = qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
+  const adm = S.profile && S.profile.role === 'admin';
+  if (qv === 'a' && adm) S.aTab = 'live';
+  S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
   await enterView();
 }
 async function enterView() {
@@ -1169,6 +1173,7 @@ function honkCard(t) {
 /* ================= Admin ================= */
 async function loadAdmin() {
   const tab = S.aTab;
+  if (tab === 'live') { await liveLoad(); liveSub(); return; }
   if (tab === 'drivers') {
     const [r, s] = await Promise.all([
       sb.from('drivers').select('*, profiles(full_name, phone, avatar_url)').order('created_at', { ascending: false }),
@@ -1216,6 +1221,137 @@ async function loadAdmin() {
   }
   if (S.view === 'a') render();
 }
+/* ================= Admin: En vivo ================= */
+// Todo lo que pasa en MachiGo en tiempo real: conductores conectados, viajes activos y actividad.
+const hhmm = iso => new Date(iso).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' });
+const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+function lvName(id, fb) { const L = S.live; return id && L && L.names[id] ? L.names[id] : fb; }
+function lvDrv(id) { const d = S.live && S.live.drivers[id]; return d ? `${first(lvName(id, 'Conductor'))} (${d.plate})` : first(lvName(id, 'Un conductor')); }
+function lvEvent(t, st, at) {
+  const pas = first(lvName(t.passenger_id, 'Un cliente')), drv = lvDrv(t.driver_id), env = isEnv(t), what = env ? 'envío' : 'viaje';
+  const veh = VEH[t.vehicle_type] ? VEH[t.vehicle_type].toLowerCase() : '';
+  const m = {
+    buscando: ['🙋', `${pas} pidió ${env ? 'un envío' : 'un viaje'} en ${veh} · ${fx(t.total)}${t.origin_label ? ' · desde ' + t.origin_label : ''}`],
+    aceptado: ['✅', `${drv} aceptó el ${what} de ${pas}`],
+    llego: ['📍', `${drv} llegó a buscar a ${pas}`],
+    en_viaje: ['🛣️', `${drv} empezó el ${what} de ${pas}`],
+    completado: ['🏁', `${drv} terminó el ${what} de ${pas} · ${fx(t.total)}`],
+    cancelado: ['❌', `${t.cancelled_by === 'conductor' ? drv + ' soltó' : t.cancelled_by === 'admin' ? 'Admin canceló' : pas + ' canceló'} el ${what} #${t.id}${t.cancel_reason ? ' · ' + t.cancel_reason : ''}`]
+  }[st];
+  return m ? { at: at || new Date().toISOString(), ic: m[0], tx: m[1], st, id: t.id } : null;
+}
+async function lvNames(ids) {
+  const L = S.live, need = [...new Set(ids.filter(x => x && !L.names[x]))];
+  if (!need.length) return;
+  const { data } = await sb.from('profiles').select('id, full_name, phone').in('id', need);
+  for (const p of data || []) { L.names[p.id] = p.full_name || ''; L.phones[p.id] = p.phone || ''; }
+}
+async function liveLoad() {
+  const L = S.live || (S.live = { drivers: {}, trips: {}, feed: [], names: {}, phones: {}, done: 0, earn: 0, focus: null });
+  const [d, t, td] = await Promise.all([
+    sb.from('drivers').select('id, vehicle_type, vehicle_desc, plate, online, lat, lng, status, profiles(full_name, phone)').eq('status', 'aprobado'),
+    sb.from('trips').select('*').in('status', ACTIVE).order('created_at'),
+    sb.from('trips').select('*').gte('created_at', todayStart()).order('created_at', { ascending: false }).limit(60)
+  ]);
+  if (d.error || t.error) toastErr(d.error || t.error);
+  L.drivers = {};
+  for (const x of d.data || []) { L.drivers[x.id] = x; if (x.profiles) { L.names[x.id] = x.profiles.full_name || ''; L.phones[x.id] = x.profiles.phone || ''; } }
+  L.trips = Object.fromEntries((t.data || []).map(x => [x.id, x]));
+  const today = td.data || [];
+  await lvNames([...Object.values(L.trips), ...today].flatMap(x => [x.passenger_id, x.driver_id]));
+  const done = today.filter(x => x.status === 'completado');
+  L.done = done.length; L.earn = done.reduce((a, x) => a + +x.commission, 0);
+  // Actividad de hoy reconstruida con las horas de cada viaje
+  const ev = [];
+  for (const x of today) {
+    ev.push(lvEvent(x, 'buscando', x.created_at));
+    if (x.accepted_at) ev.push(lvEvent(x, 'aceptado', x.accepted_at));
+    if (x.arrived_at) ev.push(lvEvent(x, 'llego', x.arrived_at));
+    if (x.started_at) ev.push(lvEvent(x, 'en_viaje', x.started_at));
+    if (x.completed_at) ev.push(lvEvent(x, 'completado', x.completed_at));
+    if (x.cancelled_at) ev.push(lvEvent(x, 'cancelado', x.cancelled_at));
+  }
+  const live = L.feed.filter(e => e.live);
+  L.feed = [...ev.filter(Boolean), ...live].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 40);
+  if (S.view === 'a' && S.aTab === 'live') render();
+}
+function liveSub() {
+  if (ch.live) return;
+  ch.live = sb.channel('admin-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, pl => liveTrip(pl))
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'drivers' }, pl => liveDrv(pl.new))
+    .subscribe();
+  timers.live = setInterval(() => { if (!document.hidden) liveLoad(); }, 60000);
+}
+let lvT = 0;
+const lvRender = () => { clearTimeout(lvT); lvT = setTimeout(() => { if (S.view === 'a' && S.aTab === 'live') render(); }, 250); };
+async function liveTrip(pl) {
+  const L = S.live; if (!L || !pl.new || !pl.new.id) return;
+  const n = pl.new, prev = L.trips[n.id], was = prev ? prev.status : pl.eventType === 'INSERT' ? null : undefined;
+  await lvNames([n.passenger_id, n.driver_id]);
+  if (ACTIVE.includes(n.status)) L.trips[n.id] = n; else delete L.trips[n.id];
+  if (n.status !== was) {
+    const e = lvEvent(n, n.status); if (e) { e.live = true; L.feed.unshift(e); L.feed.length = Math.min(L.feed.length, 40); }
+    if (n.status === 'completado') { L.done++; L.earn += +n.commission || 0; }
+    if (n.status === 'aceptado' && e) { toast(e.ic + ' ' + e.tx, 'ok'); if (navigator.vibrate) navigator.vibrate(120); }
+  }
+  lvRender();
+}
+function liveDrv(n) {
+  const L = S.live; if (!L || !n || !n.id) return;
+  const prev = L.drivers[n.id];
+  if (!prev && n.status !== 'aprobado') return;
+  L.drivers[n.id] = { ...(prev || {}), ...n };
+  if (!prev || prev.online !== n.online) {
+    if (prev) { L.feed.unshift({ at: new Date().toISOString(), ic: n.online ? '🟢' : '⚪', tx: `${lvDrv(n.id)} se ${n.online ? 'conectó' : 'desconectó'}`, live: true }); L.feed.length = Math.min(L.feed.length, 40); }
+    lvRender();
+  } else if (S.view === 'a' && S.aTab === 'live' && map) drawLive();
+}
+function drawLive() {
+  const L = S.live; if (!map || !L) return;
+  const keep = ['live'], lines = [], pts = [];
+  const busy = new Set(Object.values(L.trips).map(t => t.driver_id).filter(Boolean));
+  for (const d of Object.values(L.drivers)) {
+    if (!d.online || d.lat == null) continue;
+    const k = 'lv' + d.id; keep.push(k); pts.push([d.lat, d.lng]);
+    setMarker(k, [d.lat, d.lng], 'c', `${lvName(d.id, 'Conductor')} · ${d.plate} · ${busy.has(d.id) ? 'ocupado' : 'libre'}`);
+  }
+  for (const t of Object.values(L.trips)) {
+    const o = [t.origin_lat, t.origin_lng], de = [t.dest_lat, t.dest_lng], dr = L.drivers[t.driver_id];
+    const car = dr && dr.lat != null ? [dr.lat, dr.lng] : null;
+    if (t.status === 'en_viaje') { keep.push('lx' + t.id); setMarker('lx' + t.id, de, 'd', `#${t.id} destino`); if (car) lines.push([car, de, '#065F46']); pts.push(de); }
+    else { keep.push('lo' + t.id); setMarker('lo' + t.id, o, t.status === 'buscando' ? 't' : 'o', `#${t.id} ${ST[t.status]}`); if (car && t.status === 'aceptado') lines.push([car, o, '#D97706']); pts.push(o); }
+  }
+  clearMarkers(keep);
+  if (liveLines) map.removeLayer(liveLines);
+  liveLines = L_lines(lines);
+  const f = L.focus && L.trips[L.focus];
+  if (f) { map.setView(f.status === 'en_viaje' ? [f.dest_lat, f.dest_lng] : [f.origin_lat, f.origin_lng], 16); L.focus = null; lastFit = 'live'; }
+  else fitOnce('live', pts.length ? pts : [C.center]);
+}
+function L_lines(lines) {
+  return window.L.layerGroup(lines.map(([a, b, c]) => window.L.polyline([a, b], { color: c, weight: 4, opacity: .85, dashArray: '2 8', interactive: false }))).addTo(map);
+}
+function liveHTML() {
+  const L = S.live;
+  if (!L) return '<h2>En vivo</h2><p class="mut">Cargando…</p>';
+  const on = Object.values(L.drivers).filter(d => d.online), trips = Object.values(L.trips).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const busy = new Set(trips.map(t => t.driver_id).filter(Boolean)), nb = trips.filter(t => t.status === 'buscando').length;
+  const cnt = v => on.filter(d => d.vehicle_type === v).length;
+  let h = `<div class="row between"><h2>En vivo <span class="livedot" aria-hidden="true"></span></h2><button type="button" class="btn3" data-a="atab" data-v="live" style="flex:none">Actualizar</button></div>
+    <div class="stats s4"><div><b>${on.length}</b><span>Conectados · ${cnt('moto')} moto · ${cnt('carro')} carro</span></div><div><b${nb ? ' class="warnn"' : ''}>${nb}</b><span>Buscando conductor</span></div><div><b>${trips.length - nb}</b><span>En curso</span></div><div><b>${L.done}</b><span>Completados hoy · ${fx(L.earn)} comisión</span></div></div>`;
+  if (!S.pushOn) h += `<div class="card">${pushRow()}<p class="mut small">Actívalas en este teléfono para que te llegue un aviso cada vez que un conductor acepte un viaje.</p></div>`;
+  h += `<div class="card"><h3>Viajes activos</h3>${trips.length ? `<div class="list">${trips.map(t => {
+    const ph = L.phones[t.passenger_id], dph = t.driver_id && L.phones[t.driver_id];
+    return `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'buscando' ? 'w' : ''}">${ST[t.status]}</span></div>
+      <p class="small">🙋 ${esc(lvName(t.passenger_id, 'Cliente'))}${ph ? ` · <a href="tel:${esc(ph)}">${esc(ph)}</a>` : ''}</p>
+      ${t.driver_id ? `<p class="small">🛵 ${esc(lvDrv(t.driver_id))}${dph ? ` · <a href="tel:${esc(dph)}">${esc(dph)}</a>` : ''}</p>` : ''}
+      <p class="mut small">${esc(t.origin_label || 'Origen')} → ${esc(t.dest_label || 'Destino')} · ${kmf(t.distance_km)} · ${PAY[t.payment_method]} · pidió ${esc(timeAgo(t.created_at))}</p>
+      <button type="button" class="btn3" data-a="lfocus" data-v="${t.id}">Ver en el mapa</button></div>`; }).join('')}</div>` : '<p class="mut">No hay viajes en este momento.</p>'}</div>`;
+  h += `<div class="card"><h3>Conductores conectados</h3>${on.length ? `<div class="list">${on.map(d => `<div class="it"><div class="row between"><span><b>${esc(lvName(d.id, 'Conductor'))}</b><br><span class="mut small">${VEH[d.vehicle_type]} · ${esc(d.plate)}</span></span><span class="badge ${busy.has(d.id) ? 'w' : ''}" style="flex:none">${busy.has(d.id) ? 'ocupado' : 'libre'}</span></div></div>`).join('')}</div>` : '<p class="mut">Nadie conectado ahora.</p>'}</div>`;
+  h += `<div class="card"><h3>Actividad de hoy</h3>${L.feed.length ? `<div class="feed">${L.feed.map(e => `<p class="small"><span class="mut">${esc(hhmm(e.at))}</span> ${e.ic} ${esc(e.tx)}</p>`).join('')}</div>` : '<p class="mut">Todavía no hay movimiento hoy.</p>'}</div>`;
+  return h;
+}
 function visitsHTML() {
   const v = S.aVisits;
   if (!v) return '<h2>Visitas</h2><p class="mut">Cargando…</p>';
@@ -1259,9 +1395,10 @@ async function downloadBackup(btn) {
   } catch (e) { toastErr(e); } finally { btn.disabled = false; btn.textContent = t; }
 }
 function aHTML() {
-  const tabs = [['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
-  if (S.aTab === 'visits') h += visitsHTML();
+  if (S.aTab === 'live') h += liveHTML();
+  else if (S.aTab === 'visits') h += visitsHTML();
   else if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
     const earned = S.aDrivers.filter(d => uniform(d).earned && !d.uniform_delivered).length;
@@ -1403,10 +1540,12 @@ function render() {
     if (S.profile && S.profile.role === 'admin') t.push(['a', 'Admin']);
     tabsEl.innerHTML = t.map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}">${n}</button>`).join('');
   }
+  if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); return; }
   if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
+  else if (S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); drawLive(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } }
   animate(); hideSplash();
 }
@@ -1600,6 +1739,7 @@ panel.addEventListener('click', async e => {
   // admin
   else if (a === 'backup') downloadBackup(b);
   else if (a === 'vday') { const [d, vis, nu, hi] = v.split('|'); S.aVday = `<b>${new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>: ${vis} personas · ${nu} nuevas · ${hi} visitas`; const i = $('#vdayinfo'); if (i) i.innerHTML = S.aVday; panel.querySelectorAll('.vbar').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (a === 'lfocus') { if (S.live) { S.live.focus = +v; drawLive(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
   else if (a === 'areload') loadAdmin();
@@ -1834,6 +1974,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
     if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v === 'a' && S.profile && S.profile.role === 'admin') { S.view = 'a'; S.aTab = 'live'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
     enterView();
   });
