@@ -439,7 +439,9 @@ function nightPct() {
 const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
 function estPrice(v, km) {
   const f = S.fares.find(x => x.vehicle_type === v);
-  return f ? Math.max(+f.minimum, +f.base + +f.per_km * km) * (1 + nightPct() / 100) : null;
+  if (!f) return null;
+  const p = f.short_km != null ? (km <= +f.short_km ? +f.short_price : +f.long_price) : Math.max(+f.minimum, +f.base + +f.per_km * km);
+  return p * (1 + nightPct() / 100);
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
@@ -1158,7 +1160,7 @@ function pHTML() {
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
     <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
-      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en Villa del Rosario' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
+      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en Villa del Rosario' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
     ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
@@ -1842,10 +1844,10 @@ function aHTML() {
         <button type="button" class="btn3 danger" data-a="unstaff" data-v="${x.id}">${S.confirm === 's' + x.id ? '¿Seguro? Quitar' : 'Quitar ayudante'}</button></div>`).join('') || '<p class="mut">Todavía no tienes ayudantes.</p>'}</div>`;
   } else if (S.aTab === 'fares') {
     const s = S.settings || {};
-    h += `<form id="ffare" class="card"><h2>Tarifas</h2>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
-      <div class="grid3"><label>Base $<input name="${f.vehicle_type}_base" type="number" step="0.05" min="0" value="${f.base}"></label>
-      <label>Por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.05" min="0" value="${f.per_km}"></label>
-      <label>Mínimo $<input name="${f.vehicle_type}_minimum" type="number" step="0.05" min="0" value="${f.minimum}"></label></div>`).join('')}
+    h += `<form id="ffare" class="card"><h2>Tarifas</h2><p class="mut small">Se cobra por carrera: la corta hasta los km que indiques y la larga de ahí en adelante (el recargo de noche se suma aparte).</p>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
+      <div class="grid3"><label>Carrera corta $<input name="${f.vehicle_type}_short_price" type="number" step="0.05" min="0" required value="${f.short_price ?? f.minimum}"></label>
+      <label>Carrera larga $<input name="${f.vehicle_type}_long_price" type="number" step="0.05" min="0" required value="${f.long_price ?? f.minimum}"></label>
+      <label>Corta hasta (km)<input name="${f.vehicle_type}_short_km" type="number" step="0.1" min="0.1" required value="${f.short_km ?? 5}"></label></div>`).join('')}
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión VillaGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
       <p style="font-weight:700">Uniforme oficial VillaGo</p>
@@ -2361,7 +2363,7 @@ panel.addEventListener('submit', async e => {
     lock(true);
     const n = k => Math.max(0, parseFloat(F.get(k)) || 0);
     const results = await Promise.all([
-      ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
+      ...S.fares.map(x => sb.from('fares').update({ short_price: n(x.vehicle_type + '_short_price'), long_price: n(x.vehicle_type + '_long_price'), short_km: Math.max(0.1, n(x.vehicle_type + '_short_km')), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
         night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
