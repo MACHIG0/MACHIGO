@@ -216,12 +216,30 @@ async function load() {
   if (st.tab === 'mine') await loadMineTab();
   rr();
 }
+// Visitas de la tienda (solo el admin las ve; sus visitas y las de los ayudantes no cuentan)
+const isAdmin = () => !!(S.profile && S.profile.role === 'admin');
+async function loadBizViews(id) {
+  st.bizViews = { id, loading: true };
+  const { data, error } = await sb.rpc('biz_views_admin', { p_business: id });
+  if (!st.biz || st.biz.id !== id) return;
+  st.bizViews = error ? { id, err: true } : { id, ...((data && data[0]) || { hoy: 0, d7: 0, d30: 0, total: 0, personas: 0 }) };
+  rr();
+}
+function viewsCard(b) {
+  const v = st.bizViews;
+  if (!isAdmin() || !v || v.id !== b.id) return '';
+  if (v.loading) return '<div class="card soft vviews"><p class="mut small">👁️ Cargando visitas…</p></div>';
+  if (v.err) return '';
+  return `<div class="card soft vviews"><div class="row between"><h3>👁️ Visitas a esta tienda</h3><span class="mut small">solo tú lo ves</span></div>
+    <div class="stats"><div><b>${v.hoy}</b><span>Hoy</span></div><div><b>${v.d7}</b><span>7 días</span></div><div><b>${v.d30}</b><span>30 días</span></div></div>
+    <p class="mut small">${v.personas} ${v.personas === 1 ? 'persona distinta' : 'personas distintas'} en total (${v.total} visitas). Cada persona cuenta una vez por día. Tus visitas y las de los ayudantes no se cuentan.</p></div>`;
+}
 async function openBiz(id, quiet) {
   let b = st.list.find(x => x.id === id) || (st.mine && st.mine.id === id ? st.mine : null);
   if (!b) { const r = await sb.from('businesses').select('*').eq('id', id).maybeSingle(); b = r.data; }
   if (!b) { toast('Ese negocio ya no está disponible.'); st.biz = null; return; }
   st.biz = b; st.products = [];
-  if (!quiet) { st.checkout = false; goTop(); rr(); if (!st.mine || st.mine.id !== b.id) sb.rpc('biz_view', { p_business: b.id }).then(() => {}); }
+  if (!quiet) { st.checkout = false; goTop(); rr(); if (!st.mine || st.mine.id !== b.id) sb.rpc('biz_view', { p_business: b.id }).then(() => {}); if (isAdmin()) loadBizViews(b.id); }
   if (isFull(b) || (st.mine && st.mine.id === b.id)) {
     const { data } = await sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name');
     if (st.biz && st.biz.id === b.id) st.products = data || [];
@@ -354,7 +372,7 @@ function bizHTML() {
     <div class="row wrap2">${b.phone ? `<a class="btn3" href="${waLink(b.phone, `Hola, te escribo desde la Vitrina MachiGo.`)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn3" href="tel:${esc(b.phone)}">Llamar</a>` : ''}
       ${b.instagram ? `<a class="btn3" href="https://instagram.com/${esc(b.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}
       ${b.catalog_url ? `<a class="btn3" href="${esc(b.catalog_url)}" target="_blank" rel="noopener">Catálogo</a>` : ''}
-      ${b.lat != null ? '<button type="button" class="btn3" data-a="vride">Llévame</button>' : ''}</div></div>`;
+      ${b.lat != null ? '<button type="button" class="btn3" data-a="vride">Llévame</button>' : ''}</div></div>${viewsCard(b)}`;
   if (full) {
     const ps = st.products;
     if (b.closed_now) h += '<p class="note">El negocio está cerrado ahora. Puedes ver el catálogo y pedir cuando abra.</p>';
@@ -623,6 +641,7 @@ async function loadAdmin() {
   ]);
   if (b.error) toastErr(b.error);
   st.aBiz = b.data || []; st.aPays = p.data || [];
+  if (isAdmin()) { const v = await sb.rpc('biz_views_admin'); st.aViews = Object.fromEntries((v.data || []).map(x => [x.business_id, x])); }
   st.list = st.aBiz.filter(x => x.status === 'activo');
 }
 function aEditHTML(b, malls) {
@@ -653,7 +672,7 @@ function adminHTML() {
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
-      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}</p>
+      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
       <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
