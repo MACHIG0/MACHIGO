@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VillaGo</title>
+<meta name="description" content="VillaGo: pide moto o carro y compra en los negocios de Villa del Rosario.">
+<meta name="theme-color" content="#0B4A8B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VillaGo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icons/icon.svg" width="40" height="40" alt="">
+    <h1>VillaGo</h1>
+    <nav class="seg" id="tabs" aria-label="Secciones" hidden></nav>
+  </header>
+  <div id="mapwrap" hidden><div id="map" aria-label="Mapa"></div><div id="maphint" class="maphint" hidden></div></div>
+  <main id="panel"></main>
+</div>
+<div id="splash" role="status" aria-live="polite">
+  <svg class="sp-bolt" viewBox="0 0 100 200" aria-hidden="true"><path d="M58 0L30 92h22L36 200l40-124H52L70 0z"/></svg>
+  <svg class="sp-lights" viewBox="0 0 320 56" aria-hidden="true"><path d="M0 8Q80 40 160 8Q240 40 320 8" fill="none" stroke="#0A2E57" stroke-width="1.6"/><g class="b" style="--c:#DC2626;--d:0.00s"><rect x="16.7" y="13.8" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="19.2" cy="22.8" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#FF8A1F;--d:0.27s"><rect x="47.1" y="20.7" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="49.6" cy="29.7" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#3B82F6;--d:0.54s"><rect x="77.5" y="23.0" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="80.0" cy="32.0" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#FF8A1F;--d:0.81s"><rect x="107.9" y="20.7" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="110.4" cy="29.7" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#DC2626;--d:1.08s"><rect x="138.3" y="13.8" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="140.8" cy="22.8" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#FF8A1F;--d:1.35s"><rect x="176.7" y="13.8" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="179.2" cy="22.8" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#3B82F6;--d:0.02s"><rect x="207.1" y="20.7" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="209.6" cy="29.7" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#FF8A1F;--d:0.29s"><rect x="237.5" y="23.0" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="240.0" cy="32.0" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#DC2626;--d:0.56s"><rect x="267.9" y="20.7" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="270.4" cy="29.7" rx="4.6" ry="6.4"/></g><g class="b" style="--c:#FF8A1F;--d:0.83s"><rect x="298.3" y="13.8" width="5" height="4" rx="1" fill="#0A2E57"/><ellipse cx="300.8" cy="22.8" rx="4.6" ry="6.4"/></g></svg>
+  <div class="sp-core">
+    <div class="sp-logo"><span class="sp-ring"></span><img src="icons/icon.svg" width="96" height="96" alt=""></div>
+    <p class="sp-name">VillaGo</p>
+    <p class="sp-msg" id="spmsg">Villa del Rosario se mueve contigo</p>
+    <div class="sp-bar" aria-hidden="true"><i></i></div>
+    <span class="sr">Cargando VillaGo…</span>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="netbar" role="status" aria-live="polite">📶 Sin internet · la app se pondrá al día sola cuando vuelva la señal</div>
+<script src="config.js"></script>
+<script src="places.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="vitrina.js"></script>
+<script src="premios.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

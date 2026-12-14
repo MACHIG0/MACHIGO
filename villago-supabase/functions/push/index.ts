@@ -1,0 +1,173 @@
+// VillaGo · Envía notificaciones push.
+// La llama la base de datos (trigger) con una clave secreta; nadie más puede usarla.
+import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import webpush from 'npm:web-push@3.6.7';
+
+const URL = Deno.env.get('SUPABASE_URL')!;
+let KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+if (!KEY) {
+  try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}'); KEY = k.default ?? Object.values(k)[0] ?? ''; } catch { /* sin clave */ }
+}
+const db = createClient(URL, KEY, { auth: { persistSession: false } });
+
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+const VEH: Record<string, string> = { moto: 'moto', carro: 'carro' };
+const KIND: Record<string, string> = { comida: 'comida', ropa: 'ropa', paquete: 'un paquete', documentos: 'documentos', otro: 'un pedido' };
+const money = (n: number) => '$' + Number(n || 0).toFixed(2);
+const km = (n: number) => Number(n || 0).toFixed(1).replace('.', ',') + ' km';
+
+type Sub = { id: number; endpoint: string; p256dh: string; auth: string };
+
+async function send(subs: Sub[], msg: Record<string, unknown>) {
+  const dead: number[] = [];
+  const res = await Promise.allSettled(subs.map(s =>
+    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 300, urgency: 'high' })
+      .catch((e: { statusCode?: number }) => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.id); throw e; })));
+  if (dead.length) await db.from('push_subscriptions').delete().in('id', dead);
+  return { sent: res.filter(r => r.status === 'fulfilled').length, failed: res.filter(r => r.status === 'rejected').length, removed: dead.length };
+}
+
+async function notifyAdmins(t: Record<string, any>, env: boolean) {
+  const { data: admins } = await db.from('profiles').select('id').eq('role', 'admin');
+  const ids = (admins ?? []).map(a => a.id);
+  if (!ids.length) return { sent: 0 };
+  const [{ data: subs }, { data: ppl }, { data: d }] = await Promise.all([
+    db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids),
+    db.from('profiles').select('id, full_name').in('id', [t.driver_id, t.passenger_id]),
+    db.from('drivers').select('plate').eq('id', t.driver_id).single()
+  ]);
+  const nm = (id: string, fb: string) => (ppl ?? []).find(p => p.id === id)?.full_name || fb;
+  const first = (s: string) => s.trim().split(/\s+/)[0];
+  const route = [t.origin_label, t.dest_label].filter(Boolean).join(' → ');
+  return send(subs ?? [], {
+    title: `✅ ${first(nm(t.driver_id, 'Un conductor'))}${d?.plate ? ' (' + d.plate + ')' : ''} aceptó ${env ? 'un envío' : 'un viaje'}`,
+    body: `${nm(t.passenger_id, 'Cliente')} · ${VEH[t.vehicle_type] ?? ''} · ${km(t.distance_km)} · ${money(t.total)}${route ? ' · ' + route : ''}`,
+    tag: 'adm-' + t.id, url: './?v=a', kind: 'status'
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const { data: cfg } = await db.from('push_config').select('*').eq('id', 1).single();
+  if (!cfg) return json({ error: 'config' }, 500);
+  if (req.headers.get('x-hook-secret') !== cfg.hook_secret) return json({ error: 'forbidden' }, 403);
+  const body = await req.json().catch(() => ({}));
+
+  // Crear las claves VAPID una sola vez
+  if (body.action === 'init') {
+    if (cfg.vapid_private) return json({ ok: true, created: false });
+    const k = webpush.generateVAPIDKeys();
+    await db.from('push_config').update({ vapid_public: k.publicKey, vapid_private: k.privateKey }).eq('id', 1);
+    return json({ ok: true, created: true });
+  }
+  if (!cfg.vapid_private) return json({ error: 'sin claves' }, 500);
+  webpush.setVapidDetails('https://machig0.github.io/MACHIGO/villago/', cfg.vapid_public, cfg.vapid_private);
+
+  // Pedidos de la Vitrina
+  if (body.event === 'order_new' || body.event === 'order_status') {
+    const { data: o } = await db.from('orders').select('*, businesses(name, owner_id)').eq('id', body.order).single();
+    if (!o) return json({ error: 'pedido' }, 404);
+    const b = o.businesses as unknown as { name: string; owner_id: string | null } | null;
+    if (body.event === 'order_new') {
+      if (!b?.owner_id || o.status !== 'nuevo') return json({ ok: true, skipped: 'estado' });
+      const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', b.owner_id);
+      return json(await send(subs ?? [], {
+        title: `🛍️ Pedido nuevo #${o.id}`,
+        body: `${o.customer_name ?? 'Un cliente'} · ${o.items_count} producto${o.items_count === 1 ? '' : 's'} · ${money(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retira en tienda'}`,
+        tag: 'order-' + o.id, url: './?v=biz', kind: 'status'
+      }));
+    }
+    const name = b?.name ?? 'El negocio';
+    const text: Record<string, [string, string]> = {
+      aceptado: [`${name} aceptó tu pedido`, 'Lo están preparando.'],
+      rechazado: [`${name} no pudo tomar tu pedido`, o.reject_reason ?? 'Abre VillaGo para ver los detalles.'],
+      listo: o.fulfillment === 'retiro' ? [`Tu pedido está listo`, `Ya puedes retirarlo en ${name}.`] : ['', ''],
+      entregado: o.fulfillment === 'retiro' ? [`Pedido entregado`, `¿Qué tal ${name}? Califícalo en VillaGo.`] : [`¡Tu pedido llegó!`, `¿Qué tal ${name}? Califícalo en VillaGo.`]
+    };
+    const m = text[o.status];
+    if (!m || !m[0]) return json({ ok: true, skipped: 'sin mensaje' });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', o.customer_id);
+    return json(await send(subs ?? [], { title: m[0], body: m[1], tag: 'order-' + o.id, url: './?v=orders', kind: 'status' }));
+  }
+
+  const { data: t } = await db.from('trips').select('*').eq('id', body.trip).single();
+  if (!t) return json({ error: 'viaje' }, 404);
+  const env = t.service === 'envio';
+
+  if (body.event === 'new_trip') {
+    if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
+    const { data: drivers } = await db.from('drivers').select('id').eq('online', true).eq('status', 'aprobado')
+      .eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
+    const ids = (drivers ?? []).map(d => d.id);
+    if (!ids.length) return json({ ok: true, sent: 0 });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids);
+    const gain = Number(t.total) - Number(t.commission);
+    return json(await send(subs ?? [], {
+      title: env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
+      body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+      tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip'
+    }));
+  }
+
+  if (body.event === 'honk') {
+    if (t.status !== 'llego') return json({ ok: true, skipped: 'estado' });
+    const { data: h } = await db.from('trip_honks').select('sound_id, honk_sounds(name, emoji)').eq('id', body.honk).eq('trip_id', t.id).single();
+    if (!h) return json({ ok: true, skipped: 'ruido' });
+    const s = h.honk_sounds as unknown as { name: string; emoji: string } | null;
+    const { data: p } = await db.from('profiles').select('full_name').eq('id', t.driver_id).single();
+    const who = (p?.full_name ?? '').split(' ')[0] || 'Tu conductor';
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id);
+    return json(await send(subs ?? [], {
+      title: `${s?.emoji ?? '🔔'} ${who} te está llamando`,
+      body: `${s?.name ?? 'Sonido'} · ${env ? 'Está afuera esperando el pedido.' : 'Está afuera esperándote.'}`,
+      tag: 'honk-' + t.id, url: './?v=p', kind: 'status'
+    }));
+  }
+
+  if (body.event === 'msg') {
+    if (!['aceptado', 'llego', 'en_viaje'].includes(t.status)) return json({ ok: true, skipped: 'estado' });
+    const { data: m } = await db.from('trip_messages').select('sender, body').eq('id', body.msg).eq('trip_id', t.id).single();
+    if (!m) return json({ ok: true, skipped: 'mensaje' });
+    const toDriver = m.sender === t.passenger_id, to = toDriver ? t.driver_id : t.passenger_id;
+    if (!to) return json({ ok: true, skipped: 'sin destino' });
+    const { data: p } = await db.from('profiles').select('full_name').eq('id', m.sender).single();
+    const who = (p?.full_name ?? '').split(' ')[0] || (toDriver ? 'El pasajero' : 'Tu conductor');
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', to);
+    return json(await send(subs ?? [], {
+      title: `💬 ${who}`, body: String(m.body).slice(0, 140),
+      tag: 'chat-' + t.id, url: toDriver ? './?v=d' : './?v=p', kind: 'status'
+    }));
+  }
+
+  if (body.event === 'status') {
+    if (t.status === 'cancelado' && t.cancelled_by === 'pasajero') {
+      // Avisar al conductor que ya había aceptado
+      if (!t.driver_id) return json({ ok: true, skipped: 'propio' });
+      const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.driver_id);
+      return json(await send(subs ?? [], {
+        title: env ? '❌ El cliente canceló el envío' : '❌ El pasajero canceló el viaje',
+        body: 'Ya no tienes que ir. Quedas libre para otras solicitudes.', tag: 'trip-' + t.id, url: './?v=d', kind: 'status'
+      }));
+    }
+    const text: Record<string, [string, string]> = env ? {
+      aceptado: ['Un repartidor aceptó tu envío', 'Va a recoger tu pedido.'],
+      llego: ['El repartidor llegó a recoger', 'Entrégale el pedido o espera que lo compre.'],
+      en_viaje: ['Tu envío va en camino', 'Pronto llega a su destino.'],
+      cancelado: ['Tu envío fue cancelado', 'Abre VillaGo para pedir de nuevo.']
+    } : {
+      aceptado: ['¡Un conductor aceptó tu viaje!', 'Va en camino a buscarte.'],
+      llego: ['¡Tu conductor llegó!', 'Sal a encontrarte con él.'],
+      cancelado: ['Tu viaje fue cancelado', 'Abre VillaGo para pedir de nuevo.']
+    };
+    const m = text[t.status];
+    if (!m) return json({ ok: true, skipped: 'sin mensaje' });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id);
+    // Avisar también a los administradores cada vez que un conductor acepta
+    const [r, a] = await Promise.all([
+      send(subs ?? [], { title: m[0], body: m[1], tag: 'mytrip-' + t.id, url: './?v=p', kind: 'status' }),
+      t.status === 'aceptado' && t.driver_id ? notifyAdmins(t, env) : Promise.resolve(null)
+    ]);
+    return json(a ? { ...r, admin: a } : r);
+  }
+  return json({ error: 'evento' }, 400);
+});
