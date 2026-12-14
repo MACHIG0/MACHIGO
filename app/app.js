@@ -2018,7 +2018,19 @@ panel.addEventListener('submit', async e => {
 
 /* ================= Inicio ================= */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(() => { if (S.session) enablePush('silent'); }).catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    if (S.session) enablePush('silent');
+    // Al volver a la app, busca si hay versión nueva
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {}));
+  // Cuando llega una versión nueva, se recarga sola en cuanto la app quede en segundo plano (o de inmediato si no hay nada en curso)
+  let swNew = !navigator.serviceWorker.controller; // primera visita: no recargar
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swNew) return; swNew = true;
+    const busy = () => S.trip || S.dTrip || $('#fdrv') || S.busy;
+    if (!busy()) location.reload();
+    else document.addEventListener('visibilitychange', () => { if (document.hidden) location.reload(); });
+  });
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');

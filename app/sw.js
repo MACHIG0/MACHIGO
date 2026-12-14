@@ -1,6 +1,6 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) y el mapa siempre se piden a internet.
-const VERSION = 'machigo-v25';
+const VERSION = 'machigo-v26';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'vitrina.js', 'config.js', 'places.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
@@ -18,7 +18,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Primero internet (para recibir actualizaciones); si falla, la copia guardada.
   e.respondWith(
-    fetch(e.request).then(res => {
+    // no-cache: siempre pregunta a GitHub si hay versión nueva (si no cambió, la respuesta es mínima)
+    fetch(e.request, { cache: 'no-cache' }).then(res => {
       const copy = res.clone();
       if (res.ok) caches.open(VERSION).then(c => c.put(e.request, copy));
       return res;
