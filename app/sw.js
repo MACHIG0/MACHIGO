@@ -1,6 +1,9 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
-// Los datos (Supabase) y el mapa siempre se piden a internet.
-const VERSION = 'machigo-v29';
+// Los datos (Supabase) siempre se piden a internet; el mapa se guarda para verse sin señal.
+const VERSION = 'machigo-v30';
+// Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
+const TILES = 'machigo-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
+const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$/;
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'vitrina.js', 'premios.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
@@ -10,11 +13,12 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('machigo-') && k !== VERSION && k !== TILES).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'GET' && TILE_HOST.test(url.hostname)) { e.respondWith(tile(e)); return; }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Primero internet (para recibir actualizaciones); si falla, la copia guardada.
   e.respondWith(
@@ -26,6 +30,25 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
 });
+
+/* Mosaicos: primero la copia guardada (se ve sin señal y no gasta datos); si tiene más de 7 días
+   se muestra igual y se renueva por detrás (stale-while-revalidate). */
+let tilePuts = 0;
+async function tile(e) {
+  const c = await caches.open(TILES), hit = await c.match(e.request.url);
+  const net = () => fetch(e.request.url, { mode: 'cors', credentials: 'omit' }).then(async res => {
+    if (!res.ok) return res;
+    const body = await res.blob();
+    await c.put(e.request.url, new Response(body, { headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/png', 'sw-at': String(Date.now()) } }));
+    if (++tilePuts % 40 === 0) c.keys().then(k => k.length > TILE_MAX && Promise.all(k.slice(0, k.length - TILE_MAX).map(r => c.delete(r))));
+    return new Response(body, { status: 200, headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/png' } });
+  });
+  if (hit) {
+    if (Date.now() - +(hit.headers.get('sw-at') || 0) > TILE_AGE) e.waitUntil(net().catch(() => {}));
+    return hit;
+  }
+  return net().catch(() => new Response('', { status: 504 }));
+}
 
 // Notificaciones push: llegan aunque la app esté cerrada
 self.addEventListener('push', e => {

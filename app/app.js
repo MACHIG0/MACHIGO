@@ -486,8 +486,8 @@ function initMap() {
 }
 /* Vista "Calles" (OpenStreetMap con más contraste) o "Satélite" (Esri) con los nombres de las calles encima */
 const BASES = {
-  calles: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: 'tl-calles', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }),
-  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, attribution: '&copy; Esri, Maxar · &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' })
+  calles: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: 'tl-calles', crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }),
+  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, crossOrigin: true, attribution: '&copy; Esri, Maxar · &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' })
 };
 let baseLayer = null, mapStyle = localStorage.getItem(LS_MAP) === 'sat' ? 'sat' : 'calles', showRefs = localStorage.getItem(LS_MAP + '-ref') !== '0';
 function setBase(st) {
@@ -853,8 +853,64 @@ async function loadTripDriver() {
   S.tDriver = d.data; S.tDriverP = p.data;
   ch.tdrv = sb.channel('drv-' + did)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'drivers', filter: 'id=eq.' + did }, pl => {
-      S.tDriver = { ...S.tDriver, ...pl.new }; if (S.view === 'p') drawP();
+      const nd = pl.new; S.tDriver = { ...S.tDriver, ...nd };
+      carGap(nd).finally(() => { if (S.view === 'p') drawP(); });
     }).subscribe();
+  if (S.tDriver) await carGap(S.tDriver);
+  if (S.trip) warmTiles([[S.trip.origin_lat, S.trip.origin_lng], [S.trip.dest_lat, S.trip.dest_lng], S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null]);
+}
+/* Movimiento suave del vehículo: en vez de saltar, el marcador se anima desde donde estaba.
+   Si hubo un corte de señal, se pide el recorrido guardado (trip_track) y se anima por ese camino. */
+const CAR = { anim: 0, path: [], to: null, lastAt: null, trip: null };
+async function carGap(nd) {
+  if (!S.trip || !nd) return;
+  if (CAR.trip !== S.trip.id) { CAR.trip = S.trip.id; CAR.lastAt = null; CAR.path = []; }
+  const prev = CAR.lastAt; if (nd.location_at) CAR.lastAt = nd.location_at;
+  if (!prev || !nd.location_at || Date.parse(nd.location_at) - Date.parse(prev) < 20000) return;
+  const { data } = await sb.from('trip_track').select('lat, lng, at').eq('trip_id', S.trip.id).gt('at', prev).lt('at', nd.location_at).order('at').limit(80);
+  if (data && data.length) CAR.path = data.map(x => [x.lat, x.lng]);
+}
+function moveCar(ll) {
+  const m = mk.car;
+  if (!ll) { if (!S.trip || !['aceptado', 'llego', 'en_viaje'].includes(S.trip.status)) { cancelAnimationFrame(CAR.anim); CAR.to = null; setMarker('car', null); } return; }
+  if (!m) { CAR.to = ll; setMarker('car', ll, 'c', 'Conductor'); return; }
+  if (CAR.to && CAR.to[0] === ll[0] && CAR.to[1] === ll[1]) return; // ya va hacia ahí
+  const cur = m.getLatLng(), from = [cur.lat, cur.lng], pts = [from, ...CAR.path, ll]; CAR.path = []; CAR.to = ll;
+  let tot = 0; for (let i = 1; i < pts.length; i++) tot += distKm(pts[i - 1], pts[i]);
+  if (tot < 0.002 || tot > 8 || document.hidden) { cancelAnimationFrame(CAR.anim); m.setLatLng(ll); return; }
+  animAlong(m, pts, Math.min(3500, Math.max(800, tot * 1000 * 10)));
+}
+function animAlong(m, pts, dur) {
+  cancelAnimationFrame(CAR.anim);
+  const seg = []; let tot = 0;
+  for (let i = 1; i < pts.length; i++) { const L = distKm(pts[i - 1], pts[i]); seg.push(L); tot += L; }
+  const t0 = performance.now();
+  const step = now => {
+    const f = Math.min(1, (now - t0) / dur), e = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+    let left = e * tot, i = 0;
+    while (i < seg.length - 1 && left > seg[i]) { left -= seg[i]; i++; }
+    const k = seg[i] ? Math.min(1, left / seg[i]) : 1, a = pts[i], b = pts[i + 1] || pts[i];
+    m.setLatLng([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
+    if (f < 1) CAR.anim = requestAnimationFrame(step);
+  };
+  CAR.anim = requestAnimationFrame(step);
+}
+/* Precarga las calles de la zona del viaje para que el mapa se vea aunque se vaya la señal */
+const warmed = new Set();
+function warmTiles(pts) {
+  pts = (pts || []).filter(Boolean);
+  if (!pts.length || !navigator.onLine || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+  const key = mapStyle + pts.map(p => p[0].toFixed(3) + p[1].toFixed(3)).join('|'); if (warmed.has(key)) return; warmed.add(key);
+  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]);
+  const s0 = Math.min(...la) - .004, n0 = Math.max(...la) + .004, w0 = Math.min(...lo) - .004, e0 = Math.max(...lo) + .004;
+  const tx = (lng, z) => Math.floor((lng + 180) / 360 * 2 ** z);
+  const ty = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+  const urls = [];
+  for (const z of [14, 15, 16]) for (let x = tx(w0, z); x <= tx(e0, z); x++) for (let y = ty(n0, z); y <= ty(s0, z); y++)
+    urls.push(mapStyle === 'sat' ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}` : `https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
+  const list = urls.slice(0, 90);
+  let i = 0; const next = () => { if (i >= list.length || !navigator.onLine) return; fetch(list[i++], { mode: 'cors' }).catch(() => {}).finally(next); };
+  for (let k = 0; k < 3; k++) next();
 }
 let quoteT = 0;
 function requote() {
@@ -892,7 +948,7 @@ function drawP() {
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
     clearMarkers(['o', 'd', 'car', 'route']);
-    setMarker('o', o, 'o', 'Origen'); setMarker('d', d, 'd', 'Destino'); setMarker('car', car, 'c', 'Conductor');
+    setMarker('o', o, 'o', 'Origen'); setMarker('d', d, 'd', 'Destino'); moveCar(car);
     dragPin('o', false); dragPin('d', false);
     if (t.status === 'aceptado' && car) setRoute(car, o, 'pick');
     else if (t.status === 'en_viaje') setRoute(car || o, d, 'go');
@@ -1194,19 +1250,73 @@ function watchDTrip() {
   ch.dtrip = sb.channel('dtrip-' + id).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: 'id=eq.' + id }, pl => apply(pl.new)).subscribe();
   timers.dtrip = setInterval(async () => { const { data } = await sb.from('trips').select('*').eq('id', id).maybeSingle(); if (data) apply(data); }, 15000);
 }
-let lastSent = 0;
+/* ===== GPS del conductor resistente a cortes de señal =====
+   Cada posición se guarda primero en el teléfono (cola en localStorage) y se manda a Supabase en lotes.
+   Si no hay señal, los puntos se acumulan y se envían todos juntos apenas vuelve internet. */
+const LS_GPSQ = LS_SAVED.split('-')[0] + '-gpscola';
+let lastSent = 0, gpsBusy = false, lastPt = null;
+const gpsQ = () => lsGet(LS_GPSQ, []);
+function queuePt(pt) {
+  let q = S.dTrip ? gpsQ() : []; // sin viaje activo solo importa la última posición
+  q.push(pt); if (q.length > 600) q = q.slice(-600);
+  try { localStorage.setItem(LS_GPSQ, JSON.stringify(q)); } catch (e) { /* almacenamiento lleno */ }
+}
+async function flushGps(force) {
+  if (gpsBusy || !S.session) return;
+  if (!navigator.onLine) { gpsNet(); return; }
+  const q = gpsQ(); if (!q.length) return;
+  if (!force && Date.now() - lastSent < 8000) return;
+  gpsBusy = true; lastSent = Date.now();
+  const batch = q.slice(0, 250), upTo = batch[batch.length - 1].ts;
+  let more = false;
+  try {
+    const { error } = await sb.rpc('push_track', { p_points: batch });
+    if (error && /aprobados|sesión/.test(error.message || '')) localStorage.removeItem(LS_GPSQ);
+    else if (error) throw error;
+    else { const rest = gpsQ().filter(x => x.ts > upTo); localStorage.setItem(LS_GPSQ, JSON.stringify(rest)); more = rest.length > 0; }
+  } catch (e) { console.warn('gps', e); } finally { gpsBusy = false; gpsNet(); }
+  if (more) setTimeout(() => flushGps(true), 400);
+}
+function gpsBox() { return '<div id="gpsq" class="cwarn" role="status" hidden></div>'; }
+function gpsNet() {
+  const el = $('#gpsq'); if (!el) return;
+  const n = gpsQ().length, off = !navigator.onLine;
+  el.hidden = !(off || n > 3);
+  el.innerHTML = off ? `<b>📡 Sin señal</b><span>Sigue manejando: tu recorrido se guarda en el teléfono (${n} ${n === 1 ? 'punto' : 'puntos'}) y se envía solo al volver la señal.</span>`
+    : `<b>📤 Enviando tu recorrido…</b><span>${n} puntos pendientes.</span>`;
+}
 function startGps() {
   if (S.watchId != null || !navigator.geolocation) return;
   S.watchId = navigator.geolocation.watchPosition(p => {
-    S.me = [p.coords.latitude, p.coords.longitude];
-    if (Date.now() - lastSent > 8000) {
-      lastSent = Date.now();
-      sb.from('drivers').update({ lat: S.me[0], lng: S.me[1], location_at: new Date().toISOString() }).eq('id', uid())
-        .then(({ error }) => { if (error) console.warn(error); });
+    const c = p.coords; S.me = [c.latitude, c.longitude];
+    if (!(c.accuracy > 150)) {
+      const pt = { lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), heading: c.heading == null || isNaN(c.heading) ? null : Math.round(c.heading),
+        speed: c.speed == null || isNaN(c.speed) ? null : +c.speed.toFixed(1), ts: Math.round(p.timestamp || Date.now()) };
+      if (!lastPt || distKm([lastPt.lat, lastPt.lng], [pt.lat, pt.lng]) > 0.008 || pt.ts - lastPt.ts > 10000) { lastPt = pt; queuePt(pt); }
+      flushGps();
     }
     if (S.view === 'd' && map) drawD();
   }, e => toast(e.code === 1 ? 'Activa el permiso de ubicación: los pasajeros necesitan verte en el mapa.' : 'No pudimos leer tu GPS.'),
   { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+setInterval(() => { if (S.watchId != null || gpsQ().length) flushGps(); }, 10000);
+/* Pantalla encendida durante el viaje (Wake Lock): si la pantalla se bloquea, iOS/Safari deja de mandar el GPS */
+let wakeL = null, wakeWarned = false, wakeFail = 0;
+async function syncWake() {
+  const want = !!(S.session && S.dTrip) && !document.hidden;
+  if (want && S.watchId == null) startGps();
+  if (!want) { if (wakeL) { const w = wakeL; wakeL = null; w.release().catch(() => {}); } return; }
+  if (wakeL) return;
+  if (!('wakeLock' in navigator)) {
+    if (!wakeWarned) { wakeWarned = true; setTimeout(() => toast('Deja la pantalla encendida durante el viaje para que el pasajero te vea en el mapa.'), 1500); }
+    return;
+  }
+  if (Date.now() - wakeFail < 30000) return;
+  try { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); }
+  catch (e) { // batería baja o el navegador no lo permite ahora: se reintenta en 30 s
+    wakeL = null; wakeFail = Date.now();
+    if (!wakeWarned) { wakeWarned = true; toast('Deja la pantalla encendida durante el viaje para que el pasajero te vea en el mapa.'); }
+  }
 }
 function stopGps() { if (S.watchId != null) navigator.geolocation.clearWatch(S.watchId); S.watchId = null; }
 async function loadBal() {
@@ -1355,6 +1465,7 @@ function dHTML() {
     const next = (env ? { aceptado: ['llego', 'Llegué a recoger'], llego: ['en_viaje', 'Ya tengo el pedido'], en_viaje: ['completado', 'Pedido entregado'] }
       : { aceptado: ['llego', 'Ya llegué'], llego: ['en_viaje', 'Iniciar viaje'], en_viaje: ['completado', 'Finalizar viaje'] })[t.status];
     const goTo = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
+    h += gpsBox(); setTimeout(gpsNet, 0); warmTiles([[t.origin_lat, t.origin_lng], [t.dest_lat, t.dest_lng]]);
     h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>
       ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
       ${refHTML(t)}${env ? pkgCard(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
@@ -1808,7 +1919,8 @@ function render() {
     tabsEl.innerHTML = t.map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}">${n}</button>`).join('');
   }
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
-  if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); return; }
+  if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
+  syncWake();
   if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
@@ -2304,10 +2416,12 @@ function catchUp() {
     enterView().catch(e => console.warn('catchUp', e));
   }, 800);
 }
-window.addEventListener('offline', setNet);
-window.addEventListener('online', () => { setNet(); toast('Volvió la conexión.', 'ok'); catchUp(); });
+window.addEventListener('offline', () => { setNet(); gpsNet(); });
+window.addEventListener('online', () => { setNet(); flushGps(true); toast('Volvió la conexión.', 'ok'); catchUp(); });
 document.addEventListener('visibilitychange', () => {
+  syncWake(); // el Wake Lock se suelta solo al salir de la app: se vuelve a pedir al regresar
   if (document.hidden) { hiddenAt = Date.now(); return; }
+  flushGps(true);
   if (hiddenAt && Date.now() - hiddenAt > 45000) catchUp();
   hiddenAt = 0;
 });
