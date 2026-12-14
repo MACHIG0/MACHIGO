@@ -1247,15 +1247,15 @@ async function lvNames(ids) {
   for (const p of data || []) { L.names[p.id] = p.full_name || ''; L.phones[p.id] = p.phone || ''; }
 }
 async function liveLoad() {
-  const L = S.live || (S.live = { drivers: {}, trips: {}, feed: [], names: {}, phones: {}, done: 0, earn: 0, focus: null });
+  const L = S.live || (S.live = { drivers: {}, trips: {}, feed: [], names: {}, phones: {}, avatars: {}, done: 0, earn: 0, focus: null });
   const [d, t, td] = await Promise.all([
-    sb.from('drivers').select('id, vehicle_type, vehicle_desc, plate, online, lat, lng, status, profiles(full_name, phone)').eq('status', 'aprobado'),
+    sb.from('drivers').select('id, vehicle_type, vehicle_desc, plate, online, lat, lng, status, profiles(full_name, phone, avatar_url)').eq('status', 'aprobado'),
     sb.from('trips').select('*').in('status', ACTIVE).order('created_at'),
     sb.from('trips').select('*').gte('created_at', todayStart()).order('created_at', { ascending: false }).limit(60)
   ]);
   if (d.error || t.error) toastErr(d.error || t.error);
   L.drivers = {};
-  for (const x of d.data || []) { L.drivers[x.id] = x; if (x.profiles) { L.names[x.id] = x.profiles.full_name || ''; L.phones[x.id] = x.profiles.phone || ''; } }
+  for (const x of d.data || []) { L.drivers[x.id] = x; if (x.profiles) L.avatars[x.id] = x.profiles.avatar_url || ''; if (x.profiles) { L.names[x.id] = x.profiles.full_name || ''; L.phones[x.id] = x.profiles.phone || ''; } }
   L.trips = Object.fromEntries((t.data || []).map(x => [x.id, x]));
   const today = td.data || [];
   await lvNames([...Object.values(L.trips), ...today].flatMap(x => [x.passenger_id, x.driver_id]));
@@ -1314,7 +1314,7 @@ function drawLive() {
   for (const d of Object.values(L.drivers)) {
     if (!d.online || d.lat == null) continue;
     const k = 'lv' + d.id; keep.push(k); pts.push([d.lat, d.lng]);
-    setMarker(k, [d.lat, d.lng], 'c', `${lvName(d.id, 'Conductor')} · ${d.plate} · ${busy.has(d.id) ? 'ocupado' : 'libre'}`);
+    drvMarker(k, [d.lat, d.lng], d, busy.has(d.id));
   }
   for (const t of Object.values(L.trips)) {
     const o = [t.origin_lat, t.origin_lng], de = [t.dest_lat, t.dest_lng], dr = L.drivers[t.driver_id];
@@ -1328,6 +1328,18 @@ function drawLive() {
   const f = L.focus && L.trips[L.focus];
   if (f) { map.setView(f.status === 'en_viaje' ? [f.dest_lat, f.dest_lng] : [f.origin_lat, f.origin_lng], 16); L.focus = null; lastFit = 'live'; }
   else fitOnce('live', pts.length ? pts : [C.center]);
+}
+// Marcador del conductor: foto pequeña (o iniciales) y su nombre debajo
+function drvMarker(key, ll, d, busy) {
+  const nm = lvName(d.id, 'Conductor'), av = S.live.avatars[d.id];
+  const html = `<div class="dpin${busy ? ' busy' : ''}"><span class="dav">${av ? `<img src="${esc(av)}" alt="">` : esc(initials(nm))}</span><b>${esc(first(nm))}</b></div>`;
+  const title = `${nm} · ${VEH[d.vehicle_type] || ''} ${d.plate} · ${busy ? 'ocupado' : 'libre'}`;
+  const m = mk[key];
+  if (m && m._h === html) { m.setLatLng(ll); return; }
+  if (m) map.removeLayer(m);
+  mk[key] = window.L.marker(ll, { icon: window.L.divIcon({ className: '', html, iconSize: [36, 36], iconAnchor: [18, 18] }), title, keyboard: false, zIndexOffset: 500 }).addTo(map);
+  mk[key]._h = html;
+  mk[key].bindTooltip(title, { direction: 'top', offset: [0, -20] });
 }
 function L_lines(lines) {
   return window.L.layerGroup(lines.map(([a, b, c]) => window.L.polyline([a, b], { color: c, weight: 4, opacity: .85, dashArray: '2 8', interactive: false }))).addTo(map);
