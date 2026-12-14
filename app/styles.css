@@ -453,3 +453,63 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 .pbar i{display:block;height:100%;background:linear-gradient(90deg,var(--pri),#10B981);border-radius:99px;transition:width .4s}
 .req.opt{color:var(--prit);background:var(--soft)}
 .veh button[disabled]{opacity:.5;cursor:not-allowed}
+/* ===== Premios: ruleta, MachiPuntos, cupones y anuncio ===== */
+.rwbar{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--sh1);text-align:left;font-size:15px}
+.rwbar .rwi b{font-family:'Space Grotesk',sans-serif;color:var(--prit)}
+.rwbar .rwi.fire b{color:#EA580C}
+.rwbar .rwgo{margin-left:auto;font-weight:700;color:var(--prit);white-space:nowrap}
+.rwbar.hot{background:linear-gradient(100deg,var(--acc-soft),var(--card) 70%);border-color:var(--acc)}
+.rwbar.hot .rwgo{color:light-dark(#92400E,var(--acc))}
+.cupchip{min-height:40px;font-weight:500}.cupchip b{color:var(--prit)}
+.rwdone{text-align:left;border-color:var(--acc);background:var(--acc-soft);gap:6px;font-size:15px}
+.rwdone small{font-weight:500;color:var(--mut)}
+.prem{gap:18px}
+.gst div.fire b{color:#EA580C}
+.gwheel{align-items:center;text-align:center}
+.gwheel h3{align-self:flex-start}
+.wheel{position:relative;width:min(300px,82vw);aspect-ratio:1;margin:4px auto 0}
+.wheel.sm{width:min(220px,60vw)}
+.wrot{width:100%;height:100%;will-change:transform;filter:drop-shadow(0 8px 18px rgba(6,78,59,.28))}
+.wrot svg{width:100%;height:100%;display:block}
+.wptr{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:28px solid var(--acc);z-index:2;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.whub{position:absolute;left:50%;top:50%;width:22%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:4px solid var(--acc);background:#fff;padding:6px;box-shadow:0 3px 10px rgba(0,0,0,.25);display:grid;place-items:center}
+.whub img{width:100%;height:100%}
+.whub:not(:disabled):hover{transform:translate(-50%,-50%) scale(1.06)}
+.whub:disabled{cursor:default}
+.gspin{max-width:320px}
+.gwait{display:flex;flex-direction:column;gap:2px}
+.gwait span{font-size:14px;color:var(--mut)}
+.gwait b{font:700 24px 'Space Grotesk',sans-serif;color:var(--prit);font-variant-numeric:tabular-nums}
+#gres{width:100%}
+#gres:empty{display:none}
+.gwin{background:var(--acc-soft);border-color:var(--acc);text-align:center;gap:10px}
+.gwin.nada{background:var(--soft);border-color:var(--line)}
+.code{font-family:'Space Grotesk',monospace;letter-spacing:.06em;background:var(--soft);padding:1px 8px;border-radius:8px;color:var(--prit)}
+.gbig{font:700 28px 'Space Grotesk',sans-serif;color:var(--prit)}
+.streak{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:14px;border-radius:14px;background:var(--soft)}
+.streak>div:first-child{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.streak.on{background:linear-gradient(100deg,#FFEDD5,#FEF3C7);color:#7C2D12}
+@media(prefers-color-scheme:dark){.streak.on{background:linear-gradient(100deg,#3B1D0A,#2E2508);color:#FED7AA}}
+.sdots{display:flex;gap:6px;flex:none}
+.sdots i{width:14px;height:14px;border-radius:50%;background:var(--line)}
+.sdots i.on{background:#EA580C;box-shadow:0 0 0 3px rgba(234,88,12,.18)}
+.grw.ok{border-color:var(--acc)}
+.glist{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;border:1px solid rgba(0,0,0,.15)}
+#fprize:has(select[name=kind] option[value=points]:checked) .ifc,#fprize:has(select[name=kind] option[value=nada]:checked) .ifc{display:none}
+#fprize:has(select[name=kind] option[value=coupon]:checked) .ifp,#fprize:has(select[name=kind] option[value=nada]:checked) .ifp{display:none}
+input[type=color]{min-height:48px;padding:4px}
+.pthumb{width:100%;max-height:220px;object-fit:cover;border-radius:12px}
+/* Anuncio "Novedades MachiGo" */
+.pmodal{position:fixed;inset:0;z-index:3000;background:rgba(2,20,14,.72);backdrop-filter:blur(3px);display:grid;place-items:center;padding:20px;animation:fadein .2s ease}
+.pmodal.out{opacity:0;transition:opacity .18s}
+.pbox{position:relative;width:min(400px,100%);max-height:calc(100dvh - 40px);overflow:auto;background:var(--card);border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.45);animation:pop .35s cubic-bezier(.3,1.4,.5,1)}
+.pimg{display:block;width:100%;max-height:44vh;object-fit:cover}
+.part{display:flex;justify-content:center;gap:14px;padding:34px 0 26px;font-size:52px;background:radial-gradient(circle at 50% 30%,#10B981,#065F46 70%)}
+.part span:nth-child(2){transform:translateY(-10px) scale(1.2)}
+.pbody{padding:20px 22px 22px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.pbody h2{font-size:26px}
+.ptag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:light-dark(#92400E,var(--acc))}
+.px{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:30px;line-height:1;display:grid;place-items:center;z-index:1}
+.px:hover{background:rgba(0,0,0,.75)}
+@media(prefers-reduced-motion:reduce){.pmodal,.pbox{animation:none}}

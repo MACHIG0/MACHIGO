@@ -569,14 +569,17 @@ async function loadAll() {
   const qv = new URLSearchParams(location.search).get('v');
   const adm = S.profile && S.profile.role === 'admin';
   if (qv === 'a' && adm) S.aTab = 'live';
-  S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
+  S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
+  if (G) G.checkin();
   await enterView();
+  if (G) setTimeout(() => G.promo(), 600);
 }
 async function enterView() {
   render();
   if (S.view === 'p') await loadPassenger();
   else if (S.view === 'd') await loadDriverView();
   else if (S.view === 'v') { if (V) await V.load(); }
+  else if (S.view === 'g') { if (G) await G.enter(); }
   else await loadAdmin();
 }
 
@@ -627,7 +630,7 @@ async function onTrip(t) {
   S.trip = { ...prev, ...t };
   if (t.status === 'completado') {
     unsub('trip'); unsub('tdrv');
-    S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name, driverP: S.tDriverP }; S.trip = null; S.stars = 0; S.sos = false;
+    S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name, driverP: S.tDriverP }; S.trip = null; if (G) G.load(); S.stars = 0; S.sos = false;
     sfx('ok');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
@@ -677,7 +680,7 @@ function requote() {
   quoteT = setTimeout(async () => {
     const { data, error } = await sb.rpc('quote_trip', {
       p_vehicle: S.veh, p_origin_lat: S.origin[0], p_origin_lng: S.origin[1],
-      p_dest_lat: S.dest[0], p_dest_lng: S.dest[1], p_code: S.code || null
+      p_dest_lat: S.dest[0], p_dest_lng: S.dest[1], p_code: S.code || null, p_service: S.svc === 'envio' ? 'envio' : 'viaje'
     });
     if (error) { toastErr(error); return; }
     S.quote = data;
@@ -845,7 +848,7 @@ function pHTML() {
       <div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === S.stars}" data-a="star" data-v="${n}" class="${n <= S.stars ? 'on' : ''}" aria-label="${n} ${n === 1 ? 'estrella' : 'estrellas'}">★</button>`).join('')}</div>
       <p class="mut small" aria-live="polite">${words[S.stars]}</p>
       <button type="button" class="btn" data-a="rate" ${S.stars ? '' : 'disabled'}>Enviar calificación</button>
-      <button type="button" class="btn3" data-a="skiprate">Ahora no</button></div></div>`;
+      <button type="button" class="btn3" data-a="skiprate">Ahora no</button></div>${G ? G.doneCard() : ''}</div>`;
   }
   if (S.trip) {
     const t = S.trip, d = S.tDriver, p = S.tDriverP;
@@ -891,7 +894,7 @@ function pHTML() {
   if (noMoto && S.veh === 'moto') S.veh = 'carro';
   const q = S.quote;
   const env = S.svc === 'envio';
-  let h = `<div class="pad"><div class="svc" role="group" aria-label="Tipo de servicio">
+  let h = `<div class="pad">${G ? `<div id="rwbar">${G.bar()}</div>` : ''}<div class="svc" role="group" aria-label="Tipo de servicio">
       <button type="button" data-a="svc" data-v="viaje" aria-pressed="${!env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/></svg><b>Viaje</b><small>Te llevamos</small></button>
       <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
     <div><h2>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
@@ -915,6 +918,7 @@ function pHTML() {
     <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></div>
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
+    ${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}
     <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (nightPct()) h += `<div class="cwarn" role="status"><b>🌙 Tarifa nocturna: +${nightPct()}%</b><span>${esc(nightTxt().replace(/^d/, "D"))} el precio sube un ${nightPct()}%. Ya está incluido en el precio que ves.</span></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
@@ -1223,13 +1227,15 @@ async function loadAdmin() {
   } else if (tab === 'sounds') {
     const { data, error } = await sb.from('honk_sounds').select('*').order('sort').order('created_at');
     if (error) toastErr(error); S.aHonks = data || []; S.honks = S.aHonks.filter(x => x.active);
+  } else if (G && G.ADMIN_TABS.some(t => t[0] === tab)) {
+    await G.loadAdmin(tab);
   } else if (tab === 'biz') {
     if (V) await V.loadAdmin();
   } else if (tab === 'visits') {
     const { data, error } = await sb.rpc('visit_stats', { p_days: 30 });
     if (error) toastErr(error); S.aVisits = data || null;
   } else if (tab === 'coupons') {
-    const { data, error } = await sb.from('coupons').select('*').order('created_at', { ascending: false });
+    const { data, error } = await sb.from('coupons').select('*').is('owner_id', null).order('created_at', { ascending: false });
     if (error) toastErr(error); S.aCoupons = data || [];
   } else if (tab === 'fares') {
     const [f, s] = await Promise.all([sb.from('fares').select('*'), sb.from('app_settings').select('*').eq('id', 1).maybeSingle()]);
@@ -1433,7 +1439,7 @@ async function downloadBackup(btn) {
   } catch (e) { toastErr(e); } finally { btn.disabled = false; btn.textContent = t; }
 }
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['fares', 'Tarifas'], ['trips', 'Viajes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ...(G ? G.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes']];
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (S.aTab === 'live') h += liveHTML();
   else if (S.aTab === 'visits') h += visitsHTML();
@@ -1502,6 +1508,8 @@ function aHTML() {
         <p class="mut small">${c.discount_type === 'pct' ? Number(c.value) + '%' : fx(c.value)} de descuento · ${c.vehicle === 'all' ? 'moto y carro' : 'solo ' + c.vehicle} · ${c.used_count}/${c.max_uses || '∞'} usos · ${c.per_user_limit} por persona${c.expires_on ? ' · vence ' + esc(c.expires_on) : ''}${c.first_trip_only ? ' · solo primer viaje' : ''}</p>
         <div class="row wrap2"><button type="button" class="btn3" data-a="ctog" data-v="${c.id}">${c.active ? 'Pausar' : 'Activar'}</button>
         <button type="button" class="btn3 danger" data-a="cdel" data-v="${c.id}">${S.confirm === 'c' + c.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">No hay cupones todavía.</p>'}</div>`;
+  } else if (G && G.ADMIN_TABS.some(t => t[0] === S.aTab)) {
+    h += G.adminHTML(S.aTab);
   } else if (S.aTab === 'biz') {
     h += V ? V.adminHTML() : '';
   } else if (S.aTab === 'fares') {
@@ -1586,6 +1594,7 @@ function render() {
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); return; }
   if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
+  else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
   else if (S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); drawLive(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } }
@@ -1598,6 +1607,7 @@ function viewKey() {
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
   if (S.view === 'v') return 'v-' + (V ? V.key() : '');
+  if (S.view === 'g') return 'g-' + (G ? G.key() : '');
   if (S.view === 'd') { const d = S.driver; return 'd-' + (!d ? 'reg' : d.status) + (S.dTrip ? S.dTrip.status : d && d.online ? 'on' : 'off'); }
   return 'a-' + S.aTab;
 }
@@ -1653,7 +1663,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'gps') useGps(true);
   else if (a === 'pick') { S.pick = v; renderPanel(); }
   else if (a === 'veh') { if (v === 'moto' && !motoOk(S.origin, S.dest)) { toast(NOMOTO); return; } S.veh = v; renderPanel(); requote(); }
-  else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); }
+  else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); requote(); }
   else if (a === 'qclear') {
     if (v === 'o') { S.oref = ''; S.oauto = false; } else { S.dref = ''; S.dauto = false; S.dest = null; S.quote = null; S.pick = 'dest'; if (map) setMarker('d', null); }
     render(); const i = $('#q-' + v); if (i) i.focus();
@@ -2035,6 +2045,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
     if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'a' && S.profile && S.profile.role === 'admin') { S.view = 'a'; S.aTab = 'live'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
     enterView();
@@ -2068,5 +2079,6 @@ setNet();
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
+const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();

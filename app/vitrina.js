@@ -398,7 +398,8 @@ function checkoutHTML() {
       <label>Dirección o referencia<input data-vf="destLabel" value="${esc(st.destLabel)}" maxlength="120" required placeholder="Ej. Barrio El Carmen, casa azul frente a la cancha"></label>
       <div class="chips">${['moto', 'carro'].map(v => `<button type="button" class="chip" data-a="vveh" data-v="${v}" aria-pressed="${st.veh === v}" ${v === 'moto' && vNoMoto(b) ? 'disabled' : ''}>${VEH[v]}</button>`).join('')}</div>
       ${vNoMoto(b) ? `<p class="small">🚗 ${NOMOTO.replace('servicio', 'delivery')}</p>` : ''}
-      <p class="small">${st.dest ? (q ? `Delivery: <b>${fx(q.total)}</b> (${bsf(q.total, q.bs_rate || rate())}) · ${Number(q.distance_km).toFixed(1).replace('.', ',')} km. Se lo pagas al conductor al recibir.` : 'Calculando el delivery…') : 'Toca “Usar mi ubicación” para calcular el delivery.'}</p>
+      <p class="small">${st.dest ? (q ? `Delivery: ${+q.discount ? `<s class="mut">${fx(q.price)}</s> ` : ''}<b>${fx(q.total)}</b> (${bsf(q.total, q.bs_rate || rate())}) · ${Number(q.distance_km).toFixed(1).replace('.', ',')} km. Se lo pagas al conductor al recibir.` : 'Calculando el delivery…') : 'Toca “Usar mi ubicación” para calcular el delivery.'}</p>
+      ${vCupHTML()}
       <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
   }
   h += `<h3>¿Cómo le pagas a ${esc(b.name)}?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'pago_movil' || pm).map(([k, n]) => `<button type="button" class="chip" data-a="vpay" data-v="${k}" aria-pressed="${st.pay === k}">${n}</button>`).join('')}</div>`;
@@ -412,13 +413,24 @@ function checkoutHTML() {
 }
 let quoteT = 0;
 const vNoMoto = b => !!(b && st.dest && !motoOk(b.lat != null ? [b.lat, b.lng] : null, st.dest));
+// Cupones propios que sirven para el delivery (de la ruleta o de los MachiPuntos)
+const vCups = () => ((S.rw && S.rw.coupons) || []).filter(c => c.service !== 'viaje' && (c.vehicle === 'all' || c.vehicle === st.veh));
+function vCupHTML() {
+  const L = vCups(); if (!L.length && !st.code) return '';
+  const off = c => c.type === 'pct' ? (+c.value === 100 ? 'Gratis' : Number(c.value) + '%') : fx(c.value);
+  return `<div><p class="small" style="font-weight:600">🎟️ Usa un cupón en el delivery</p><div class="chips">
+    <button type="button" class="chip" data-a="vcup" data-v="" aria-pressed="${!st.code}">Sin cupón</button>
+    ${L.map(c => `<button type="button" class="chip" data-a="vcup" data-v="${esc(c.code)}" aria-pressed="${st.code === c.code}"><b>${esc(off(c))}</b> · ${esc(c.title)}</button>`).join('')}</div>
+    ${st.code && st.quote && +st.quote.discount ? `<p class="ok">Ahorras ${fx(st.quote.discount)} en el delivery</p>` : ''}</div>`;
+}
 function requoteDel() {
   clearTimeout(quoteT); st.quote = null;
   const b = st.biz; if (!b || !st.dest || b.lat == null) return;
   if (st.veh === 'moto' && vNoMoto(b)) st.veh = 'carro';
   quoteT = setTimeout(async () => {
-    const { data, error } = await sb.rpc('quote_trip', { p_vehicle: st.veh, p_origin_lat: b.lat, p_origin_lng: b.lng, p_dest_lat: st.dest[0], p_dest_lng: st.dest[1], p_code: null });
+    const { data, error } = await sb.rpc('quote_trip', { p_vehicle: st.veh, p_origin_lat: b.lat, p_origin_lng: b.lng, p_dest_lat: st.dest[0], p_dest_lng: st.dest[1], p_code: st.code || null, p_service: 'envio' });
     if (error) { toastErr(error); return; }
+    if (st.code && data.coupon_error) { toast(data.coupon_error, 'err'); st.code = ''; }
     st.quote = data; if (st.checkout) rr();
   }, 200);
 }
@@ -434,12 +446,14 @@ async function placeOrder() {
   const { data, error } = await sb.rpc('place_order', {
     p_business: b.id, p_items: L.map(l => ({ id: l.p.id, qty: l.q })), p_fulfillment: st.ful, p_vehicle: st.veh,
     p_dest_lat: st.dest ? st.dest[0] : null, p_dest_lng: st.dest ? st.dest[1] : null, p_dest_label: st.destLabel || null,
-    p_phone: phone || null, p_pay: st.pay, p_delivery_pay: st.ful === 'delivery' ? st.dpay : null, p_notes: st.notes || null
+    p_phone: phone || null, p_pay: st.pay, p_delivery_pay: st.ful === 'delivery' ? st.dpay : null, p_notes: st.notes || null,
+    p_code: st.ful === 'delivery' && st.code ? st.code : null
   });
   st.busy = false;
   if (error) { toastErr(error); rr(); return; }
   sfx('ok'); toast(`¡Pedido #${data} enviado! Te avisamos cuando ${b.name} lo confirme.`, 'ok');
   cart = { biz: null, items: {} }; saveCart(); st.checkout = false; st.notes = '';
+  if (st.code) { if (S.code === st.code) S.code = S.codeInput = ''; st.code = ''; }
   st.tab = 'orders'; goTop(); await loadOrders(); rr();
 }
 
@@ -748,6 +762,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'vplus' || a === 'vminus') addToCart(+v, a === 'vplus' ? 1 : -1);
   else if (a === 'vcheckout') {
     st.checkout = true; goTop();
+    if (!st.code && S.code && vCups().some(c => c.code === S.code)) st.code = S.code;
     if (!st.dest && S.origin) { st.dest = S.origin; st.destLabel = st.destLabel || S.oref || ''; }
     if (!st.biz.delivery || st.biz.lat == null) st.ful = 'retiro';
     rr(); requoteDel();
@@ -756,6 +771,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'vful') { st.ful = v; rr(); }
   else if (a === 'vveh') { if (v === 'moto' && vNoMoto(st.biz)) { toast(NOMOTO.replace('servicio', 'delivery')); return; } st.veh = v; rr(); requoteDel(); }
   else if (a === 'vpay') { st.pay = v; rr(); }
+  else if (a === 'vcup') { st.code = v || ''; rr(); requoteDel(); }
   else if (a === 'vgps') {
     b.textContent = 'Ubicando…';
     try {
