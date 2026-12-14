@@ -644,7 +644,7 @@ function aEditHTML(b, malls) {
       <button class="btn">Guardar cambios</button></form></div>`;
 }
 function adminHTML() {
-  const s = set(), F = st.aFilter;
+  const s = set(), F = st.aFilter, adm = S.profile && S.profile.role === 'admin';
   const L = st.aBiz.filter(b => F === 'todos' || (F === 'malls' ? b.is_mall : F === 'completo' ? isFull(b) : b.status === F));
   const cnt = k => st.aBiz.filter(b => b.status === k).length;
   const malls = st.aBiz.filter(b => b.is_mall);
@@ -654,11 +654,11 @@ function adminHTML() {
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}</p>
-      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
-        ${b.is_mall ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
+      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+        ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
         <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
-        <button type="button" class="btn3 danger" data-a="vadel" data-v="${b.id}">${st.aConfirm === b.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div>
+        ${adm ? `<button type="button" class="btn3 danger" data-a="vadel" data-v="${b.id}">${st.aConfirm === b.id ? '¿Seguro? Borrar' : 'Borrar'}</button>` : ''}</div>
       ${st.aEdit === b.id ? aEditHTML(b, malls) : ''}
       ${st.aOwner === b.id ? `<form id="vaowner" class="fadd" data-id="${b.id}"><label>Correo de la cuenta MachiGo del dueño<input name="email" type="email" placeholder="Vacío para quitar el dueño"></label><button class="btn2">Guardar</button></form>` : ''}</div>`).join('') || '<p class="mut">No hay negocios aquí.</p>'}</div>
     <form id="vanew" class="card list"><h3>Agregar negocio o centro comercial</h3>
@@ -671,13 +671,13 @@ function adminHTML() {
       <p class="mut small">Si estás en el local, toca “Estoy aquí”. También puedes copiar las coordenadas de Google Maps (mantén presionado el sitio).</p>
       <label>Nota de fuente (opcional)<input name="source_note" maxlength="200" placeholder="Información pública en Instagram"></label>
       <button class="btn">Agregar (queda activo, plan gratis)</button></form>
-    <form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
+    ${!adm ? '' : `<form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
       <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.5" min="0" value="${s.biz_price ?? 15}"></label>
       <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
       <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 30}"></label></div>
       <label>Telegram de atención al cliente (usuario, sin @)<input name="mg_telegram" maxlength="33" value="${esc(s.mg_telegram)}" placeholder="MachiGoAyuda"></label>
       <label>WhatsApp de MachiGo (opcional)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
-      <button class="btn">Guardar</button></form>`;
+      <button class="btn">Guardar</button></form>`}`;
 }
 
 /* ---------- Eventos ---------- */
