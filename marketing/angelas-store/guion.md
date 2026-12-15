@@ -5,32 +5,32 @@ Precios reales de su catálogo (15/12/2026); confirmarlos con Angela antes de pu
 compacto Nailen $1,80 · corrector Miss Betty $2,00 · labial matte efecto terciopelo $1,30 · delineador retráctil $1,80 · Tinta Magic $1,80 = **$8,70**.
 El delivery se paga aparte, así que no se dice "todo a tu puerta por $8,70".
 
-## Guion para la voz en off
+## Guion para la voz en off (versión 2)
 
 > ¿Sabías que con menos de diez dólares te armas un kit de maquillaje completo?
 >
-> Mira: el polvo compacto… un dólar con ochenta.
+> Sí, completo. Mira:
 >
-> El corrector… dos dólares.
+> El polvo compacto… un dólar con ochenta.
 >
-> El labial matte que no se transfiere… un dólar con treinta.
+> El corrector… dos.
 >
-> El delineador… un dólar con ochenta.
+> El labial matte, de los que no se transfieren… uno con treinta.
 >
-> Y la tinta para los labios… un dólar con ochenta.
+> El delineador… uno con ochenta.
 >
-> Total: ocho dólares con setenta… y todavía te sobra.
+> Y la tinta de labios… uno con ochenta.
 >
-> Todo eso está en Angelas Store, y lo pides por la Vitrina de MachiGo sin salir de tu casa.
+> Ocho dólares con setenta… y todavía te sobra para el pasaje.
 >
-> Comenta KIT si ya te lo estás armando.
+> Todo de Angelas Store, en la Vitrina de MachiGo: lo pides desde tu cama y te llega a la puerta.
 >
-> Y si no me crees, haz la cuenta tú misma:
+> Así que la próxima vez que alguien te diga que arreglarse es caro, respóndele:
 
 ## Imágenes
 - Gancho: "¿UN KIT COMPLETO POR MENOS DE $10? 💄" y una cesta rosada vacía.
 - Cada producto (su foto real) cae en la cesta con su precio, y un contador arriba va sumando: $1,80 → $3,80 → $5,10 → $6,90 → $8,70.
 - "Total $8,70" con un sello, y "¡Te sobra!" con 💸.
 - La tienda real en la Vitrina, el kit agregado al pedido y "Sin salir de tu casa 🛵".
-- "Comenta KIT 👇".
+- "Respóndele:" con una burbuja de chat, que lleva justo al gancho del principio.
 - Final: la cesta vacía con el contador en $0, igual que el principio, para el bucle.
