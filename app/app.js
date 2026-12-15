@@ -11,7 +11,7 @@ const fx = n => '$' + Number(n || 0).toFixed(2);
 const bsf = (n, rate) => 'Bs ' + (Number(n || 0) * Number(rate || 0)).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const kmf = n => Number(n || 0).toFixed(1).replace('.', ',') + ' km';
 const VEH = { moto: 'Moto', carro: 'Carro' };
-const PAY = { efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', pago_movil: 'Pago Móvil' };
+const PAY = { efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', pago_movil: 'Pago Móvil', zelle: 'Zelle' };
 const ST = { buscando: 'Buscando conductor', aceptado: 'Conductor en camino', llego: 'Conductor llegó', en_viaje: 'En viaje', completado: 'Completado', cancelado: 'Cancelado' };
 const ACTIVE = ['buscando', 'aceptado', 'llego', 'en_viaje'];
 const ICON = {
@@ -388,6 +388,27 @@ function readPM(F, pre) {
   if (!/^04\d{9}$/.test(phone)) throw new Error('El teléfono del Pago Móvil debe ser como 0412-1234567.');
   if (!/^\d{5,10}$/.test(num)) throw new Error('Revisa el número de cédula del Pago Móvil.');
   return { bank, phone, id: String(F.get(pre + '_kind') || 'V') + '-' + num };
+}
+// Zelle: correo o teléfono (EE. UU.) + titular
+function zelleFields(pre, v) {
+  return `<div class="grid2"><label>Correo o teléfono de Zelle<input name="${pre}_zid" maxlength="80" value="${esc(v.id || '')}" placeholder="correo@ejemplo.com" autocomplete="off" autocapitalize="off"></label>
+    <label>Titular de la cuenta<input name="${pre}_zname" maxlength="80" value="${esc(v.name || '')}" placeholder="Nombre como aparece en Zelle"></label></div>`;
+}
+function readZelle(F, pre) {
+  let id = String(F.get(pre + '_zid') || '').trim(); const name = String(F.get(pre + '_zname') || '').trim().replace(/[<>]/g, '');
+  if (!id && !name) return null;
+  if (/@/.test(id)) { id = id.toLowerCase(); if (!/^[^@\s<>]{1,64}@[^@\s<>]+\.[^@\s<>]{2,}$/.test(id)) throw new Error('Revisa el correo de Zelle.'); }
+  else { const plus = id.startsWith('+'); id = id.replace(/\D/g, ''); if (!/^\d{10,13}$/.test(id)) throw new Error('Escribe el correo de Zelle o un teléfono de 10 dígitos.'); if (plus) id = '+' + id; }
+  if (name.length < 2) throw new Error('Escribe el nombre del titular de Zelle.');
+  return { id, name };
+}
+const zelleOf = x => x && x.zelle_id && x.zelle_name ? { id: x.zelle_id, name: x.zelle_name } : null;
+function zelleBox(title, v, amountUsd, extra) {
+  return `<div class="pm"><p style="font-weight:700">${title}</p>
+    <div class="pmrow"><span>Zelle</span><b>${esc(v.id)}</b>${copyBtn(v.id, 'Zelle')}</div>
+    <div class="pmrow"><span>Titular</span><b>${esc(v.name)}</b>${copyBtn(v.name, 'titular')}</div>
+    ${amountUsd != null ? `<div class="pmrow tot"><span>Monto</span><b>${fx(amountUsd)}</b>${copyBtn(Number(amountUsd).toFixed(2), 'monto')}</div>` : ''}
+    ${extra || ''}</div>`;
 }
 const copyBtn = (v, label) => `<button type="button" class="copy" data-a="copy" data-v="${esc(v)}" aria-label="Copiar ${label}">Copiar</button>`;
 function pmBox(title, v, amountUsd, rateBs, extra) {
@@ -1140,6 +1161,9 @@ function pHTML() {
     if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
       ? pmBox('Paga por Pago Móvil al conductor', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
       : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
+    if (t.payment_method === 'zelle' && d) h += zelleOf(d)
+      ? zelleBox('Paga por Zelle al conductor', zelleOf(d), t.total, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
+      : '<p class="note">Pídele al conductor sus datos de Zelle.</p>';
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>'
@@ -1439,6 +1463,10 @@ function debtCard(d) {
   h += `<details class="card" id="pmacc" ${has ? '' : 'open'}><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Pago Móvil ${has ? '<span class="badge">listo</span>' : '<span class="badge w">falta</span>'}</summary>
     <p class="mut small">Los pasajeros que elijan Pago Móvil verán estos datos para pagarte.</p>
     <form id="fpm" class="list">${pmFields('pm', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, true)}<button class="btn2">Guardar Pago Móvil</button></form></details>`;
+  const hasZ = !!zelleOf(d);
+  h += `<details class="card" id="zlacc"><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Zelle ${hasZ ? '<span class="badge">listo</span>' : '<span class="badge w">opcional</span>'}</summary>
+    <p class="mut small">Los pasajeros que elijan Zelle verán estos datos para pagarte en dólares.</p>
+    <form id="fzl" class="list">${zelleFields('zl', { id: d.zelle_id, name: d.zelle_name })}<button class="btn2">Guardar Zelle</button>${hasZ ? '<button type="button" class="btn3" data-a="nozelle">Quitar mi Zelle</button>' : ''}</form></details>`;
   return h;
 }
 function uniCard(d) {
@@ -2156,6 +2184,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'push') enablePush('ask');
   else if (a === 'logout') { await disablePush(); S.pushOn = false; await sb.auth.signOut(); }
+  else if (a === 'nozelle') { const { error } = await sb.from('drivers').update({ zelle_id: null, zelle_name: null }).eq('id', uid()); if (error) toastErr(error); else { Object.assign(S.driver, { zelle_id: null, zelle_name: null }); toast('Zelle quitado.', 'ok'); render(); } }
   else if (a === 'copy') {
     try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }
   }
@@ -2438,6 +2467,13 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.from('drivers').update({ pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id }).eq('id', uid());
     lock(false);
     if (error) toastErr(error); else { Object.assign(S.driver, { pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id }); toast('Pago Móvil guardado.', 'ok'); render(); }
+  } else if (f.id === 'fzl') {
+    let z;
+    try { z = readZelle(F, 'zl'); if (!z) throw new Error('Escribe tu correo o teléfono de Zelle y el titular.'); } catch (err) { toast(err.message, 'err'); return; }
+    lock(true);
+    const { error } = await sb.from('drivers').update({ zelle_id: z.id, zelle_name: z.name }).eq('id', uid());
+    lock(false);
+    if (error) toastErr(error); else { Object.assign(S.driver, { zelle_id: z.id, zelle_name: z.name }); toast('Zelle guardado.', 'ok'); render(); }
   } else if (f.id === 'fpay') {
     lock(true);
     const { error } = await sb.rpc('report_payment', { p_amount: parseFloat(F.get('amount')), p_reference: val('reference') });
@@ -2522,7 +2558,7 @@ setNet();
 /* ================= Vitrina (vitrina.js) ================= */
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
-  pmFields, readPM, pmBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
+  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();

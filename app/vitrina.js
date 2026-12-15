@@ -2,7 +2,7 @@
 // app.js llama a window.MGV(api) y usa lo que devuelve.
 window.MGV = function (M) {
 'use strict';
-const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, motoOk, NOMOTO } = M;
+const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, motoOk, NOMOTO } = M;
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 const set = () => S.settings || {};
 const CAT = {
@@ -171,7 +171,7 @@ async function loadMine() {
   if (st.mine) subBizOrders(); else unsub('vbiz');
 }
 async function loadOrders() {
-  const { data, error } = await sb.from('orders').select('*, order_items(*), businesses(id, name, phone, logo_url, category, pm_bank, pm_phone, pm_id)')
+  const { data, error } = await sb.from('orders').select('*, order_items(*), businesses(id, name, phone, logo_url, category, pm_bank, pm_phone, pm_id, zelle_id, zelle_name)')
     .eq('customer_id', uid()).order('created_at', { ascending: false }).limit(30);
   if (error) { toastErr(error); return; }
   // Avisa de los cambios de estado (llegue por tiempo real o por la revisión periódica)
@@ -404,7 +404,7 @@ function checkoutHTML() {
   if (!canDel && del) st.ful = 'retiro';
   if (st.veh === 'moto' && vNoMoto(b)) st.veh = 'carro';
   if (!canPick && !del) st.ful = 'delivery';
-  const pm = pmOf(b), q = st.quote;
+  const pm = pmOf(b), zl = zelleOf(b), q = st.quote;
   let h = `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button><h2>Tu pedido en ${esc(b.name)}</h2>
     <div class="card">${L.map(({ p, q: n }) => `<div class="row between vline"><span><b>${n}×</b> ${esc(p.name)}</span><span class="vqty sm"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></span><b>${fx(n * p.price)}</b></div>`).join('')}
     <div class="sum"><div><span>Productos</span><b>${fx(sub)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(sub, rate())}</span></div></div></div>
@@ -420,9 +420,10 @@ function checkoutHTML() {
       ${vCupHTML()}
       <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
   }
-  h += `<h3>¿Cómo le pagas a ${esc(b.name)}?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'pago_movil' || pm).map(([k, n]) => `<button type="button" class="chip" data-a="vpay" data-v="${k}" aria-pressed="${st.pay === k}">${n}</button>`).join('')}</div>`;
+  h += `<h3>¿Cómo le pagas a ${esc(b.name)}?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => (k !== 'pago_movil' || pm) && (k !== 'zelle' || zl)).map(([k, n]) => `<button type="button" class="chip" data-a="vpay" data-v="${k}" aria-pressed="${st.pay === k}">${n}</button>`).join('')}</div>`;
   if (st.pay === 'pago_movil' && pm) h += pmBox(`Pago Móvil de ${esc(b.name)}`, pm, sub, rate(), '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale el comprobante por WhatsApp.</p>');
-  else if (st.pay !== 'pago_movil') h += `<p class="mut small">${st.ful === 'delivery' ? 'El repartidor paga los productos en el negocio y tú se los pagas al recibir, junto con el delivery.' : 'Pagas al retirar en la tienda.'}</p>`;
+  else if (st.pay === 'zelle' && zl) h += zelleBox(`Zelle de ${esc(b.name)}`, zl, sub, '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale el comprobante por WhatsApp.</p>');
+  else if (st.pay !== 'pago_movil' && st.pay !== 'zelle') h += `<p class="mut small">${st.ful === 'delivery' ? 'El repartidor paga los productos en el negocio y tú se los pagas al recibir, junto con el delivery.' : 'Pagas al retirar en la tienda.'}</p>`;
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
     <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido · ${fx(sub)}</button>
@@ -490,11 +491,12 @@ function ordersHTML() {
       en_camino: 'Un conductor MachiGo lo lleva a tu casa.', entregado: '', cancelado: '', rechazado: o.reject_reason ? 'Motivo: ' + o.reject_reason : ''
     }[o.status];
     const pm = o.pay_method === 'pago_movil' && OPEN.includes(o.status) && o.status !== 'nuevo' ? pmOf(b) : null;
+    const zl = o.pay_method === 'zelle' && OPEN.includes(o.status) && o.status !== 'nuevo' ? zelleOf(b) : null;
     const r = st.rateFor[o.id] || 0;
     return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
       ${msg ? `<p class="small">${esc(msg)}</p>` : ''}${itemsHTML(o)}
       <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
-      ${pm ? pmBox('Págale al negocio por Pago Móvil', pm, o.subtotal, o.bs_rate) : ''}
+      ${pm ? pmBox('Págale al negocio por Pago Móvil', pm, o.subtotal, o.bs_rate) : ''}${zl ? zelleBox('Págale al negocio por Zelle', zl, o.subtotal) : ''}
       <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
       ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina MachiGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
       ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
@@ -612,6 +614,8 @@ function infoHTML() {
     <label class="chk"><input type="checkbox" name="pickup" ${b.pickup ? 'checked' : ''}> Se puede retirar en la tienda</label>
     <p style="font-weight:600">Pago Móvil del negocio</p><p class="mut small">Para que tus clientes te paguen directo. MachiGo no cobra comisión por tus ventas.</p>
     ${pmFields('bpm', { bank: b.pm_bank, phone: b.pm_phone, id: b.pm_id }, false)}
+    <p style="font-weight:600">Zelle del negocio (opcional)</p><p class="mut small">Si recibes pagos en dólares por Zelle, tus clientes podrán elegirlo. Déjalo vacío si no lo usas.</p>
+    ${zelleFields('bzl', { id: b.zelle_id, name: b.zelle_name })}
     <button class="btn">Guardar datos</button></form>`;
 }
 function planHTML() {
@@ -925,7 +929,7 @@ panel.addEventListener('submit', async e => {
       if (phone && !/^04\d{9}$/.test(phone)) throw new Error('Escribe el WhatsApp como 0414-1234567.');
       const cat = val('catalog_url');
       if (cat && !/^https:\/\//.test(cat)) throw new Error('El enlace del catálogo debe empezar por https://');
-      const pm = readPM(F, 'bpm');
+      const pm = readPM(F, 'bpm'), zl = readZelle(F, 'bzl');
       const d = [0, 1, 2, 3, 4, 5, 6].filter(i => F.get('d' + i));
       if (d.length && val('o') === val('c')) throw new Error('La hora de abrir y de cerrar no pueden ser iguales.');
       lock(true);
@@ -933,7 +937,8 @@ panel.addEventListener('submit', async e => {
         name: val('name'), category: val('category'), mall_id: val('mall') ? +val('mall') : null, description: val('description') || null,
         address: val('address') || null, phone: phone || null, instagram: igClean(val('instagram')) || null, catalog_url: cat || null,
         hours: d.length ? { d, o: val('o'), c: val('c') } : {}, delivery: !!F.get('delivery'), pickup: !!F.get('pickup'),
-        pm_bank: pm ? pm.bank : null, pm_phone: pm ? pm.phone : null, pm_id: pm ? pm.id : null
+        pm_bank: pm ? pm.bank : null, pm_phone: pm ? pm.phone : null, pm_id: pm ? pm.id : null,
+        zelle_id: zl ? zl.id : null, zelle_name: zl ? zl.name : null
       }, 'Datos guardados.');
       lock(false);
     } else if (f.id === 'vprod') {
