@@ -44,23 +44,28 @@ Reglas de contenido (siempre):
 
 ---
 
-## Guiones listos para grabar (≈30 s cada uno)
+## Guiones listos para grabar (≈30 s, con CIERRE EN BUCLE)
+
+Cómo funciona el bucle: la última frase queda "abierta" y se completa con la primera frase del video.
+Cuando el video vuelve a empezar, suena como una sola idea y mucha gente lo ve 2 o 3 veces sin darse cuenta (eso sube el alcance).
+- El "Comenta ___" va ANTES del final, no al final.
+- La última frase termina en ":" y sin pausa; el video se corta justo ahí (sin música que se apague, sin tarjeta final).
+- La última imagen es igual a la primera (mismo fondo y texto), así el salto no se nota.
 
 ### G1 · Fórmula 3 — Pasajeros (MachiGo)
 Si vas a agarrar un mototaxi esta noche en Machiques, primero mira este video.
 Con MachiGo, antes de que llegue, ya sabes quién te va a buscar: ves su foto, su placa y su calificación.
-Ves el precio antes de pedir, así nadie te cobra de más.
-Y en el mapa ves por dónde viene.
-Pagas en efectivo o pago móvil.
-Comenta MOTO y te mando el enlace.
+Ves el precio antes de pedir, así nadie te cobra de más, y en el mapa ves por dónde viene.
+Pagas en efectivo o pago móvil. Comenta MOTO y te mando el enlace.
+Y acuérdate: (→ vuelve a "Si vas a agarrar un mototaxi…")
 
 ### G2 · Fórmula 4 — Conductores (MachiGo)
 Si tuviera que empezar de cero como mototaxista en Machiques, estas son las 3 cosas que haría.
 Uno: tener mis papeles al día y mi casco, siempre.
-Dos: no quedarme parado en la esquina esperando: conectarme a MachiGo y que los viajes me lleguen al teléfono.
+Dos: no quedarme parado en la esquina: conectarme a MachiGo y que los viajes me lleguen al teléfono.
 Tres: cuidar mis estrellas, porque los clientes ven mi calificación.
-Si quieres trabajar con tu moto o tu carro, regístrate en MachiGo, en la parte de Conductor.
-Comenta CONDUCTOR y te mando el enlace.
+Regístrate en MachiGo, en Conductor. Comenta CONDUCTOR y te mando el enlace.
+Por eso te lo repito: (→ vuelve a "Si tuviera que empezar de cero…")
 
 ### G3 · Fórmula 2 — Negocios (MachiGo / VillaGo)
 ¿Cuál es la diferencia entre un negocio que vende y uno que no?
@@ -68,17 +73,18 @@ Que al que vende, el cliente lo encuentra desde el teléfono.
 En la Vitrina de MachiGo tu negocio aparece gratis, con tu foto, tu horario, tu WhatsApp y tu ubicación.
 Y si quieres recibir pedidos, subes tu catálogo y un conductor MachiGo lo lleva hasta la casa del cliente.
 Comenta NEGOCIO y te explico cómo entrar gratis.
+Así que la próxima vez que te pregunten: (→ vuelve a "¿Cuál es la diferencia…?")
 
 ### G4 · Fórmula 1 — Pasajeros (VillaGo)
 ¿Qué es mejor en Villa del Rosario: caminar con este sol… o pedir tu moto desde el teléfono?
 Con VillaGo pides tu viaje en moto o en carro, y ves el precio antes de pedir.
 Una carrera corta en moto, hasta 6 kilómetros, cuesta un dólar con cincuenta.
-Pagas en efectivo o pago móvil.
-Comenta VILLA y te paso la app.
+Pagas en efectivo o pago móvil. Comenta VILLA y te paso la app.
+Entonces, dime tú: (→ vuelve a "¿Qué es mejor…?")
 
 ### G5 · Fórmula 5 — Envíos (MachiGo)
 ¿Sabías que puedes mandar algo de un lado a otro de Machiques sin salir de tu casa?
 Comida, un paquete, unos documentos… lo pides en MachiGo como un envío.
 Un conductor lo recoge y lo entrega, y tú ves el precio antes de pedir.
-Delivery las 24 horas, si nuestros conductores están disponibles.
-Comenta ENVÍO y te mando el enlace.
+Delivery las 24 horas, si nuestros conductores están disponibles. Comenta ENVÍO y te mando el enlace.
+Y pregúntale a tu familia: (→ vuelve a "¿Sabías que…?")
