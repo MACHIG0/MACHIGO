@@ -738,14 +738,22 @@ function resetAll() {
   Object.assign(S, { profile: null, driver: null, trip: null, dTrip: null, done: null, origin: null, dest: null, quote: null, history: [], open: [], view: 'p' });
   if (map) clearMarkers();
 }
+/* ===== Cédula de identidad (solo la ven la persona y el administrador) ===== */
+const cedField = req => `<label>Cédula de identidad<span class="row" style="gap:8px"><select name="ced_l" aria-label="Nacionalidad" style="flex:none;width:76px"><option>V</option><option>E</option></select><input name="cedula" inputmode="numeric" ${req ? 'required' : ''} maxlength="11" pattern="[0-9.]{6,11}" placeholder="12345678" autocomplete="off" style="flex:1"></span><span class="mut small" style="font-weight:400">Solo la ve el administrador. No se muestra a conductores ni pasajeros.</span></label>`;
+function cedCard() {
+  if (!S.cedLoaded) return '';
+  if (S.cedula) return `<div class="card soft"><p><b>🪪 Cédula</b> ${esc(S.cedula)} <span class="ok">✓ Perfil verificado</span></p><p class="mut small">Solo la ve el administrador. Si hay un error, escríbele para corregirla.</p></div>`;
+  return `<form id="fced" class="card soft list"><p><b>🪪 Verifica tu perfil</b> <span class="req opt">Opcional</span></p><p class="mut small">Agrega tu cédula para terminar de verificar tu perfil.</p>${cedField(true)}<button class="btn2">Guardar cédula</button></form>`;
+}
 async function loadAll() {
   const id = uid();
-  const [p, d, f, s, pl] = await Promise.all([
+  const [p, d, f, s, pl, ced] = await Promise.all([
     sb.from('profiles').select('*').eq('id', id).maybeSingle(),
     sb.from('drivers').select('*').eq('id', id).maybeSingle(),
     sb.from('fares').select('*'),
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-    sb.from('places').select('id, name, kind, lat, lng').eq('active', true).limit(1000)
+    sb.from('places').select('id, name, kind, lat, lng').eq('active', true).limit(1000),
+    sb.from('identity_docs').select('cedula').eq('user_id', id).maybeSingle()
   ]);
   sb.from('businesses').select('name, lat, lng, is_mall').eq('status', 'activo').not('lat', 'is', null).limit(1000)
     .then(({ data }) => { S.bizPlaces = (data || []).map(b => ({ name: b.name, kind: b.is_mall ? 'Centro comercial' : 'Negocio', lat: b.lat, lng: b.lng })); });
@@ -753,6 +761,7 @@ async function loadAll() {
     .then(({ data }) => { S.honks = data || []; });
   if (p.error) { toastErr(p.error); }
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
+  S.cedula = ced.data ? ced.data.cedula : null; S.cedLoaded = !ced.error;
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
@@ -1197,6 +1206,7 @@ function accountHTML() {
       <label>Teléfono<input name="phone" type="tel" value="${esc(p.phone)}" maxlength="20" placeholder="0414-1234567"></label>
       <button class="btn2">Guardar</button>
     </form>
+    ${cedCard()}
     ${pushRow()}
     <div class="row between"><div><p style="font-weight:600">Sonidos</p><p class="mut small">Un toque suave al usar los botones.</p></div>
       <button type="button" class="switch" role="switch" aria-checked="${soundOn}" aria-label="Sonidos" data-a="sound"></button></div>
@@ -1553,6 +1563,8 @@ async function loadAdmin() {
     const { data, error } = await sb.from('coupons').select('*').is('owner_id', null).order('created_at', { ascending: false });
     if (error) toastErr(error); S.aCoupons = data || [];
     if (isAdm()) { const sl = await sb.rpc('admin_list_staff'); S.aStaff = sl.data || []; }
+  } else if (tab === 'people') {
+    const { data, error } = await sb.rpc('admin_people'); if (error) toastErr(error); S.aPeople = data || [];
   } else if (tab === 'staff') {
     const { data, error } = await sb.rpc('admin_list_staff');
     if (error) toastErr(error); S.aStaff = data || [];
@@ -1770,8 +1782,35 @@ function movesHTML() {
       <p class="small">${x.servicios} ${x.servicios == 1 ? 'servicio' : 'servicios'} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} · ${x.envios} ${x.envios == 1 ? 'envío' : 'envíos'} · 🛵 ${x.moto} · 🚗 ${x.carro}</p>
       <p class="mut small">Comisión ${fx(x.comision)}${+x.descuentos ? ` · cupones −${fx(x.descuentos)}` : ''} · ${x.conductores} ${x.conductores == 1 ? 'conductor' : 'conductores'}</p></div>`).join('')}</div>` : '<p class="mut">Todavía no hay servicios completados en los últimos 30 días.</p>'}</div>`;
 }
+const PKIND = [['todos', 'Todos'], ['pasajeros', 'Pasajeros'], ['conductores', 'Conductores'], ['emprendedores', 'Emprendedores'], ['sinced', 'Sin cédula']];
+const DRVST = { pendiente: 'pendiente', aprobado: 'aprobado', rechazado: 'rechazado', suspendido: 'suspendido' };
+function pFilter(k, x) { return k === 'pasajeros' ? !x.driver_status && !x.business : k === 'conductores' ? !!x.driver_status : k === 'emprendedores' ? !!x.business : k === 'sinced' ? !x.cedula : true; }
+function peopleHTML() {
+  const P = S.aPeople || [], k = S.pKind || 'todos', L = P.filter(x => pFilter(k, x));
+  const cnt = kk => P.filter(x => pFilter(kk, x)).length;
+  const d = t => t ? new Date(t).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  return `<h2>Personas</h2><p class="mut">Todas las personas registradas. Solo tú ves esta lista y las cédulas.</p>
+    <div class="stats s4"><div><b>${P.length}</b><span>Registrados</span></div><div><b>${cnt('conductores')}</b><span>Conductores</span></div><div><b>${cnt('emprendedores')}</b><span>Emprendedores</span></div><div><b>${P.length - cnt('sinced')}</b><span>Con cédula</span></div></div>
+    <div class="chips">${PKIND.map(([kk, n]) => `<button type="button" class="chip" data-a="peoplek" data-v="${kk}" aria-pressed="${k === kk}">${n} · ${cnt(kk)}</button>`).join('')}</div>
+    <div class="row wrap2"><input id="pq" type="search" placeholder="Buscar nombre, teléfono, correo o cédula" aria-label="Buscar persona" style="flex:1"><button type="button" class="btn3" data-a="pcsv" style="flex:none">⬇️ Descargar lista</button></div>
+    <div class="list" id="plist">${L.slice(0, 400).map(x => `<div class="it" data-s="${esc([x.full_name, x.phone, x.email, x.cedula, x.plate, x.business].join(' ').toLowerCase())}">
+      <div class="row between"><b>${esc(x.full_name || 'Sin nombre')}</b><span class="row" style="gap:4px;flex:none">${x.role === 'admin' ? '<span class="badge">Admin</span>' : x.staff ? '<span class="badge">Ayudante</span>' : ''}${x.driver_status ? `<span class="badge ${x.driver_status === 'aprobado' ? '' : 'w'}">${x.vehicle === 'carro' ? '🚗' : '🛵'} ${DRVST[x.driver_status] || x.driver_status}</span>` : ''}${x.business ? '<span class="badge">🏪 Emprendedor</span>' : ''}</span></div>
+      <p class="small">🪪 ${x.cedula ? esc(x.cedula) : '<span class="mut">Sin cédula</span>'}${x.phone ? ` · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ''}</p>
+      <p class="mut small">${esc(x.email || '')}${x.plate ? ' · Placa ' + esc(x.plate) : ''}${x.business ? ' · ' + esc(x.business) : ''}</p>
+      <p class="mut small">Se registró ${esc(d(x.created_at))} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} como pasajero</p>
+      <button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button></div>`).join('') || '<p class="mut">No hay personas en este grupo.</p>'}</div>
+    ${L.length > 400 ? `<p class="mut small">Se muestran 400 de ${L.length}. Usa el buscador o descarga la lista completa.</p>` : ''}`;
+}
+function peopleCSV() {
+  const P = (S.aPeople || []).filter(x => pFilter(S.pKind || 'todos', x));
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [['Nombre', 'Cédula', 'Teléfono', 'Correo', 'Tipo', 'Conductor', 'Vehículo', 'Placa', 'Negocio', 'Viajes como pasajero', 'Registro']]
+    .concat(P.map(x => [x.full_name, x.cedula, x.phone, x.email, x.role === 'admin' ? 'Admin' : x.staff ? 'Ayudante' : x.driver_status ? 'Conductor' : x.business ? 'Emprendedor' : 'Pasajero', x.driver_status, x.vehicle, x.plate, x.business, x.viajes, (x.created_at || '').slice(0, 10)]));
+  const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `personas-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ...(G ? G.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['staff', '👥 Ayudantes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ...(G ? G.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
   if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar conductores que cumplen todos los requisitos, agregar tiendas a la Vitrina y crear cupones.</p>';
@@ -1848,6 +1887,8 @@ function aHTML() {
     h += G.adminHTML(S.aTab);
   } else if (S.aTab === 'biz') {
     h += V ? V.adminHTML() : '';
+  } else if (S.aTab === 'people') {
+    h += peopleHTML();
   } else if (S.aTab === 'staff') {
     h += `<form id="fstaff" class="card"><h2>Ayudantes</h2>
       <p class="mut small">Un ayudante puede ver el En vivo, cancelar viajes, aprobar conductores que tengan todos sus requisitos, agregar y editar tiendas de la Vitrina y crear cupones. No ve cobros, tarifas ni ajustes, y no puede borrar nada ni suspender a nadie.</p>
@@ -1910,6 +1951,7 @@ function authHTML() {
   if (m !== 'forgot') h += `<div class="chips"><button type="button" class="chip" data-a="amode" data-v="login" aria-pressed="${m === 'login'}">Entrar</button><button type="button" class="chip" data-a="amode" data-v="signup" aria-pressed="${m === 'signup'}">Crear cuenta</button></div>`;
   if (m === 'signup') h += `<form id="fsignup" class="list">
     <label>Nombre y apellido<input name="full_name" required maxlength="80" autocomplete="name"></label>
+    ${cedField(true)}
     <label>Teléfono<input name="phone" type="tel" required maxlength="20" placeholder="0414-1234567" autocomplete="tel"></label>
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
     <label>Contraseña<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
@@ -1974,6 +2016,7 @@ tabsEl.addEventListener('click', e => {
 });
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
+  if (el.id === 'pq') { const t = el.value.trim().toLowerCase(); panel.querySelectorAll('#plist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); }); return; }
   if (f) { S[f] = el.value; if (el.classList.contains('need') && el.value.trim().length >= 3) el.classList.remove('need'); }
   if (q) { S[q === 'o' ? 'oref' : 'dref'] = el.value; S[q + 'auto'] = false; showSug(q); }
 });
@@ -2147,6 +2190,15 @@ panel.addEventListener('click', async e => {
   else if (a === 'backup') downloadBackup(b);
   else if (a === 'vday') { const [d, vis, nu, hi] = v.split('|'); S.aVday = `<b>${new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>: ${vis} personas · ${nu} nuevas · ${hi} visitas`; const i = $('#vdayinfo'); if (i) i.innerHTML = S.aVday; panel.querySelectorAll('.vbar').forEach(x => x.classList.toggle('on', x === b)); }
   else if (a === 'lfocus') { if (S.live) { S.live.focus = +v; drawLive(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+  else if (a === 'peoplek') { S.pKind = v; render(); }
+  else if (a === 'pcsv') peopleCSV();
+  else if (a === 'pced') {
+    const x = (S.aPeople || []).find(p => p.id === v); if (!x) return;
+    const c = prompt(`Cédula de ${x.full_name || 'esta persona'} (ej. V-12345678). Déjalo vacío para borrarla.`, x.cedula || '');
+    if (c === null) return;
+    const { data, error } = await sb.rpc('admin_set_cedula', { p_user: v, p_cedula: c });
+    if (error) toastErr(error); else { x.cedula = data; toast(data ? 'Cédula guardada.' : 'Cédula borrada.', 'ok'); render(); }
+  }
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
   else if (a === 'areload') loadAdmin();
@@ -2271,7 +2323,7 @@ panel.addEventListener('submit', async e => {
     try {
       const r = await fetch(C.supabaseUrl + '/functions/v1/registro', {
         method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseKey },
-        body: JSON.stringify({ email, password, full_name: val('full_name'), phone: val('phone') })
+        body: JSON.stringify({ email, password, full_name: val('full_name'), phone: val('phone'), cedula: F.get('ced_l') + '-' + val('cedula') })
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) msg = j.error || 'No se pudo crear la cuenta. Intenta de nuevo.';
@@ -2291,6 +2343,11 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.auth.updateUser({ password: F.get('password') });
     lock(false);
     if (error) toastErr(error); else { S.recovery = false; toast('Contraseña cambiada.'); loadAll(); }
+  } else if (f.id === 'fced') {
+    lock(true);
+    const { data, error } = await sb.rpc('set_my_cedula', { p_cedula: F.get('ced_l') + '-' + val('cedula') });
+    lock(false);
+    if (error) toastErr(error); else { S.cedula = data; toast('¡Listo! Tu perfil quedó verificado.', 'ok'); renderAccount(); }
   } else if (f.id === 'fprof') {
     const { error } = await sb.from('profiles').update({ full_name: val('full_name'), phone: val('phone') || null }).eq('id', uid());
     if (error) toastErr(error); else { S.profile = { ...S.profile, full_name: val('full_name'), phone: val('phone') || null }; toast('Datos guardados.', 'ok'); }
