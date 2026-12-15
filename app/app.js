@@ -1558,12 +1558,12 @@ async function loadAdmin() {
     S.fares = f.data || S.fares; S.settings = s.data || S.settings;
   } else {
     const [t, st] = await Promise.all([
-      sb.from('trips').select('*, passenger:profiles!trips_passenger_id_fkey(full_name), driver:drivers!trips_driver_id_fkey(plate, profiles(full_name))').order('created_at', { ascending: false }).limit(40),
+      sb.from('trips').select('*, passenger:profiles!trips_passenger_id_fkey(full_name), driver:drivers!trips_driver_id_fkey(plate, profiles(full_name))').neq('status', 'cancelado').order('created_at', { ascending: false }).limit(40),
       sb.from('trips').select('total, commission').eq('status', 'completado').gte('completed_at', todayStart())
     ]);
     if (t.error) toastErr(t.error);
     S.aTrips = t.data || [];
-    if (isAdm()) { const cr = await sb.rpc('admin_cancel_report'); S.aCancels = cr.data || []; } else S.aCancels = [];
+    if (isAdm()) { const mv = await sb.rpc('admin_daily_moves', { p_days: 30 }); if (mv.error) toastErr(mv.error); S.aMoves = mv.data || []; } else S.aMoves = [];
     const r = st.data || [];
     S.aStats = { n: r.length, total: r.reduce((s, x) => s + +x.total, 0), com: r.reduce((s, x) => s + +x.commission, 0) };
   }
@@ -1754,6 +1754,19 @@ async function downloadBackup(btn) {
     if (S.view === 'a' && S.aTab === 'visits') render();
   } catch (e) { toastErr(e); } finally { btn.disabled = false; btn.textContent = t; }
 }
+function movesHTML() {
+  const M = S.aMoves || [], today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Caracas' });
+  const yest = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Caracas' });
+  const dl = d => d === today ? 'Hoy' : d === yest ? 'Ayer' : new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'short' });
+  const sum = (rows, k) => rows.reduce((a, x) => a + +x[k], 0);
+  const since = n => { const c = new Date(Date.now() - (n - 1) * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Caracas' }); return M.filter(x => x.day >= c); };
+  const w = since(7);
+  return `<div class="card"><h3>📊 Movimientos</h3><p class="mut small">Lo que se hace cada día. Solo cuenta servicios completados (los cancelados no suman). La comisión ya descuenta los cupones, que paga la app.</p>
+    <div class="stats"><div><b>${fx(sum(w, 'cobrado'))}</b><span>Cobrado 7 días · ${sum(w, 'servicios')} servicios</span></div><div><b>${fx(sum(w, 'comision'))}</b><span>Comisión 7 días</span></div><div><b>${fx(sum(M, 'comision'))}</b><span>Comisión 30 días · ${fx(sum(M, 'cobrado'))} cobrado</span></div></div>
+    ${M.length ? `<div class="list">${M.map(x => `<div class="it"><div class="row between"><b style="text-transform:capitalize">${esc(dl(x.day))}</b><b>${fx(x.cobrado)}</b></div>
+      <p class="small">${x.servicios} ${x.servicios == 1 ? 'servicio' : 'servicios'} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} · ${x.envios} ${x.envios == 1 ? 'envío' : 'envíos'} · 🛵 ${x.moto} · 🚗 ${x.carro}</p>
+      <p class="mut small">Comisión ${fx(x.comision)}${+x.descuentos ? ` · cupones −${fx(x.descuentos)}` : ''} · ${x.conductores} ${x.conductores == 1 ? 'conductor' : 'conductores'}</p></div>`).join('')}</div>` : '<p class="mut">Todavía no hay servicios completados en los últimos 30 días.</p>'}</div>`;
+}
 function aHTML() {
   const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ...(G ? G.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['staff', '👥 Ayudantes']];
   if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
@@ -1870,11 +1883,8 @@ function aHTML() {
     const st = S.aStats || { n: 0, total: 0, com: 0 };
     h += `<h2>Viajes</h2>${!isAdm() ? '' : `<div class="stats"><div><b>${st.n}</b><span>Completados hoy</span></div><div><b>${fx(st.total)}</b><span>Cobrado hoy</span></div><div><b>${fx(st.com)}</b><span>Comisión hoy</span></div></div>`}
       <button type="button" class="btn3" data-a="areload">Actualizar</button>
-      ${(S.aCancels || []).length ? `<div class="card"><h3>Clientes que cancelan (7 días)</h3><p class="mut small">1 punto por cancelar buscando, 2 si el conductor ya iba. Con 3 puntos en 24 h no pueden pedir por un día.</p>
-      <div class="list">${S.aCancels.map(c => { const lk = c.blocked_until && new Date(c.blocked_until) > Date.now();
-        return `<div class="it"><div class="row between"><b>${esc(c.full_name || 'Cliente')}</b>${lk ? '<span class="badge x">En pausa</span>' : c.points ? `<span class="badge w">${c.points} ${c.points == 1 ? 'punto' : 'puntos'} hoy</span>` : ''}</div>
-        <p class="mut small">${c.cancels_7d} cancelados · ${c.done_7d} completados${c.phone ? ' · ' + esc(c.phone) : ''}</p>
-        ${lk || c.points ? `<button type="button" class="btn3" data-a="forgive" data-v="${c.id}">${S.confirm === 'f' + c.id ? '¿Seguro? Perdonar' : 'Perdonar (borrar puntos)'}</button>` : ''}</div>`; }).join('')}</div></div>` : ''}
+      ${isAdm() ? movesHTML() : ''}
+      <h3 style="margin-top:14px">Últimos servicios</h3>
       <div class="list">${S.aTrips.map(t => `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'cancelado' ? 'x' : ACTIVE.includes(t.status) ? 'w' : ''}">${ST[t.status]}</span></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${esc(t.passenger && t.passenger.full_name || 'Pasajero')}${t.driver ? ' → ' + esc(t.driver.profiles && t.driver.profiles.full_name || '') + ' (' + esc(t.driver.plate) + ')' : ''} · ${kmf(t.distance_km)} · ${PAY[t.payment_method]}${t.coupon_id ? ' · con cupón' : ''}${t.cancel_reason ? ' · Motivo: ' + esc(t.cancel_reason) : ''}</p>
         ${ACTIVE.includes(t.status) ? `<button type="button" class="btn3 danger" data-a="acancel" data-v="${t.id}">${S.confirm === 't' + t.id ? '¿Seguro? Cancelar' : 'Cancelar viaje'}</button>` : ''}</div>`).join('') || '<p class="mut">Todavía no hay viajes.</p>'}</div>`;
