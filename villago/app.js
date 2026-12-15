@@ -437,11 +437,13 @@ function nightPct() {
   return (a <= b ? n >= a && n < b : n >= a || n < b) ? pct : 0;
 }
 const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
-function estPrice(v, km) {
+function estPrice(v, km, out) {
   const f = S.fares.find(x => x.vehicle_type === v);
   if (!f) return null;
   let p = f.short_km != null ? (km <= +f.short_km ? +f.short_price : f.long_km == null || km <= +f.long_km ? +f.long_price : +f.xlong_price) : Math.max(+f.minimum, +f.base + +f.per_km * km);
   if (f.short_km != null && f.km_from != null && km > +f.km_from) p = Math.max(p || 0, +f.per_km * km);
+  // Fuera de la Villa: por km, igual que MachiGo (nunca menos que la tarifa de adentro)
+  if (out && +f.out_per_km > 0) p = Math.max(p || 0, +f.out_min || 0, +f.out_base + +f.out_per_km * km);
   return p * (1 + nightPct() / 100);
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
@@ -1179,9 +1181,9 @@ function pHTML() {
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
     <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
-    <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
+    <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, noMoto) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en Villa del Rosario' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
-    ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
+    ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : ''}
     ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
     <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
@@ -1916,7 +1918,11 @@ function aHTML() {
       <div class="grid2"><label>Larga hasta (km)<input name="${f.vehicle_type}_long_km" type="number" step="0.1" min="0.1" value="${f.long_km ?? ''}" placeholder="Vacío = sin límite"></label>
       <label>Muy larga $<input name="${f.vehicle_type}_xlong_price" type="number" step="0.05" min="0" value="${f.xlong_price ?? ''}"></label></div>
       <div class="grid2"><label>Por km desde (km)<input name="${f.vehicle_type}_km_from" type="number" step="0.1" min="0.1" value="${f.km_from ?? ''}" placeholder="Vacío = no aplica"></label>
-      <label>Precio por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.05" min="0" value="${f.per_km}"></label></div>`).join('')}
+      <label>Precio por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.05" min="0" value="${f.per_km}"></label></div>
+      <p class="mut small" style="font-weight:600">🛣️ Fuera de la Villa (origen o destino fuera de la zona): base + precio por km × km</p>
+      <div class="grid3"><label>Base $<input name="${f.vehicle_type}_out_base" type="number" step="0.05" min="0" value="${f.out_base ?? 0}"></label>
+      <label>Por km $<input name="${f.vehicle_type}_out_per_km" type="number" step="0.05" min="0" value="${f.out_per_km ?? 0}"></label>
+      <label>Mínimo $<input name="${f.vehicle_type}_out_min" type="number" step="0.05" min="0" value="${f.out_min ?? 0}"></label></div>`).join('')}
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión VillaGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
       <p style="font-weight:700">Uniforme oficial VillaGo</p>
@@ -1930,7 +1936,7 @@ function aHTML() {
       <p class="mut small">Pon 0 % para desactivarla. Hora de Venezuela.</p>
       <p style="font-weight:700">🛵 Zona de moto</p>
       <div class="grid2">${zones().map((z, i) => `<label>Radio ${esc(z.name)} (km)<input name="zone_km_${i}" type="number" step="0.5" min="0.5" max="50" value="${z.km}"></label>`).join('')}</div>
-      <p class="mut small">Fuera de estos radios solo se puede pedir carro (viajes, envíos y delivery).</p>
+      <p class="mut small">Fuera de estos radios solo se puede pedir carro (viajes, envíos y delivery) y se cobra la tarifa de “Fuera de la Villa”.</p>
       <p style="font-weight:700">Cobro de comisiones</p>
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de VillaGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
@@ -2462,7 +2468,7 @@ panel.addEventListener('submit', async e => {
     lock(true);
     const n = k => Math.max(0, parseFloat(F.get(k)) || 0);
     const results = await Promise.all([
-      ...S.fares.map(x => sb.from('fares').update({ short_price: n(x.vehicle_type + '_short_price'), long_price: n(x.vehicle_type + '_long_price'), short_km: Math.max(0.1, n(x.vehicle_type + '_short_km')), ...tramo3(x.vehicle_type), ...porKm(x.vehicle_type), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
+      ...S.fares.map(x => sb.from('fares').update({ short_price: n(x.vehicle_type + '_short_price'), long_price: n(x.vehicle_type + '_long_price'), short_km: Math.max(0.1, n(x.vehicle_type + '_short_km')), ...tramo3(x.vehicle_type), ...porKm(x.vehicle_type), out_base: n(x.vehicle_type + '_out_base'), out_per_km: n(x.vehicle_type + '_out_per_km'), out_min: n(x.vehicle_type + '_out_min'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
         night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
