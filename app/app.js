@@ -1160,8 +1160,8 @@ function pHTML() {
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en Machiques y La Pastora' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
-    ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
-      : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
+    ${S.history.some(x => x.status === 'completado') || Date.now() >= WELCOME_UNTIL ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? 25% de descuento</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
+      : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y tienes 25% de descuento.</span></div>` : ''}
     <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
     <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></div>
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
@@ -1326,7 +1326,8 @@ async function loadBal() {
   ]);
   S.bal = (b.data || []).find(x => x.driver_id === uid()) || null; S.pays = p.data || [];
 }
-const WELCOME = 'MACHIQUES50'; // cupón de bienvenida (50% en el primer viaje), se crea en Admin → Cupones
+const WELCOME = 'MACHIQUES50'; // cupón de bienvenida (25% en el primer viaje), se crea en Admin → Cupones
+const WELCOME_UNTIL = Date.parse('2026-12-17T00:00:00-04:00'); // después de esta fecha ya no se ofrece (solo quedan los cupones de la ruleta)
 const debtLimit = () => Number(S.settings && S.settings.debt_limit != null ? S.settings.debt_limit : 10);
 const blocked = () => !!S.bal && Number(S.bal.debt) > debtLimit();
 async function toggleOnline() {
