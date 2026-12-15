@@ -418,7 +418,7 @@ function checkoutHTML() {
       ${vNoMoto(b) ? `<p class="small">🚗 ${NOMOTO.replace('servicio', 'delivery')}</p>` : ''}
       <p class="small">${st.dest ? (q ? `Delivery: ${+q.discount ? `<s class="mut">${fx(q.price)}</s> ` : ''}<b>${fx(q.total)}</b> (${bsf(q.total, q.bs_rate || rate())}) · ${Number(q.distance_km).toFixed(1).replace('.', ',')} km. Se lo pagas al conductor al recibir.` : 'Calculando el delivery…') : 'Toca “Usar mi ubicación” para calcular el delivery.'}</p>
       ${vCupHTML()}
-      <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
+      <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
   }
   h += `<h3>¿Cómo le pagas a ${esc(b.name)}?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => (k !== 'pago_movil' || pm) && (k !== 'zelle' || zl)).map(([k, n]) => `<button type="button" class="chip" data-a="vpay" data-v="${k}" aria-pressed="${st.pay === k}">${n}</button>`).join('')}</div>`;
   if (st.pay === 'pago_movil' && pm) h += pmBox(`Pago Móvil de ${esc(b.name)}`, pm, sub, rate(), '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale el comprobante por WhatsApp.</p>');

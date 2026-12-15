@@ -1161,9 +1161,6 @@ function pHTML() {
     if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
       ? pmBox('Paga por Pago Móvil al conductor', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
       : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
-    if (t.payment_method === 'zelle' && d) h += zelleOf(d)
-      ? zelleBox('Paga por Zelle al conductor', zelleOf(d), t.total, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
-      : '<p class="note">Pídele al conductor sus datos de Zelle.</p>';
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>'
@@ -1210,7 +1207,7 @@ function pHTML() {
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
     ${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}
-    <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
+    <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (nightPct()) h += `<div class="cwarn" role="status"><b>🌙 Tarifa nocturna: +${nightPct()}%</b><span>${esc(nightTxt().replace(/^d/, "D"))} el precio sube un ${nightPct()}%. Ya está incluido en el precio que ves.</span></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
@@ -1463,10 +1460,6 @@ function debtCard(d) {
   h += `<details class="card" id="pmacc" ${has ? '' : 'open'}><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Pago Móvil ${has ? '<span class="badge">listo</span>' : '<span class="badge w">falta</span>'}</summary>
     <p class="mut small">Los pasajeros que elijan Pago Móvil verán estos datos para pagarte.</p>
     <form id="fpm" class="list">${pmFields('pm', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, true)}<button class="btn2">Guardar Pago Móvil</button></form></details>`;
-  const hasZ = !!zelleOf(d);
-  h += `<details class="card" id="zlacc"><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Zelle ${hasZ ? '<span class="badge">listo</span>' : '<span class="badge w">opcional</span>'}</summary>
-    <p class="mut small">Los pasajeros que elijan Zelle verán estos datos para pagarte en dólares.</p>
-    <form id="fzl" class="list">${zelleFields('zl', { id: d.zelle_id, name: d.zelle_name })}<button class="btn2">Guardar Zelle</button>${hasZ ? '<button type="button" class="btn3" data-a="nozelle">Quitar mi Zelle</button>' : ''}</form></details>`;
   return h;
 }
 function uniCard(d) {
@@ -2184,7 +2177,6 @@ panel.addEventListener('click', async e => {
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'push') enablePush('ask');
   else if (a === 'logout') { await disablePush(); S.pushOn = false; await sb.auth.signOut(); }
-  else if (a === 'nozelle') { const { error } = await sb.from('drivers').update({ zelle_id: null, zelle_name: null }).eq('id', uid()); if (error) toastErr(error); else { Object.assign(S.driver, { zelle_id: null, zelle_name: null }); toast('Zelle quitado.', 'ok'); render(); } }
   else if (a === 'copy') {
     try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }
   }
@@ -2467,13 +2459,6 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.from('drivers').update({ pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id }).eq('id', uid());
     lock(false);
     if (error) toastErr(error); else { Object.assign(S.driver, { pm_bank: pm.bank, pm_phone: pm.phone, pm_id: pm.id }); toast('Pago Móvil guardado.', 'ok'); render(); }
-  } else if (f.id === 'fzl') {
-    let z;
-    try { z = readZelle(F, 'zl'); if (!z) throw new Error('Escribe tu correo o teléfono de Zelle y el titular.'); } catch (err) { toast(err.message, 'err'); return; }
-    lock(true);
-    const { error } = await sb.from('drivers').update({ zelle_id: z.id, zelle_name: z.name }).eq('id', uid());
-    lock(false);
-    if (error) toastErr(error); else { Object.assign(S.driver, { zelle_id: z.id, zelle_name: z.name }); toast('Zelle guardado.', 'ok'); render(); }
   } else if (f.id === 'fpay') {
     lock(true);
     const { error } = await sb.rpc('report_payment', { p_amount: parseFloat(F.get('amount')), p_reference: val('reference') });
