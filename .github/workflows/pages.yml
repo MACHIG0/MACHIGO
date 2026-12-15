@@ -3,7 +3,7 @@ name: Publicar app en GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/pages.yml']
+    paths: ['app/**', 'villago/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,9 @@ jobs:
           mkdir -p _site/app
           cp -r app/. _site/
           cp -r app/. _site/app/
+          # VillaGo (Villa del Rosario) en /MACHIGO/villago/
+          mkdir -p _site/villago
+          cp -r villago/. _site/villago/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
