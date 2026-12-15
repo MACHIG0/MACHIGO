@@ -987,13 +987,15 @@ function cLock() {
   const d = new Date(u), same = d.toDateString() === new Date().toDateString();
   return (same ? 'hoy' : d.toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric' })) + ' a las ' + d.toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '');
 }
-// Cancelar: libre durante 30 s después de pedir; luego no. Si nadie acepta en 10 min, se puede retirar la búsqueda.
+// Cancelar: libre durante 30 s después de pedir. Después se puede, pero explicando el motivo (y suma puntos de cancelación).
+// Si nadie acepta en 10 min, retirar la búsqueda es libre.
 const CW = 30000, LATE = 600000;
 const tAge = t => Date.now() - (Date.parse(t.created_at) + (S.skew || 0));
 const cdLeft = t => Math.max(0, CW - tAge(t));
 const lateOk = t => t.status === 'buscando' && tAge(t) >= LATE;
-const canCancel = t => ['buscando', 'aceptado', 'llego'].includes(t.status) && (cdLeft(t) > 0 || lateOk(t));
-const cdKey = t => t ? t.id + t.status + canCancel(t) : '';
+const canCancel = t => ['buscando', 'aceptado', 'llego'].includes(t.status);
+const needWhy = t => cdLeft(t) <= 0 && !lateOk(t);
+const cdKey = t => t ? t.id + t.status + canCancel(t) + (cdLeft(t) > 0) + lateOk(t) : '';
 setInterval(() => {
   const t = S.view === 'p' ? S.trip : S.view === 'd' ? S.dTrip : null; if (!t) return;
   const k = S.view === 'p' ? cdKey(t) : t.id + t.status + (cdLeft(t) > 0);
@@ -1003,6 +1005,7 @@ setInterval(() => {
   if (bar) bar.style.width = (left / CW * 100) + '%';
 }, 200);
 const WHY = ['Me equivoqué al pedir', 'Tarda mucho', 'Ya no lo necesito', 'Conseguí otro transporte'];
+const WHY_LATE = ['Tarda mucho en llegar', 'Me pidió que cancelara', 'Ya no lo necesito', 'Me equivoqué de dirección', 'Otro motivo'];
 /* ================= Chat pasajero ↔ conductor ================= */
 const CHAT_ST = ['aceptado', 'llego', 'en_viaje'];
 S.chat = { trip: null, msgs: [], unread: 0, busy: false }; S.chatDraft = '';
@@ -1052,7 +1055,13 @@ async function chatSend(text) {
   chatAdd(data, false);
 }
 function cancelAsk(t) {
-  const late = cdLeft(t) <= 0;
+  const late = lateOk(t), must = needWhy(t), who = isEnv(t) ? 'repartidor' : 'conductor';
+  if (must) return `<div class="cwarn ask" role="alertdialog" aria-label="Cancelar">
+    <b>¿Por qué cancelas?</b>
+    <span>Ya pasaron los 30 segundos. Puedes cancelar, pero tienes que explicarnos el motivo${t.status !== 'buscando' ? ` y se lo mostramos a tu ${who}` : ''}. Cuenta como cancelación: con varias en un día tu cuenta se pausa 24 horas.</span>
+    <div class="chips">${WHY_LATE.map(r => `<button type="button" class="chip" data-a="cwhy" data-v="${esc(r)}" aria-pressed="${S.cWhy === r}">${r}</button>`).join('')}</div>
+    <label class="small" style="font-weight:600">Explica qué pasó <b class="bad">*</b><textarea id="ctxt" data-f="cTxt" maxlength="160" rows="2" placeholder="Ej.: el ${who} no avanza y tengo apuro">${esc(S.cTxt || '')}</textarea></label>
+    <div class="row"><button type="button" class="btn" data-a="cancelno" style="flex:1.4">No, seguir</button><button type="button" class="btn3 danger" data-a="cancelok">Cancelar con motivo</button></div></div>`;
   return `<div class="cwarn ask" role="alertdialog" aria-label="Cancelar">
     <b>${late ? '¿Retirar la búsqueda?' : '¿Seguro que quieres cancelar?'}</b>
     <span>${late ? 'Nadie ha aceptado todavía. Puedes retirar el pedido sin penalización.' : 'Estás dentro de los 30 segundos: puedes cancelar sin penalización.'}</span>
@@ -1138,10 +1147,11 @@ function pHTML() {
     h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>'
         : canCancel(t) && cdLeft(t) > 0 ? `<button type="button" class="btn3 danger cdbtn" data-a="cancel">${isEnv(t) ? 'Cancelar envío' : 'Cancelar viaje'} · <b class="cdn">${Math.ceil(cdLeft(t) / 1000)}</b> s</button>`
-        : canCancel(t) ? '<button type="button" class="btn3 danger" data-a="cancel">Retirar búsqueda</button>'
+        : canCancel(t) && lateOk(t) ? '<button type="button" class="btn3 danger" data-a="cancel">Retirar búsqueda</button>'
+        : canCancel(t) ? `<button type="button" class="btn3 danger" data-a="cancel">${isEnv(t) ? 'Cancelar envío' : 'Cancelar viaje'}</button>`
         : '<button type="button" class="btn3" disabled aria-disabled="true">🔒 Ya no se puede cancelar</button>'}</div>`;
-    if (t.status !== 'en_viaje' && canCancel(t) && cdLeft(t) > 0) h += `<div class="cdbar" aria-hidden="true"><i style="width:${cdLeft(t) / CW * 100}%"></i></div><p class="mut small">Tienes 30 segundos para cancelar si te equivocaste. Después ya no se puede echar para atrás.</p>`;
-    else if (t.status !== 'en_viaje' && !canCancel(t)) h += `<p class="note">Pasaron los 30 segundos para cancelar: tu ${isEnv(t) ? 'envío' : 'viaje'} sigue en marcha.${t.status === 'buscando' ? ' Si nadie acepta en 10 minutos podrás retirar la búsqueda.' : ` Si hay un problema, llama o escríbele a tu ${isEnv(t) ? 'repartidor' : 'conductor'}.`}</p>`;
+    if (t.status !== 'en_viaje' && canCancel(t) && cdLeft(t) > 0) h += `<div class="cdbar" aria-hidden="true"><i style="width:${cdLeft(t) / CW * 100}%"></i></div><p class="mut small">Tienes 30 segundos para cancelar libremente si te equivocaste. Después tendrás que explicar el motivo.</p>`;
+    else if (t.status !== 'en_viaje' && needWhy(t) && S.cAsk !== t.id + t.status) h += `<p class="mut small">Pasaron los 30 segundos. Si necesitas cancelar, tendrás que explicar el motivo.${t.status === 'buscando' ? ' Si nadie acepta en 10 minutos podrás retirar la búsqueda sin penalización.' : ''}</p>`;
     else if (lateOk(t)) h += '<p class="note">Nadie ha aceptado en 10 minutos. Puedes retirar la búsqueda sin penalización.</p>';
     if (canCancel(t) && S.cAsk === t.id + t.status) h += cancelAsk(t);
     if (S.sos) h += '<p class="bad">Emergencias en Venezuela: llama al 911. Comparte tu viaje con un familiar.</p><a class="btn danger" style="background:var(--bad);color:#fff" href="tel:911">Llamar al 911</a>';
@@ -1256,7 +1266,7 @@ function watchDTrip() {
   const id = S.dTrip.id;
   const apply = t => {
     if (!S.dTrip || S.dTrip.id !== t.id) return;
-    if (t.status === 'cancelado') { toast('El pasajero canceló el viaje.'); buzz(); S.dTrip = null; unsub('dtrip'); }
+    if (t.status === 'cancelado') { toast('El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); S.dTrip = null; unsub('dtrip'); }
     else S.dTrip = { ...S.dTrip, ...t };
     if (S.view === 'd') render();
   };
@@ -2122,16 +2132,22 @@ panel.addEventListener('click', async e => {
     if (v === 'o') { S.oref = n; S.oauto = false; } else { S.dref = n; S.dauto = false; }
     toast('⭐ Punto guardado. Lo verás en el buscador y en el mapa.'); renderPanel(); drawRefs(true);
   }
-  else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; renderPanel(); }
+  else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; S.cTxt = ''; renderPanel(); }
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
   else if (a === 'chatq') chatSend(v);
   else if (a === 'chatsend') chatSend(S.chatDraft);
   else if (a === 'cwhy') { S.cWhy = v; renderPanel(); }
   else if (a === 'cancelok') {
     if (!S.trip) return;
+    let why = S.cWhy || null;
+    if (needWhy(S.trip)) {
+      const txt = (S.cTxt || '').trim().replace(/\s+/g, ' ');
+      if (txt.length < 5) { toast('Explica por qué cancelas para poder continuar.', 'err'); const x = $('#ctxt'); if (x) { x.classList.add('need'); x.focus(); } return; }
+      why = (S.cWhy && S.cWhy !== 'Otro motivo' ? S.cWhy + ': ' : '') + txt;
+    }
     b.disabled = true;
-    const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id, p_reason: S.cWhy || null });
-    S.cAsk = ''; S.cWhy = '';
+    const { error } = await sb.rpc('cancel_trip', { p_trip: S.trip.id, p_reason: why });
+    S.cAsk = ''; S.cWhy = ''; S.cTxt = '';
     if (error) { toastErr(error); renderPanel(); }
     else { unsub('trip'); unsub('tdrv'); S.trip = null; toast('Pedido cancelado.'); await loadPassenger(); }
   }
