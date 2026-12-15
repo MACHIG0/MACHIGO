@@ -2255,13 +2255,22 @@ panel.addEventListener('submit', async e => {
   } else if (f.id === 'fsignup') {
     if (String(F.get('password')).length < 6) { toast('La contraseña debe tener al menos 6 caracteres.'); return; }
     lock(true);
-    const { data, error } = await sb.auth.signUp({
-      email: val('email'), password: F.get('password'),
-      options: { data: { full_name: val('full_name'), phone: val('phone') }, emailRedirectTo: location.origin + location.pathname }
-    });
+    // Registro sin verificación por correo: la cuenta se crea ya confirmada y entra de una vez.
+    const email = val('email'), password = String(F.get('password'));
+    let msg = null;
+    try {
+      const r = await fetch(C.supabaseUrl + '/functions/v1/registro', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseKey },
+        body: JSON.stringify({ email, password, full_name: val('full_name'), phone: val('phone') })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) msg = j.error || 'No se pudo crear la cuenta. Intenta de nuevo.';
+    } catch { msg = 'Sin conexión. Revisa tu internet e intenta de nuevo.'; }
+    if (msg) { lock(false); toast(msg, 'err'); return; }
+    const { error } = await sb.auth.signInWithPassword({ email, password });
     lock(false);
-    if (error) toastErr(error);
-    else if (!data.session) { S.authMode = 'login'; render(); toast('Te enviamos un correo: confírmalo y luego entra.'); }
+    if (error) { S.authMode = 'login'; render(); toastErr(error); }
+    else toast('¡Cuenta creada! Bienvenido.', 'ok');
   } else if (f.id === 'fforgot') {
     lock(true);
     const { error } = await sb.auth.resetPasswordForEmail(val('email'), { redirectTo: location.origin + location.pathname });
