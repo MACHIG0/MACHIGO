@@ -753,7 +753,7 @@ async function loadAll() {
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
-  if (qv === 'a' && adm) S.aTab = isAdm() ? 'live' : 'trips';
+  if (qv === 'a' && adm) S.aTab = 'live';
   S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
   if (G) G.checkin();
   await enterView();
@@ -1508,7 +1508,7 @@ function honkCard(t) {
 // Ayudantes: administradores con permisos limitados (la base de datos también lo controla)
 const isAdm = () => !!(S.profile && S.profile.role === 'admin');
 const isStaff = () => isAdm() || !!(S.profile && S.profile.staff);
-const STAFF_TABS = ['trips', 'drivers', 'biz', 'coupons'];
+const STAFF_TABS = ['live', 'trips', 'drivers', 'biz', 'coupons'];
 function aFix() { if (!isAdm() && !STAFF_TABS.includes(S.aTab)) S.aTab = 'trips'; }
 const staffName = id => ((S.aStaff || []).find(x => x.id === id) || {}).full_name || 'un ayudante';
 async function loadAdmin() {
@@ -1699,8 +1699,8 @@ function liveHTML() {
   const busy = new Set(trips.map(t => t.driver_id).filter(Boolean)), nb = trips.filter(t => t.status === 'buscando').length;
   const cnt = v => on.filter(d => d.vehicle_type === v).length;
   let h = `<div class="row between"><h2>En vivo <span class="livedot" aria-hidden="true"></span></h2><button type="button" class="btn3" data-a="atab" data-v="live" style="flex:none">Actualizar</button></div>
-    <div class="stats s4"><div><b>${on.length}</b><span>Conectados · ${cnt('moto')} moto · ${cnt('carro')} carro</span></div><div><b${nb ? ' class="warnn"' : ''}>${nb}</b><span>Buscando conductor</span></div><div><b>${trips.length - nb}</b><span>En curso</span></div><div><b>${L.done}</b><span>Completados hoy · ${fx(L.earn)} comisión</span></div></div>`;
-  if (!S.pushOn) h += `<div class="card">${pushRow()}<p class="mut small">Actívalas en este teléfono para que te llegue un aviso cada vez que un conductor acepte un viaje.</p></div>`;
+    <div class="stats s4"><div><b>${on.length}</b><span>Conectados · ${cnt('moto')} moto · ${cnt('carro')} carro</span></div><div><b${nb ? ' class="warnn"' : ''}>${nb}</b><span>Buscando conductor</span></div><div><b>${trips.length - nb}</b><span>En curso</span></div><div><b>${L.done}</b><span>Completados hoy${isAdm() ? ` · ${fx(L.earn)} comisión` : ''}</span></div></div>`;
+  if (!S.pushOn && isAdm()) h += `<div class="card">${pushRow()}<p class="mut small">Actívalas en este teléfono para que te llegue un aviso cada vez que un conductor acepte un viaje.</p></div>`;
   h += `<div class="card"><h3>Viajes activos</h3>${trips.length ? `<div class="list">${trips.map(t => {
     const ph = L.phones[t.passenger_id], dph = t.driver_id && L.phones[t.driver_id];
     return `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'buscando' ? 'w' : ''}">${ST[t.status]}</span></div>
@@ -1756,9 +1756,9 @@ async function downloadBackup(btn) {
 }
 function aHTML() {
   const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ...(G ? G.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['staff', '👥 Ayudantes']];
-  if (!isAdm()) tabs.splice(0, tabs.length, ['trips', 'Viajes'], ['drivers', 'Conductores'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
+  if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
-  if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes cancelar viajes, aprobar conductores que cumplen todos los requisitos, agregar tiendas a la Vitrina y crear cupones.</p>';
+  if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar conductores que cumplen todos los requisitos, agregar tiendas a la Vitrina y crear cupones.</p>';
   if (S.aTab === 'live') h += liveHTML();
   else if (S.aTab === 'visits') h += visitsHTML();
   else if (S.aTab === 'drivers') {
@@ -1834,7 +1834,7 @@ function aHTML() {
     h += V ? V.adminHTML() : '';
   } else if (S.aTab === 'staff') {
     h += `<form id="fstaff" class="card"><h2>Ayudantes</h2>
-      <p class="mut small">Un ayudante puede cancelar viajes, aprobar conductores que tengan todos sus requisitos, agregar y editar tiendas de la Vitrina y crear cupones. No ve cobros, tarifas ni ajustes, y no puede borrar nada ni suspender a nadie.</p>
+      <p class="mut small">Un ayudante puede ver el En vivo, cancelar viajes, aprobar conductores que tengan todos sus requisitos, agregar y editar tiendas de la Vitrina y crear cupones. No ve cobros, tarifas ni ajustes, y no puede borrar nada ni suspender a nadie.</p>
       <label>Correo de su cuenta<input name="email" type="email" required autocomplete="off" placeholder="La persona primero crea su cuenta en la app"></label>
       <button class="btn">Agregar ayudante</button></form>
       <div class="list">${(S.aStaff || []).map(x => `<div class="it"><div class="row between"><b>${esc(x.full_name || 'Sin nombre')}</b><span class="badge">Ayudante</span></div>
@@ -2404,7 +2404,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     const v = new URL(e.data.url).searchParams.get('v');
     if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }
-    else if (v === 'a' && isStaff()) { S.view = 'a'; S.aTab = isAdm() ? 'live' : 'trips'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v === 'a' && isStaff()) { S.view = 'a'; S.aTab = 'live'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
     enterView();
   });
