@@ -755,3 +755,16 @@ body.hasnav #toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 .upin .uav img{width:100%;height:100%;object-fit:cover}
 .upin b{position:absolute;top:47px;left:50%;transform:translateX(-50%);background:#fff;color:#111827;font-size:12px;font-weight:700;padding:1px 7px;border-radius:9px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .upin .uemo{position:absolute;bottom:41px;left:50%;transform:translateX(-50%);font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+
+/* QR del conductor */
+.pickd{display:flex;align-items:center;gap:12px;background:var(--soft);border:2px solid var(--acc);border-radius:16px;padding:12px 14px}
+.pickd .av{width:52px;height:52px;flex:none}
+.pickd>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pickd small{font-weight:700;color:light-dark(#92400E,#FBBF24);font-size:12.5px}
+.pickd b{font-size:17px}
+.pickd span{font-size:13.5px;color:var(--mut)}
+.pickd .bad{color:var(--bad)}
+.pickd.wait{border-style:dashed}
+.it.mine{border:2px solid var(--acc);box-shadow:var(--sh-acc)}
+.pickme{font-weight:800;color:light-dark(#92400E,#FBBF24);margin-bottom:6px}
+.qrcard{display:flex;flex-direction:column;gap:10px}

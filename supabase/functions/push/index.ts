@@ -96,14 +96,15 @@ Deno.serve(async (req) => {
 
   if (body.event === 'new_trip') {
     if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
-    const { data: drivers } = await db.from('drivers').select('id').eq('online', true).eq('status', 'aprobado')
-      .eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
+    // Si el pasajero eligió a un conductor por su QR, solo se le avisa a él (aunque esté desconectado)
+    const q = db.from('drivers').select('id').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
+    const { data: drivers } = await (t.requested_driver ? q.eq('id', t.requested_driver) : q.eq('online', true));
     const ids = (drivers ?? []).map(d => d.id);
     if (!ids.length) return json({ ok: true, sent: 0 });
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids);
     const gain = Number(t.total) - Number(t.commission);
     return json(await send(subs ?? [], {
-      title: env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
+      title: t.requested_driver ? '🎯 Un pasajero te eligió por tu QR' : env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
       body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
       tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip'
     }));
