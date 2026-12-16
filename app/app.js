@@ -459,8 +459,9 @@ function nightPct() {
 }
 const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
 function estPrice(v, km) {
-  const f = S.fares.find(x => x.vehicle_type === v), flat = S.settings && S.settings.envio_moto_price;
-  if (v === 'moto' && S.svc === 'envio' && flat != null) return +flat; // envío en moto: precio fijo, sin recargo nocturno
+  const f = S.fares.find(x => x.vehicle_type === v), st = S.settings || {};
+  // envío en moto: tarifa propia por km, sin recargo nocturno
+  if (v === 'moto' && S.svc === 'envio' && st.envio_moto_per_km != null) return Math.max(+st.envio_moto_min || 0, +st.envio_moto_base + +st.envio_moto_per_km * km);
   return f ? Math.max(+f.minimum, +f.base + +f.per_km * km) * (1 + nightPct() / 100) : null;
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
