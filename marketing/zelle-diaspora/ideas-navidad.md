@@ -56,3 +56,21 @@ Todas: gancho cada ~10 s, cierre en bucle, verificación (Zelle = captura + titu
 7. **Gancho (30 s)** — ¿Y si eres tú el que está aquí? Haz tu pedido y pásale los datos de Zelle a tu familiar para que te lo pague desde afuera.
 8. **Gancho (40 s)** — ¿Tienes un negocio? Regístrate en la Vitrina de MachiGo y sé tú quien lleva la sorpresa esta Navidad.
 9. **Cierre (bucle)** — Y entonces suena el teléfono: "Mamá, ¿te llegó algo?"…
+
+---
+
+## ✅ Elegida · Idea 2 ajustada · "Tocan la puerta" (Vinotix Sport + Dolcezzas)
+Datos reales de la Vitrina (16/12/2026): Vinotix Sport (id 69) camisetas 26/27 Barcelona, Real Madrid, Bayern a $16 (antes $18) — solo Pago Móvil, sin Zelle.
+DOLCEZZAS (id 58) Pepito 1.20 m $35 (antes $40) — tiene Zelle y Pago Móvil.
+
+1. **Gancho (0 s)** — Toc, toc… Es Navidad, y tu hijo abre la puerta sin saber que el regalo es tuyo.
+2. **Emoción** — Tú estás lejos… pero esta Navidad igual llegas.
+3. **Gancho (10 s)** — ¿Cómo? En MachiGo abres la Vitrina y escoges: la camiseta de su equipo en Vinotix Sport, a dieciséis dólares… o el pepito de metro veinte de Dolcezzas, pa' toda la familia.
+4. **Dirección** — Pones su dirección, su teléfono… y pagas con Zelle desde donde estés, en las tiendas que lo tienen, como Dolcezzas.
+5. **Gancho (20 s)** — Ojo, para verificar el pago: con Zelle, la captura y el titular. Con Pago Móvil, solo la captura.
+6. **Entrega** — Un conductor de MachiGo lo lleva… y tomamos una foto al dejarlo en la puerta.
+7. **Gancho (30 s)** — ¿Estás aquí y quieres que te lo paguen desde afuera? Haz tu pedido, copia los datos de Zelle y pásaselos a tu familiar.
+8. **Gancho (40 s)** — Y si tienes un negocio, no te quedes por fuera: regístrate en la Vitrina y que tus productos también toquen puertas esta Navidad.
+9. **Cierre (bucle)** — Toc, toc…
+
+En pantalla: camisetas reales de Vinotix con precio · pepito de Dolcezzas con precio · etiqueta "Zelle ✅" solo en Dolcezzas, "Pago Móvil" en Vinotix · datos de pago de EJEMPLO.
