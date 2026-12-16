@@ -31,6 +31,8 @@ Se toma el **estilo**, no el contenido ni la marca del autor: nada de su perro, 
 - Música: la de siempre (cuatro llanero) a bajo volumen, o la que pida el negocio.
 
 ## Reglas
+- **Precio terminado en .99**: si vale $16 se pone $15.99, si vale $15 se pone $14.99. El negocio debe tener
+  ese mismo precio en su catálogo de la Vitrina antes de publicar el flyer (que el cliente pague lo que ve).
 - Solo productos y precios reales del catálogo, confirmados con el dueño.
 - Datos de pago en pantalla: solo de EJEMPLO.
 - Licores: indicar +18.
