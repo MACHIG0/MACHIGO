@@ -755,3 +755,83 @@ body.hasnav #toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 .upin .uav img{width:100%;height:100%;object-fit:cover}
 .upin b{position:absolute;top:47px;left:50%;transform:translateX(-50%);background:#fff;color:#111827;font-size:12px;font-weight:700;padding:1px 7px;border-radius:9px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .upin .uemo{position:absolute;bottom:41px;left:50%;transform:translateX(-50%);font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+
+/* ===== Vitrina fácil: Mi negocio (Inicio, catálogo, producto) y Lo nuevo ===== */
+.vmtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -2px;padding:2px}
+.vmtabs::-webkit-scrollbar{display:none}
+.vmtabs .chip{flex:none;display:inline-flex;align-items:center;gap:6px}
+.vnewo{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:18px;padding:14px 16px;background:var(--acc);color:#3B2A00;box-shadow:var(--sh-acc);font-size:26px}
+.vnewo>span:nth-child(2){flex:1;display:flex;flex-direction:column;font-size:15px}.vnewo b{font-size:17px}.vnewo small{font-size:13px;font-weight:500}
+@media(prefers-reduced-motion:no-preference){.vnewo{animation:vpulse 1.8s ease-in-out infinite}}
+@keyframes vpulse{0%,100%{box-shadow:var(--sh-acc)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--acc) 35%,transparent),var(--sh-acc)}}
+.vsteps{gap:12px}.vsteps h3{margin:0}
+.vst-n{flex:none;font-size:14px;color:var(--prit);background:var(--soft);border-radius:999px;padding:3px 12px}
+.vstl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.vstl li{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:16px;padding:12px;background:var(--card)}
+.vstl li.on{border:2px solid var(--acc);background:linear-gradient(135deg,var(--acc-soft),var(--card));box-shadow:var(--sh-acc)}
+.vstl li>div{flex:1;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.vstl b{font-size:16px;line-height:1.25}.vstl small{color:var(--mut);font-size:13px;line-height:1.35}
+.vstl .btn2,.vstl .btn3{min-height:44px;width:auto;padding:0 16px;font-size:14.5px}
+.vst-i{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--soft);color:var(--prit);font-weight:800;font-size:14px}
+.vstl li.on .vst-i{background:var(--acc);color:#3B2A00}
+.vstok{font-size:13px;color:var(--ok);font-weight:600;line-height:1.5}
+.vdone b{font-size:17px}
+.vquick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vquick button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;padding:14px;font-weight:700;font-size:15px;box-shadow:var(--sh1);min-height:96px}
+.vquick button>span{width:40px;height:40px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:21px}
+.vquick button:first-child{background:var(--pri);color:#fff;border-color:var(--pri)}.vquick button:first-child>span{background:rgba(255,255,255,.16)}
+.vquick small{font-weight:500;color:var(--mut)}
+.btn.vbig{min-height:58px;font-size:17px;width:100%}
+.vmgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vmp{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--sh1)}
+.vmp.off .vmp-img,.vmp.off .vmp-t{opacity:.5}
+.vmp-img{border:0;padding:0;width:100%;aspect-ratio:1;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:30px;color:var(--mut)}
+.vmp-img small{font-size:12px;font-weight:600}
+.vmp-img img{width:100%;height:100%;object-fit:cover;display:block}
+.vmp-t{padding:10px 12px 0;display:flex;flex-direction:column;gap:2px}
+.vmp-t b{font-size:15px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vmp-p{font:700 17px 'Space Grotesk',Inter,sans-serif;color:var(--prit)}.vmp-p s{font:500 13px Inter,sans-serif;color:var(--mut)}
+.vmp-t small{font-size:12px;color:var(--mut)}
+.vmp-a{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.vmp-a .btn3{min-height:40px;font-size:14px;width:100%}
+.vmp-sw{display:flex;align-items:center;gap:8px}.vmp-sw small{font-size:12.5px;font-weight:600;color:var(--mut)}
+.vmp-sw .switch{width:52px;height:32px}.vmp-sw .switch::after{width:24px;height:24px;top:4px;left:4px}.vmp-sw .switch[aria-checked=true]::after{left:24px}
+.vpform h2{margin:0}
+.vphoto{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border:2.5px dashed var(--pri);border-radius:18px;background:var(--soft);overflow:hidden;cursor:pointer}
+.vphoto input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0}
+.vphoto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vph-ph{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;color:var(--prit);text-align:center;padding:0 20px;pointer-events:none}
+.vph-ph b{font-size:46px;line-height:1}
+.vph-ch{display:none;position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;font-weight:700;border-radius:999px;padding:6px 12px;pointer-events:none}
+.vphoto.has{border-style:solid;border-color:var(--line)}.vphoto.has .vph-ph{display:none}.vphoto.has .vph-ch{display:block}
+.vphoto:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.vprin{display:flex;align-items:center;gap:8px}.vprin b{font:700 26px 'Space Grotesk',Inter,sans-serif;color:var(--prit)}
+.vprin input{font-size:24px;font-weight:700;min-height:56px}
+.vmore{border:1px solid var(--line);border-radius:14px;padding:4px 14px;background:var(--card)}
+.vmore summary{cursor:pointer;font-weight:700;display:block;padding:11px 0;line-height:1.4;color:var(--prit)}
+.vmore summary::-webkit-details-marker{display:none}.vmore summary::before{content:'＋ '}.vmore[open] summary::before{content:'－ '}
+.vmore summary small{font-weight:500;color:var(--mut)}
+.vmore[open]{display:flex;flex-direction:column;gap:12px;padding-bottom:14px}
+.vpics{display:flex;gap:14px;align-items:flex-start}
+.vpics>div{display:flex;flex-direction:column;align-items:center;gap:8px}
+.vpics .vpic-c{flex:1;align-items:stretch}
+.vpics .btn3{min-height:40px;font-size:13.5px}
+.vcover.ph{display:grid;place-items:center;background:var(--soft);color:var(--mut);font-size:13px;font-weight:600}
+.vflash{animation:vflash 1.6s ease}
+@keyframes vflash{0%,60%{box-shadow:0 0 0 4px var(--acc)}100%{box-shadow:0 0 0 0 transparent}}
+#vs-loc,#vs-hours,#vs-pay{scroll-margin-top:80px;border-radius:var(--r)}
+.vnew{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;margin:-6px -2px 0;scrollbar-width:none;scroll-snap-type:x mandatory}
+.vnew::-webkit-scrollbar{display:none}
+.vnewit{flex:none;width:148px;display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:8px 8px 10px;color:var(--ink);box-shadow:var(--sh1);scroll-snap-align:start}
+.vn-img{position:relative;width:100%;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--soft);margin-bottom:4px}
+.vn-img img{width:100%;height:100%;object-fit:cover;display:block}
+.vn-img i{position:absolute;top:6px;left:6px;background:#DC2626;color:#fff;font-style:normal;font-size:12px;font-weight:800;border-radius:8px;padding:2px 7px}
+.vnewit b{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vn-p{font:700 16px 'Space Grotesk',Inter,sans-serif;color:var(--prit)}.vn-p s{font:500 12px Inter,sans-serif;color:var(--mut)}
+.vnewit small{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vpnav{position:sticky;top:64px;z-index:6;background:var(--bg);display:flex;flex-direction:column;gap:8px;padding:6px 0;margin:-6px 0}
+.vsecs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.vsecs::-webkit-scrollbar{display:none}.vsecs .chip{flex:none}
+.vsech{scroll-margin-top:200px}
+.vadd2{min-height:46px;font-size:15px;padding:0 16px}
+.vprod2{scroll-margin-top:200px}
