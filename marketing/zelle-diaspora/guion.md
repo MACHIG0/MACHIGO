@@ -1,4 +1,35 @@
-# MachiGo · "Aunque estés lejos" (Zelle y Pago Móvil en la Vitrina) — versión 2
+# MachiGo · "Sorpresa de Navidad" (Zelle y Pago Móvil en la Vitrina) — versión 3
+
+Público: venezolanos fuera del país que quieren regalarle algo a su familia en Machiques esta Navidad, familias de aquí que le piden al familiar de afuera que pague, y dueños de negocios.
+Zelle solo para pagarle a la tienda de la Vitrina (no a conductores).
+Verificación del pago: Zelle = captura + nombre del titular · Pago Móvil = solo la captura.
+Música: cuatro llanero de los primeros videos (G‑D‑Em‑C, 100 bpm), a volumen bajo.
+
+## Voz en off (~50 s, gancho cada ~10 s, cierra en bucle)
+
+1. **Gancho (0 s)** — ¿Quieres regalarle algo a tu familia esta Navidad… y que sea una sorpresa?
+2. **Emoción** — Aunque estés lejos de Machiques, tu regalo puede llegar hasta su puerta.
+3. **Gancho (10 s)** — Mira qué fácil: entra a MachiGo, abre la Vitrina y escoge: unas galletas, un perfume, su comida favorita.
+4. **Dirección** — Pon su dirección, su teléfono… y paga con Zelle desde donde estés.
+5. **Gancho (20 s)** — Para verificar tu pago: con Zelle, manda la captura y el nombre del titular. Con Pago Móvil, solo la captura.
+6. **Entrega** — Un conductor de MachiGo lo lleva hasta la puerta… y tomamos una foto al dejarlo.
+7. **Gancho (30 s)** — ¿Y si eres tú el que está aquí? Haz tu pedido, copia los datos de Zelle y pásaselos a tu familiar. Él paga y te manda la captura con el titular.
+8. **Gancho (40 s)** — ¿Y tú tienes un negocio? No lo dudes: regístrate en la Vitrina de MachiGo y sé uno de esos negocios que llevan alegría esta Navidad.
+9. **Cierre (bucle)** — Porque en Navidad… ¿quieres regalarle algo a tu familia…
+
+## En pantalla (ganchos visuales)
+
+- 0 s: caja de regalo con lazo que se abre + luces navideñas.
+- 10 s: sello "PASO 1" y zoom a la Vitrina con productos y precios reales.
+- 20 s: tarjeta "✅ Para verificar tu pago": Zelle → Captura + Titular · Pago Móvil → Captura (datos de EJEMPLO).
+- Entrega: moto llegando a la puerta + flash de cámara "📸 Foto de entrega".
+- 30 s: la pantalla gira: "¿Y SI ESTÁS AQUÍ?"
+- 40 s: "¿TIENES UN NEGOCIO?" + botón "Regístrate en la Vitrina".
+- Letrero: "Zelle en las tiendas que lo tengan activo".
+
+---
+
+# Versión anterior (2)
 
 Público: venezolanos fuera del país que quieren regalarle algo a su familia en Machiques, y familias de aquí que le piden al familiar de afuera que les pague.
 Zelle solo para pagarle a la tienda de la Vitrina (no a conductores). El delivery lo paga quien recibe.
