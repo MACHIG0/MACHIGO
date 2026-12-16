@@ -1696,7 +1696,7 @@ async function loadAdmin() {
     ]);
     const { data, error } = r; if (s.data) S.settings = s.data;
     S.aReq = Object.fromEntries((rq.data || []).map(x => [x.driver_id, x.missing || []]));
-    if (error) toastErr(error); S.aDrivers = data || [];
+    if (error) toastErr(error); S.aDrivers = (data || []).filter(d => d.vehicle_desc !== 'Eliminado');
   } else if (tab === 'places') {
     const { data, error } = await sb.from('places').select('*').order('created_at', { ascending: false });
     if (error) toastErr(error); S.aPlaces = data || []; S.places = S.aPlaces.filter(p => p.active);
@@ -1943,9 +1943,9 @@ function movesHTML() {
       <p class="small">${x.servicios} ${x.servicios == 1 ? 'servicio' : 'servicios'} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} · ${x.envios} ${x.envios == 1 ? 'envío' : 'envíos'} · 🛵 ${x.moto} · 🚗 ${x.carro}</p>
       <p class="mut small">Comisión ${fx(x.comision)}${+x.descuentos ? ` · cupones −${fx(x.descuentos)}` : ''} · ${x.conductores} ${x.conductores == 1 ? 'conductor' : 'conductores'}</p></div>`).join('')}</div>` : '<p class="mut">Todavía no hay servicios completados en los últimos 30 días.</p>'}</div>`;
 }
-const PKIND = [['todos', 'Todos'], ['pasajeros', 'Pasajeros'], ['conductores', 'Conductores'], ['emprendedores', 'Emprendedores'], ['sinced', 'Sin cédula']];
+const PKIND = [['todos', 'Todos'], ['pasajeros', 'Pasajeros'], ['conductores', 'Conductores'], ['emprendedores', 'Emprendedores'], ['sinced', 'Sin cédula'], ['sinuso', 'Sin actividad']];
 const DRVST = { pendiente: 'pendiente', aprobado: 'aprobado', rechazado: 'rechazado', suspendido: 'suspendido' };
-function pFilter(k, x) { return k === 'pasajeros' ? !x.driver_status && !x.business : k === 'conductores' ? !!x.driver_status : k === 'emprendedores' ? !!x.business : k === 'sinced' ? !x.cedula : true; }
+function pFilter(k, x) { return k === 'pasajeros' ? !x.driver_status && !x.business : k === 'conductores' ? !!x.driver_status : k === 'emprendedores' ? !!x.business : k === 'sinced' ? !x.cedula : k === 'sinuso' ? !x.driver_status && !x.business && !x.viajes && x.role !== 'admin' && !x.staff : true; }
 function peopleHTML() {
   const P = S.aPeople || [], k = S.pKind || 'todos', L = P.filter(x => pFilter(k, x));
   const cnt = kk => P.filter(x => pFilter(kk, x)).length;
@@ -1959,7 +1959,7 @@ function peopleHTML() {
       <p class="small">🪪 ${x.cedula ? esc(x.cedula) : '<span class="mut">Sin cédula</span>'}${x.phone ? ` · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ''}</p>
       <p class="mut small">${esc(x.email || '')}${x.plate ? ' · Placa ' + esc(x.plate) : ''}${x.business ? ' · ' + esc(x.business) : ''}</p>
       <p class="mut small">Se registró ${esc(d(x.created_at))} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} como pasajero</p>
-      <button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button></div>`).join('') || '<p class="mut">No hay personas en este grupo.</p>'}</div>
+      <div class="row wrap2"><button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button>${x.role !== 'admin' && x.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${x.id}" data-n="${esc(x.full_name || 'esta cuenta')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`).join('') || '<p class="mut">No hay personas en este grupo.</p>'}</div>
     ${L.length > 400 ? `<p class="mut small">Se muestran 400 de ${L.length}. Usa el buscador o descarga la lista completa.</p>` : ''}`;
 }
 function peopleCSV() {
@@ -1991,7 +1991,8 @@ function aHTML() {
         ${d.status === 'pendiente' ? (miss.length ? `<p class="small bad">Le falta: ${esc(miss.join(', '))}</p>` : '<p class="small ok">✓ Cumple todos los requisitos</p>') : ''}
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
-        ${adm && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
+        ${adm && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
+        ${adm && d.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
   } else if (S.aTab === 'places') {
     const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Esquina', 'Punto de referencia', 'Lugar'];
     h += `<form id="fplace" class="card"><h2>Agregar lugar popular</h2><p class="mut small">Aparecerá en el buscador de todos los pasajeros. Ya están incluidos ${OSM_PLACES.length} lugares y calles de OpenStreetMap.</p>
@@ -2393,6 +2394,22 @@ panel.addEventListener('click', async e => {
     if (S.confirm !== 'f' + v) { S.confirm = 'f' + v; render(); return; }
     S.confirm = null; const { error } = await sb.rpc('admin_forgive_cancels', { p_user: v });
     if (error) toastErr(error); else { toast('Listo, ya puede pedir de nuevo.', 'ok'); loadAdmin(); }
+  }
+  else if (a === 'adel') {
+    const n = b.dataset.n || 'esta cuenta';
+    const why = prompt(`¿Por qué eliminas la cuenta de ${n}? (ej.: cuenta falsa, cometió una falta, ya no trabaja con nosotros)`);
+    if (why === null) return;
+    if (why.trim().length < 3) { toast('Escribe el motivo para eliminar la cuenta.', 'err'); return; }
+    if (!confirm(`Se eliminará la cuenta de ${n}: ya no podrá entrar y se borran sus datos personales, foto y documentos. Sus viajes quedan como registro sin nombre. Esto no se puede deshacer.\n\n¿Eliminar?`)) return;
+    b.disabled = true; b.textContent = 'Eliminando…';
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(C.supabaseUrl + '/functions/v1/borrar-cuenta', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseKey, Authorization: 'Bearer ' + (session && session.access_token) }, body: JSON.stringify({ user_id: v, reason: why.trim() }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo eliminar la cuenta. Intenta de nuevo.');
+      S.aPeople = (S.aPeople || []).filter(x => x.id !== v); S.aDrivers = (S.aDrivers || []).filter(x => x.id !== v);
+      toast(`Cuenta de ${n} eliminada.`, 'ok'); render();
+    } catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '🗑️ Eliminar cuenta'; }
   }
   else if (a === 'dstat') {
     const [id, st] = v.split('|');
