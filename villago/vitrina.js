@@ -55,7 +55,7 @@ function openBadge(b) {
 /* ---------- Estado ---------- */
 const CART_KEY = 'villago-carrito';
 const st = {
-  tab: 'shop', cat: '', q: '', openNow: false, mall: null, biz: null, products: [], loading: false, checkout: false,
+  tab: 'shop', bTab: 'prod', coStep: 'cart', wantCart: false, cat: '', q: '', openNow: false, mall: null, biz: null, products: [], loading: false, checkout: false,
   list: [], loaded: false, orders: [], ordersLoaded: false,
   mine: null, mineLoaded: false, mTab: 'orders', mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
   regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
@@ -74,7 +74,7 @@ function rr() {
   // Conserva lo que el usuario escribió en los formularios (salvo justo después de guardar)
   const keep = rr.fresh ? [] : [...panel.querySelectorAll('form[id^=v]')].map(f => [f.id, [...f.elements].filter(x => x.name && x.type !== 'file').map(x => [x.name, x.type === 'checkbox' ? x.checked : x.value])]);
   rr.fresh = false;
-  panel.innerHTML = html(); M.animate();
+  panel.innerHTML = html(); M.animate(); if (M.nav) M.nav();
   for (const [id, vals] of keep) {
     const f = document.getElementById(id); if (!f) continue;
     for (const [n, v] of vals) { const el = f.elements.namedItem(n); if (!el || !el.tagName) continue; if (el.type === 'checkbox') el.checked = v; else el.value = v; }
@@ -210,7 +210,9 @@ async function load() {
   if (st.openId) {
     const id = st.openId; st.openId = null;
     try { const u = new URL(location.href); u.searchParams.delete('v'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* sin cambio */ }
-    st.tab = 'shop'; await openBiz(id); return;
+    st.tab = 'shop'; await openBiz(id);
+    if (st.wantCart) { st.wantCart = false; if (cartCount()) { st.checkout = true; st.coStep = 'cart'; if (!st.dest && S.origin) { st.dest = S.origin; st.destLabel = st.destLabel || S.oref || ''; } if (!st.biz.delivery || st.biz.lat == null) st.ful = 'retiro'; requoteDel(); rr(); } }
+    return;
   }
   if (st.tab === 'shop' && st.biz) await openBiz(st.biz.id, true);
   if (st.tab === 'mine') await loadMineTab();
@@ -235,6 +237,7 @@ function viewsCard(b) {
     <p class="mut small">${v.personas} ${v.personas === 1 ? 'persona distinta' : 'personas distintas'} en total (${v.total} visitas). Cada persona cuenta una vez por día. Tus visitas y las de los ayudantes no se cuentan.</p></div>`;
 }
 async function openBiz(id, quiet) {
+  if (!quiet) st.bTab = 'prod';
   let b = st.list.find(x => x.id === id) || (st.mine && st.mine.id === id ? st.mine : null);
   if (!b) { const r = await sb.from('businesses').select('*').eq('id', id).maybeSingle(); b = r.data; }
   if (!b) { toast('Ese negocio ya no está disponible.'); st.biz = null; return; }
@@ -304,13 +307,16 @@ function filtered() {
     && (!st.openNow || isOpen(b) === true)
     && (!q || norm(b.name + ' ' + (b.description || '') + ' ' + (b.address || '') + ' ' + (CAT[b.category] || [])[1]).includes(q)));
 }
-function bizCard(b) {
-  const mall = b.mall_id && st.list.find(x => x.id === b.mall_id);
-  return `<button type="button" class="vbiz${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
-    <span class="vlogo">${logoIn(b)}</span>
-    <span class="vtx"><b>${esc(b.name)}</b>
-      <small>${CAT[b.category] ? CAT[b.category][1] : ''}${mall ? ' · ' + esc(mall.name) : ''}${b.rating_count ? ' · ' + stars(b) : ''}</small>
-      <span class="vtags">${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}${isFull(b) ? '<span class="badge">Pide en la app</span>' : ''}${openBadge(b)}</span></span></button>`;
+const ZL_TAG = '<span class="zltag"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Acepta Zelle</span>';
+function bizCard(b, i) {
+  const mall = b.mall_id && st.list.find(x => x.id === b.mall_id), full = isFull(b);
+  return `<button type="button" class="vbiz2${i % 2 ? ' rev' : ''}${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
+    <span class="vb-tx">${full && b.zelle_id || featured(b) ? `<span class="vtags">${full && b.zelle_id ? ZL_TAG : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</span>` : ''}
+      <b class="vb-n">${esc(b.name)}</b>
+      ${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}
+      <small>${CAT[b.category] ? CAT[b.category].join(' ') : ''}${mall ? ' · ' + esc(mall.name) : ''}</small>
+      <span class="vtags">${full ? '<span class="badge">🛵 Pide en la app</span>' : ''}${openBadge(b)}</span></span>
+    <span class="vb-img">${b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" loading="lazy" decoding="async">` : logoIn(b)}</span></button>`;
 }
 function listHTML() {
   const L = filtered();
@@ -318,7 +324,9 @@ function listHTML() {
   rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || a.name.localeCompare(b.name));
   if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
   if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
-  return `<p class="mut small">${L.length} negocio${L.length === 1 ? '' : 's'}</p><div class="vgrid">${feat.concat(rest).map(bizCard).join('')}</div>`;
+  const top = feat.length ? feat : [];
+  return (top.length ? `<h3 class="vsec">Destacados para ti 🔥</h3><div class="vgrid">${top.map(bizCard).join('')}</div>` : '')
+    + `<h3 class="vsec">${top.length ? 'Todas las tiendas' : 'Tiendas'} <span class="mut small">· ${rest.length}</span></h3><div class="vgrid">${rest.map(bizCard).join('')}</div>`;
 }
 function shopHTML() {
   const malls = st.list.filter(b => b.is_mall);
@@ -329,10 +337,11 @@ function shopHTML() {
     h += `<button type="button" class="linkbtn" data-a="vmall" data-v="">← Toda la Vitrina</button>
       <div class="card vmallhead"><span class="vlogo">${logoIn(mall)}</span><div><h2>${esc(mall.name)}</h2><p class="mut small">${esc(mall.address || '')}</p>${mall.description ? `<p class="small">${esc(mall.description)}</p>` : ''}</div></div>`;
   } else {
-    h += `<div class="vhero"><h2>Vitrina de Villa del Rosario</h2><p class="mut">Tiendas, comida y centros comerciales. Pide y te lo lleva VillaGo.</p></div>`;
+    h += `<div class="vhero"><h2 class="hi2">Vitrina de Villa del Rosario</h2><p class="mut">Tiendas, comida y centros comerciales. Pide y te lo lleva VillaGo.</p></div>`;
   }
-  h += `<div class="sbox vsearch"><input id="vq" type="search" value="${esc(st.q)}" placeholder="Busca pizza, zapatos, farmacia…" aria-label="Buscar negocios" autocomplete="off"></div>
-    <div class="vcats" role="group" aria-label="Categorías"><button type="button" class="chip" data-a="vcat" data-v="" aria-pressed="${!st.cat}">Todo</button>${cats.map(([k, [e, n]]) => `<button type="button" class="chip" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}">${e} ${n}</button>`).join('')}</div>
+  h += `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vq" type="search" value="${esc(st.q)}" placeholder="Busca pizza, zapatos, farmacia…" aria-label="Buscar negocios" autocomplete="off"></div>
+    <h3 class="vsec">Categorías</h3>
+    <div class="vtiles" role="group" aria-label="Categorías"><button type="button" class="vtile" data-a="vcat" data-v="" aria-pressed="${!st.cat}"><span class="vt-ico" aria-hidden="true">🛍️</span><small>Todo</small></button>${cats.map(([k, [e, n]]) => `<button type="button" class="vtile" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}"><span class="vt-ico" aria-hidden="true">${e}</span><small>${n}</small></button>`).join('')}</div>
     <label class="vopen"><input type="checkbox" id="vopen" ${st.openNow ? 'checked' : ''}> Solo abiertos ahora</label>`;
   if (!mall && malls.length && !st.q && !st.cat) h += `<h3>Centros comerciales</h3><div class="vmalls">${malls.map(m => {
     const n = st.list.filter(b => b.mall_id === m.id).length;
@@ -347,11 +356,10 @@ function shopHTML() {
 function prodCard(p, own) {
   const q = cart.biz === st.biz.id ? cart.items[p.id] || 0 : 0;
   const off = p.old_price && +p.old_price > +p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
-  return `<div class="vprod${p.available ? '' : ' off'}">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">` : ''}
-    <div class="vptx"><b>${esc(p.name)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}
-    <span class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''}</span>
-    <span class="mut small">${bsf(p.price, rate())}</span></div>
-    ${own ? '' : !p.available ? '<span class="badge x">Agotado</span>' : q ? `<div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div>` : `<button type="button" class="btn3 vadd" data-a="vplus" data-v="${p.id}">Agregar</button>`}</div>`;
+  return `<div class="vprod2${p.available ? '' : ' off'}"><span class="vp-img">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[st.biz.category] ? CAT[st.biz.category][0] : '🛍️'}</span>`}</span>
+    <div class="vptx"><b class="vp-n">${esc(p.name)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}
+    <div class="vp-row"><span class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''}<span class="mut small">${bsf(p.price, rate())}</span></span>
+    ${own ? '' : !p.available ? '<span class="badge x">Agotado</span>' : q ? `<div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div>` : `<button type="button" class="vadd2" data-a="vplus" data-v="${p.id}">+ Agregar</button>`}</div></div></div>`;
 }
 function sectionsHTML(list, own) {
   const groups = new Map();
@@ -362,24 +370,30 @@ function bizHTML() {
   const b = st.biz, full = isFull(b), own = st.mine && st.mine.id === b.id;
   const mall = b.mall_id && st.list.find(x => x.id === b.mall_id);
   const hrs = hoursText(b);
-  let h = `<button type="button" class="linkbtn" data-a="vback">← Volver</button>
-    <div class="card vhead">${b.cover_url ? `<img class="vcover" src="${esc(b.cover_url)}" alt="">` : ''}
-    <div class="vtop"><span class="vlogo xl">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2>
-      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}${mall ? ` · <button type="button" class="linkbtn" data-a="vmall" data-v="${mall.id}">${esc(mall.name)}</button>` : ''}</p>
-      <p class="vtags">${openBadge(b)}${b.rating_count ? `<span class="small">${stars(b)}</span>` : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</p></div></div>
-    ${b.description ? `<p>${esc(b.description)}</p>` : ''}
-    ${b.address ? `<p class="small">📍 ${esc(b.address)}</p>` : ''}${hrs ? `<p class="small">🕒 ${esc(hrs)}</p>` : ''}
-    <div class="row wrap2">${b.phone ? `<a class="btn3" href="${waLink(b.phone, `Hola, te escribo desde la Vitrina VillaGo.`)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn3" href="tel:${esc(b.phone)}">Llamar</a>` : ''}
+  const tab = full ? st.bTab : 'info';
+  let h = `<div class="vbhead">${b.cover_url ? `<img class="vcover2" src="${esc(b.cover_url)}" alt="">` : `<div class="vcover2 ph" aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</div>`}
+    <button type="button" class="vback2" data-a="vback" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+    <div class="card vinfo"><div class="vtop"><span class="vlogo xl round">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2>
+      ${b.rating_count ? `<p class="small vb-r">${stars(b)} calificaciones</p>` : ''}
+      <p class="mut small">${b.address ? '📍 ' + esc(b.address) : CAT[b.category] ? CAT[b.category].join(' ') : ''}${hrs ? ' · 🕒 ' + esc(hrs) : ''}</p>
+      <p class="vtags">${openBadge(b)}${full && b.zelle_id ? ZL_TAG : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</p></div></div>
+    <div class="row">${b.phone ? `<a class="btn acc" href="${waLink(b.phone, `Hola, te escribo desde la Vitrina VillaGo.`)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}${b.lat != null ? '<button type="button" class="btn3 out" data-a="vride">🛵 Llévame</button>' : ''}</div></div></div>
+    ${full ? `<div class="vbtabs" role="tablist"><button type="button" role="tab" data-a="vbtab" data-v="prod" aria-selected="${tab === 'prod'}">Productos</button><button type="button" role="tab" data-a="vbtab" data-v="info" aria-selected="${tab === 'info'}">Información</button></div>` : ''}`;
+  if (tab === 'info') {
+    h += `<div class="card vinfo2">${b.description ? `<p>${esc(b.description)}</p>` : ''}
+      <p class="small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}${mall ? ` · <button type="button" class="linkbtn" data-a="vmall" data-v="${mall.id}">${esc(mall.name)}</button>` : ''}</p>
+      ${b.address ? `<p class="small">📍 ${esc(b.address)}</p>` : ''}${hrs ? `<p class="small">🕒 ${esc(hrs)}</p>` : ''}
+      <div class="row wrap2">${b.phone ? `<a class="btn3" href="tel:${esc(b.phone)}">📞 Llamar</a>` : ''}
       ${b.instagram ? `<a class="btn3" href="https://instagram.com/${esc(b.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}
-      ${b.catalog_url ? `<a class="btn3" href="${esc(b.catalog_url)}" target="_blank" rel="noopener">Catálogo</a>` : ''}
-      ${b.lat != null ? '<button type="button" class="btn3" data-a="vride">Llévame</button>' : ''}</div></div>${viewsCard(b)}`;
-  if (full) {
+      ${b.catalog_url ? `<a class="btn3" href="${esc(b.catalog_url)}" target="_blank" rel="noopener">Catálogo</a>` : ''}</div></div>${viewsCard(b)}`;
+  }
+  if (full && tab === 'prod') {
     const ps = st.products;
     if (b.closed_now) h += '<p class="note">El negocio está cerrado ahora. Puedes ver el catálogo y pedir cuando abra.</p>';
     h += ps.length ? sectionsHTML(ps, own) : '<p class="mut">Este negocio todavía no tiene productos en su catálogo.</p>';
     const n = cartCount();
     if (n && !own) h += `<div class="vcart"><button type="button" class="btn" data-a="vcheckout"><span>Ver mi pedido · ${n} producto${n === 1 ? '' : 's'}</span><b>${fx(cartTotal())}</b></button></div>`;
-  } else {
+  } else if (!full) {
     h += `<div class="card soft"><p style="font-weight:600">Este negocio aún no recibe pedidos en la app</p>
       <p class="small">${b.lat != null ? 'Igual te lo buscamos: pide un envío VillaGo y el repartidor pasa por allá.' : 'Escríbele directamente para pedir.'}</p>
       ${b.lat != null ? '<button type="button" class="btn2" data-a="vbuy">Mándame a buscar algo aquí</button>' : ''}</div>`;
@@ -404,10 +418,26 @@ function checkoutHTML() {
   if (!canDel && del) st.ful = 'retiro';
   if (st.veh === 'moto' && vNoMoto(b)) st.veh = 'carro';
   if (!canPick && !del) st.ful = 'delivery';
-  const pm = pmOf(b), zl = zelleOf(b), q = st.quote;
-  let h = `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button><h2>Tu pedido en ${esc(b.name)}</h2>
-    <div class="card">${L.map(({ p, q: n }) => `<div class="row between vline"><span><b>${n}×</b> ${esc(p.name)}</span><span class="vqty sm"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></span><b>${fx(n * p.price)}</b></div>`).join('')}
-    <div class="sum"><div><span>Productos</span><b>${fx(sub)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(sub, rate())}</span></div></div></div>
+  const pm = pmOf(b), zl = zelleOf(b), q = st.quote, step = st.coStep === 'pay' ? 'pay' : 'cart';
+  const n = cartCount(), dTot = st.ful === 'delivery' && st.dest && q ? +q.total : null;
+  const stepper = `<div class="costep" aria-label="Paso ${step === 'cart' ? 1 : 2} de 2"><span class="${step === 'cart' ? 'on' : 'ok'}"><b>${step === 'cart' ? '1' : '✓'}</b>Carrito</span><i></i><span class="${step === 'pay' ? 'on' : ''}"><b>2</b>Entrega y pago</span></div>`;
+  const store = `<div class="costore"><span class="vlogo">${logoIn(b)}</span><div><small>Tu pedido en</small><b>${esc(b.name)}</b></div></div>`;
+  const summary = `<div class="cosum"><div><span>Productos (${n})</span><b>${fx(sub)}</b></div>
+    ${st.ful === 'delivery' ? `<div><span>Delivery${q && +q.discount ? ' <small class="ok">con cupón</small>' : ''}</span><b>${dTot != null ? fx(dTot) : step === 'cart' ? '<small class="mut">Se calcula en el paso 2</small>' : '<small class="mut">Ubica la entrega</small>'}</b></div>` : '<div><span>Retiro en tienda</span><b>Gratis</b></div>'}
+    <div class="tot"><span>Total</span><b>${fx(sub + (dTot || 0))}</b></div>
+    <div class="mut"><span>En bolívares</span><span>${bsf(sub + (dTot || 0), rate())}</span></div></div>`;
+  if (step === 'cart') {
+    return `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button>${stepper}
+      <div class="cohead"><h2>Tu carrito</h2><button type="button" class="linkbtn" data-a="vempty" style="color:var(--bad)">Vaciar</button></div>${store}
+      <div class="colist">${L.map(({ p, q: c }) => `<div class="coitem"><span class="vp-img sm">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`}</span>
+        <div class="coi-t"><b>${esc(p.name)}</b><small>${fx(p.price)} c/u</small>
+        <div class="vp-row"><div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${c}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div><b class="coi-p">${fx(c * p.price)}</b></div></div></div>`).join('')}</div>
+      ${summary}
+      <button type="button" class="btn acc" data-a="vstep" data-v="pay">Continuar · Métodos de pago</button>`;
+  }
+  const PICO = { efectivo_usd: '💵', efectivo_bs: '💴', pago_movil: '📱', zelle: '🏦' };
+  const PSUB = { efectivo_usd: st.ful === 'delivery' ? 'Le pagas al repartidor al recibir' : 'Pagas al retirar', efectivo_bs: st.ful === 'delivery' ? 'Le pagas al repartidor al recibir' : 'Pagas al retirar', pago_movil: 'Envía la captura del pago', zelle: 'Envía la captura y el nombre del titular' };
+  let h = `<button type="button" class="linkbtn" data-a="vstep" data-v="cart">← Volver al carrito</button>${stepper}${store}
     <h3>¿Cómo lo recibes?</h3><div class="chips">
       ${canDel ? `<button type="button" class="chip" data-a="vful" data-v="delivery" aria-pressed="${st.ful === 'delivery'}">🏍️ Delivery VillaGo</button>` : ''}
       ${canPick ? `<button type="button" class="chip" data-a="vful" data-v="retiro" aria-pressed="${st.ful === 'retiro'}">🏪 Lo retiro en la tienda</button>` : ''}</div>`;
@@ -420,13 +450,15 @@ function checkoutHTML() {
       ${vCupHTML()}
       <label>Le pagas el delivery al conductor con<select data-vf="dpay">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<option value="${k}" ${st.dpay === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
   }
-  h += `<h3>¿Cómo le pagas a ${esc(b.name)}?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => (k !== 'pago_movil' || pm) && (k !== 'zelle' || zl)).map(([k, n]) => `<button type="button" class="chip" data-a="vpay" data-v="${k}" aria-pressed="${st.pay === k}">${n}</button>`).join('')}</div>`;
+  h += `<h3>Métodos de pago</h3><p class="mut small" style="margin-top:-12px">¿Cómo le pagas los productos a ${esc(b.name)}?</p>
+    <div class="paylist" role="radiogroup" aria-label="Método de pago">${Object.entries(PAY).filter(([k]) => (k !== 'pago_movil' || pm) && (k !== 'zelle' || zl)).map(([k, nm]) => `<button type="button" class="payopt" role="radio" data-a="vpay" data-v="${k}" aria-checked="${st.pay === k}"><span class="po-ico" aria-hidden="true">${PICO[k] || '💳'}</span><span class="po-t"><b>${nm}</b><small>${PSUB[k] || ''}</small></span><span class="po-r" aria-hidden="true"></span></button>`).join('')}</div>`;
   if (st.pay === 'pago_movil' && pm) h += pmBox(`Pago Móvil de ${esc(b.name)}`, pm, sub, rate(), '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale por WhatsApp la <b>captura del pago</b>.</p>');
   else if (st.pay === 'zelle' && zl) h += zelleBox(`Zelle de ${esc(b.name)}`, zl, sub, '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale por WhatsApp la <b>captura del pago</b> y el <b>nombre del titular</b> de la cuenta Zelle que pagó.</p>');
   else if (st.pay !== 'pago_movil' && st.pay !== 'zelle') h += `<p class="mut small">${st.ful === 'delivery' ? 'El repartidor paga los productos en el negocio y tú se los pagas al recibir, junto con el delivery.' : 'Pagas al retirar en la tienda.'}</p>`;
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
-    <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido · ${fx(sub)}</button>
+    ${summary}
+    <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido · ${fx(sub + (dTot || 0))}</button>
     <p class="mut small">El negocio confirma tu pedido. ${st.ful === 'delivery' ? 'Cuando esté listo, un conductor VillaGo lo recoge y te lo lleva.' : 'Te avisamos cuando esté listo.'}</p>`;
   return h;
 }
@@ -782,15 +814,18 @@ panel.addEventListener('click', async e => {
   else if (a === 'vmall') { st.mall = v ? +v : null; st.biz = null; st.checkout = false; st.cat = ''; goTop(); rr(); }
   else if (a === 'vbiz') { st.tab = 'shop'; if (!st.loaded) await loadList(); await openBiz(+v); }
   else if (a === 'vback') { st.biz = null; st.checkout = false; goTop(); rr(); }
+  else if (a === 'vbtab') { st.bTab = v; rr(); }
   else if (a === 'vplus' || a === 'vminus') addToCart(+v, a === 'vplus' ? 1 : -1);
   else if (a === 'vcheckout') {
-    st.checkout = true; goTop();
+    st.checkout = true; st.coStep = 'cart'; goTop();
     if (!st.code && S.code && vCups().some(c => c.code === S.code)) st.code = S.code;
     if (!st.dest && S.origin) { st.dest = S.origin; st.destLabel = st.destLabel || S.oref || ''; }
     if (!st.biz.delivery || st.biz.lat == null) st.ful = 'retiro';
     rr(); requoteDel();
   }
   else if (a === 'vnocheck') { st.checkout = false; rr(); }
+  else if (a === 'vstep') { st.coStep = v; goTop(); rr(); if (v === 'pay') requoteDel(); }
+  else if (a === 'vempty') { cart = { biz: null, items: {} }; saveCart(); st.checkout = false; toast('Vaciaste el carrito.'); rr(); }
   else if (a === 'vful') { st.ful = v; rr(); }
   else if (a === 'vveh') { if (v === 'moto' && vNoMoto(st.biz)) { toast(NOMOTO.replace('servicio', 'delivery')); return; } st.veh = v; rr(); requoteDel(); }
   else if (a === 'vpay') { st.pay = v; rr(); }
@@ -1013,6 +1048,9 @@ panel.addEventListener('submit', async e => {
 return {
   html, load, loadAdmin, adminHTML,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
+  openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },
+  cartN: () => Object.values(cart.items || {}).reduce((s, n) => s + (+n || 0), 0),
+  find: q => { st.tab = 'shop'; st.biz = null; st.mall = null; st.cat = ''; st.checkout = false; st.q = q || ''; },
   route: q => { const m = /^n(\d+)$/.exec(q || ''); if (m) { st.tab = 'shop'; st.openId = +m[1]; return true; } if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
 };
 };

@@ -474,7 +474,7 @@ const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 /* ================= Estado ================= */
 const S = {
   session: null, recovery: false, authMode: 'login', busy: false,
-  profile: null, driver: null, fares: [], settings: null, view: 'p',
+  profile: null, driver: null, fares: [], settings: null, view: 'h',
   // pasajero
   origin: null, dest: null, pick: 'dest', oref: '', dref: '', onote: '', dnote: '', veh: 'moto', pay: 'efectivo_usd',
   svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
@@ -631,8 +631,22 @@ const pinIcon = cls => cls === 'o' || cls === 'd' ? L.divIcon({ className: '', h
   : L.divIcon({ className: '', html: `<div class="pin ${cls}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
 function setMarker(key, ll, cls, title) {
   if (!ll) { if (mk[key]) { map.removeLayer(mk[key]); delete mk[key]; } return; }
+  if (mk[key] && mk[key]._h) { map.removeLayer(mk[key]); delete mk[key]; }
   if (mk[key]) mk[key].setLatLng(ll);
   else mk[key] = L.marker(ll, { icon: pinIcon(cls), title: title || '', keyboard: false }).addTo(map);
+}
+// Marcador con la foto (o iniciales) y el nombre; al conductor se le pone 🏍️ o 🚗 arriba
+const VEMO = { moto: '🏍️', carro: '🚗' };
+function userMk(key, ll, p, veh, title) {
+  if (!ll) { setMarker(key, null); return; }
+  const nm = (p && p.full_name) || title || '';
+  const html = `<div class="upin${veh ? ' drv' : ''}">${veh && VEMO[veh] ? `<span class="uemo" aria-hidden="true">${VEMO[veh]}</span>` : ''}<span class="uav">${avatarIn(p && p.full_name ? p : { full_name: nm })}</span><b>${esc(first(nm) || title || '')}</b></div>`;
+  const icon = L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] });
+  const m = mk[key];
+  if (m && m._h === html) { m.setLatLng(ll); return; }
+  if (m) { m.setIcon(icon); m.setLatLng(ll); m.options.title = title || ''; }
+  else mk[key] = L.marker(ll, { icon, title: title || '', keyboard: false, zIndexOffset: veh ? 600 : 400 }).addTo(map);
+  mk[key]._h = html;
 }
 function clearMarkers(keep) {
   for (const k of Object.keys(mk)) if (!keep || !keep.includes(k)) { map.removeLayer(mk[k]); delete mk[k]; }
@@ -644,7 +658,7 @@ let liveLines = null;
 const RT = { layer: null, gen: 0, key: '', from: null, at: 0, busy: false, info: '' };
 const RCOL = { pick: '#C2410C', go: '#0B4A8B', prev: '#0B4A8B' };
 function clearRoute() {
-  RT.gen++; RT.key = ''; RT.from = null; RT.at = 0; RT.info = '';
+  RT.gen++; RT.key = ''; RT.from = null; RT.at = 0; RT.info = ''; RT.km = null; RT.sec = null;
   if (RT.layer && map) map.removeLayer(RT.layer);
   RT.layer = null; rInfo('');
 }
@@ -655,10 +669,10 @@ function rInfo(txt) {
 }
 function drawRoute(pts, kind, straight) {
   if (RT.layer) map.removeLayer(RT.layer);
-  const c = RCOL[kind] || RCOL.go, dash = straight || kind === 'prev' ? '2 10' : null;
+  const c = RCOL[kind] || RCOL.go, dash = straight ? '2 10' : null;
   RT.layer = L.layerGroup([
-    L.polyline(pts, { color: '#fff', weight: 9, opacity: .9, interactive: false }),
-    L.polyline(pts, { color: c, weight: 5, opacity: .95, dashArray: dash, lineCap: 'round', interactive: false })
+    L.polyline(pts, { color: '#fff', weight: 11, opacity: .9, lineCap: 'round', lineJoin: 'round', interactive: false }),
+    L.polyline(pts, { color: c, weight: 6, opacity: 1, dashArray: dash, lineCap: 'round', lineJoin: 'round', interactive: false })
   ]).addTo(map);
 }
 const minTxt = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
@@ -672,7 +686,7 @@ function setRoute(from, to, kind) {
   const key = kind + to.join(','), same = key === RT.key;
   const moved = RT.from ? distKm(RT.from, from) / 1.25 * 1000 : 1e9;
   if (same && (RT.busy || (moved < 80 && Date.now() - RT.at < 30000))) return;
-  if (!same) { RT.key = key; drawRoute([from, to], kind, true); rInfo(routeLabel(kind, distKm(from, to), null)); }
+  if (!same) { RT.key = key; RT.km = null; RT.sec = null; drawRoute([from, to], kind, true); rInfo(routeLabel(kind, distKm(from, to), null)); }
   RT.busy = true; RT.from = from; RT.at = Date.now();
   const gen = RT.gen, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
   const u = `https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
@@ -681,6 +695,7 @@ function setRoute(from, to, kind) {
     if (!r || gen !== RT.gen || key !== RT.key) return;
     const pts = r.geometry.coordinates.map(([x, y]) => [y, x]);
     drawRoute([from, ...pts, to], kind, false);
+    RT.km = r.distance / 1000; RT.sec = r.duration * 1.15; RT.kind = kind; paintStats();
     rInfo(routeLabel(kind, r.distance / 1000, r.duration * 1.15));
   }).catch(() => {
     if (gen === RT.gen && key === RT.key) { drawRoute([from, to], kind, true); rInfo(routeLabel(kind, distKm(from, to), null)); }
@@ -760,7 +775,7 @@ async function boot() {
 }
 function resetAll() {
   Object.keys(ch).forEach(unsub); stopGps();
-  Object.assign(S, { profile: null, driver: null, trip: null, dTrip: null, done: null, origin: null, dest: null, quote: null, history: [], open: [], view: 'p' });
+  Object.assign(S, { profile: null, driver: null, trip: null, dTrip: null, done: null, origin: null, dest: null, quote: null, history: [], open: [], view: 'h' });
   if (map) clearMarkers();
 }
 /* ===== Cédula de identidad (solo la ven la persona y el administrador) ===== */
@@ -791,7 +806,7 @@ async function loadAll() {
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
   if (qv === 'a' && adm) S.aTab = 'live';
-  S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'p';
+  S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
   if (G) G.checkin();
   await enterView();
   if (G) setTimeout(() => G.promo(), 600);
@@ -799,6 +814,7 @@ async function loadAll() {
 async function enterView() {
   render();
   if (S.view === 'p') await loadPassenger();
+  else if (S.view === 'h' || S.view === 'u') { await loadPassenger(); if (S.view === 'h' || S.view === 'u') render(); }
   else if (S.view === 'd') await loadDriverView();
   else if (S.view === 'v') { if (V) await V.load(); }
   else if (S.view === 'g') { if (G) await G.enter(); }
@@ -910,7 +926,9 @@ async function carGap(nd) {
 function moveCar(ll) {
   const m = mk.car;
   if (!ll) { if (!S.trip || !['aceptado', 'llego', 'en_viaje'].includes(S.trip.status)) { cancelAnimationFrame(CAR.anim); CAR.to = null; setMarker('car', null); } return; }
-  if (!m) { CAR.to = ll; setMarker('car', ll, 'c', 'Conductor'); return; }
+  const veh = (S.tDriver && S.tDriver.vehicle_type) || (S.trip && S.trip.vehicle_type);
+  if (!m || !m._h) { if (m) setMarker('car', null); CAR.to = ll; userMk('car', ll, S.tDriverP, veh, 'Conductor'); return; }
+  userMk('car', m.getLatLng(), S.tDriverP, veh, 'Conductor'); // por si llegó la foto o el nombre
   if (CAR.to && CAR.to[0] === ll[0] && CAR.to[1] === ll[1]) return; // ya va hacia ahí
   const cur = m.getLatLng(), from = [cur.lat, cur.lng], pts = [from, ...CAR.path, ll]; CAR.path = []; CAR.to = ll;
   let tot = 0; for (let i = 1; i < pts.length; i++) tot += distKm(pts[i - 1], pts[i]);
@@ -985,7 +1003,8 @@ function drawP() {
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
     clearMarkers(['o', 'd', 'car', 'route']);
-    setMarker('o', o, 'o', 'Origen'); setMarker('d', d, 'd', 'Destino'); moveCar(car);
+    if (!isEnv(t) && t.status !== 'en_viaje') userMk('o', o, S.profile, null, 'Tú'); else setMarker('o', o, 'o', 'Origen');
+    setMarker('d', d, 'd', 'Destino'); moveCar(car);
     dragPin('o', false); dragPin('d', false);
     if (t.status === 'aceptado' && car) setRoute(car, o, 'pick');
     else if (t.status === 'en_viaje') setRoute(car || o, d, 'go');
@@ -1132,6 +1151,36 @@ function tripLine(t) {
   return `<div class="it"><div class="row between"><b>${isEnv(t) ? 'Envío' : 'Viaje'} en ${VEH[t.vehicle_type].toLowerCase()} · ${kmf(t.distance_km)}</b><b>${fx(t.total)}</b></div>
     <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]} · ${t.status === 'cancelado' ? '<span class="bad">Cancelado</span>' : 'Completado'}${t.passenger_rating ? ' · ' + '★'.repeat(t.passenger_rating) : ''}</p></div>`;
 }
+// Fila de 3 datos (llegada · precio · distancia), como en las apps grandes
+const clock = d => { const [h, m] = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Caracas' }).split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
+const SI = {
+  t: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  p: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .9 3 2.1-1.3 1.9-3 1.9c-1.5 0-2.6-.6-3-1.6M12 6.5v11"/></svg>',
+  d: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19c4 0 3-7 8-7s4-7 8-7"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/></svg>'
+};
+function statsHTML() {
+  if (S.view !== 'p' || S.done) return '';
+  const t = S.trip;
+  let price, bs, km, lbl = 'Llegada';
+  if (t) { price = t.total; bs = bsf(t.total, t.bs_rate); km = t.distance_km; if (RT.kind === 'pick') lbl = 'Te busca'; }
+  else {
+    if (!S.origin || !S.dest) return '';
+    const q = S.quote, k = distKm(S.origin, S.dest);
+    price = q ? q.total : estPrice(S.veh, k); bs = rate() ? bsf(price, q ? q.bs_rate : rate()) : ''; km = (q && q.distance_km) || RT.km || k;
+  }
+  const sec = RT.sec, at = sec != null && !(t && t.status === 'buscando') ? new Date(Date.now() + sec * 1000) : null;
+  return `<div class="tst" id="tstats">
+    <div><span class="st-l">${SI.t}${lbl}</span><b>${at ? clock(at) : '—'}</b><small>${at ? '~' + minTxt(sec) : t && t.status === 'buscando' ? 'Buscando…' : 'Calculando…'}</small></div>
+    <div><span class="st-l">${SI.p}${t ? 'Total' : 'Precio estimado'}</span><b>${price != null ? fx(price) : '—'}</b><small>${bs || '&nbsp;'}</small></div>
+    <div><span class="st-l">${SI.d}Distancia</span><b>${km ? kmf(km) : '—'}</b><small>${VEH[t ? t.vehicle_type : S.veh]}</small></div></div>`;
+}
+function etaHTML() {
+  const t = S.trip; if (!t) return '';
+  const lbl = RT.kind === 'pick' ? (isEnv(t) ? 'El repartidor llega en' : 'Tu conductor llega en') : 'Llegada estimada';
+  return `<div class="eta" id="teta"><span aria-hidden="true">${SI.t}</span><div><small>${lbl}:</small><b>${RT.sec != null ? minTxt(RT.sec) + (RT.km != null ? ' · ' + kmf(RT.km) + ' restantes' : '') : 'Calculando…'}</b></div></div>`;
+}
+function paintStats() { const e = $('#teta'); if (e) { const x = document.createElement('div'); x.innerHTML = etaHTML(); if (x.firstElementChild) e.replaceWith(x.firstElementChild); }
+  const el = $('#tstats'); if (!el) return; const t = document.createElement('div'); t.innerHTML = statsHTML(); if (t.firstElementChild) el.replaceWith(t.firstElementChild); }
 function pHTML() {
   if (S.done) {
     const t = S.done;
@@ -1156,20 +1205,29 @@ function pHTML() {
       llego: ['¡Tu conductor llegó!', 'Sal a encontrarte con él.'],
       en_viaje: ['Vas en camino', 'Que tengas buen viaje.']
     })[t.status];
-    let h = `<div class="pad"><div class="row" style="justify-content:flex-start">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : ''}<div><p class="big">${head[0]}</p><p class="mut">${head[1]}</p></div></div>`;
+    const stages = isEnv(t) ? [['aceptado', 'Repartidor asignado'], ['llego', 'Recogiendo'], ['en_viaje', 'En camino']] : [['aceptado', 'Conductor asignado'], ['llego', 'Llegó por ti'], ['en_viaje', 'En viaje']];
+    const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
+    let h = `<div class="pad trkpad"><div class="live" role="status">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : '<span class="livedot" aria-hidden="true"></span>'}<div><b>${t.status === 'buscando' ? head[0] : 'Seguimiento en vivo'}</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${t.status === 'buscando' ? head[1] : head[0]}</small></div></div>
+      <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`;
     if (d && p) {
-      h += `<div class="card" id="drvcard"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
-        <div><b>${esc(p.full_name)}</b> · ${stars1(d)}<p class="mut">${esc(d.vehicle_desc)} · Placa <b>${esc(d.plate)}</b></p>${uniBadge(d)}</div></div>
-        ${p.phone ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
-        ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar los sonidos del conductor' : '🔇 Silenciar los sonidos del conductor'}</button>` : ''}</div>`;
+      h += `<div class="dcard2" id="drvcard"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
+        <div class="dc-t"><b class="dc-n">${esc(p.full_name)}</b><p class="dc-s">${isEnv(t) ? 'Repartidor' : 'Conductor'} · ${esc(d.vehicle_desc)}</p>
+        <p class="dc-r"><b>${Number(d.rating || 5).toFixed(1).replace('.', ',')}</b> <span class="dstars" aria-hidden="true">${'★'.repeat(Math.round(+d.rating || 5))}</span></p>
+        ${d.rating_count ? `<p class="dc-s">(${d.rating_count} ${d.rating_count === 1 ? 'calificación' : 'calificaciones'})</p>` : ''}${uniBadge(d)}</div></div>
+        <div class="dchips"><span class="dchip out">${ICON[d.vehicle_type] || ''}Placa: <b>${esc(d.plate)}</b></span><span class="dchip">${VEH[d.vehicle_type] || ''}: ${esc(d.vehicle_desc)}</span></div>
+        ${etaHTML()}
+        <div class="row">${p.phone ? `<a class="btn3 out" href="tel:${esc(p.phone)}"><span aria-hidden="true">📞</span> Contactar</a>` : ''}<button type="button" class="btn acc" data-a="share"><span aria-hidden="true">📤</span> Compartir ubicación</button></div>
+        <div class="row wrap2" style="justify-content:center;gap:18px">${p.phone ? `<a class="linkbtn" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">💬 Escribir por WhatsApp</a>` : ''}
+        ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar sonidos del conductor' : '🔇 Silenciar sonidos del conductor'}</button>` : ''}</div>`;
     }
+    if (t.dest_label) h += `<div class="sheet"><div class="dest" style="border:0;padding-bottom:0"><span class="dpin" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><small>Destino</small><b>${esc(t.dest_label)}</b></div></div></div>`;
     h += chatHTML(t, p ? (p.full_name || '').split(' ')[0] || 'tu conductor' : 'tu conductor', false);
     if (isEnv(t)) h += pkgCard(t);
     if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
       ? pmBox('Paga por Pago Móvil al conductor', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
       : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
     h += `<div class="sum"><div><span>Pagas con ${PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
-    h += `<div class="row">${t.status !== 'buscando' ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
+    h += `<div class="row">${t.status !== 'buscando' && !(d && p) ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>'
         : canCancel(t) && cdLeft(t) > 0 ? `<button type="button" class="btn3 danger cdbtn" data-a="cancel">${isEnv(t) ? 'Cancelar envío' : 'Cancelar viaje'} · <b class="cdn">${Math.ceil(cdLeft(t) / 1000)}</b> s</button>`
         : canCancel(t) && lateOk(t) ? '<button type="button" class="btn3 danger" data-a="cancel">Retirar búsqueda</button>'
@@ -1208,6 +1266,7 @@ function pHTML() {
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, outV) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : outV ? `<div class="cwarn" role="status"><b>🛣️ Viaje fuera de la Villa</b><span>Se cobra por kilómetro.</span></div>` : ''}
+    ${statsHTML()}
     ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
     <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
@@ -1227,12 +1286,79 @@ function pHTML() {
     <div class="row"><button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.4">Sí, ${env ? 'pedir envío' : 'pedir ' + VEH[S.veh].toLowerCase()}</button></div></div>`;
   else h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy && !lock ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
   if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos servicios</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
-  h += accountHTML() + helpCard();
   return h + '</div>';
+}
+/* ================= Inicio y Perfil ================= */
+const NAVI = {
+  h: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>',
+  p: '<svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="20.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 10 9h6l4.5 7.5M14 5h3l2 4M9 12h7"/></svg>',
+  v: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+  d: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M4.5 16.5l5.4-3M19.5 16.5l-5.4-3"/></svg>',
+  u: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0z"/></svg>'
+};
+const theme = () => { try { const t = localStorage.getItem('vg_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } };
+function paintNav() {
+  if (!S.session) return;
+  const t = [['h', 'Inicio'], ['p', 'Viajar'], ['v', 'Comprar']];
+  if (S.driver) t.push(['d', 'Conducir']);
+  t.push(['u', 'Perfil']);
+  const n = V && V.cartN ? V.cartN() : 0;
+  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && (S.view === 'a' || S.view === 'g'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
+  const cn = $('#hcartn'); cn.hidden = !n; cn.textContent = n; $('#hcart').setAttribute('aria-label', n ? `Carrito: ${n} producto${n === 1 ? '' : 's'}` : 'Carrito vacío');
+  $('#hav').innerHTML = avatarIn(S.profile);
+}
+function setTheme(t) {
+  try { if (t === 'auto') localStorage.removeItem('vg_theme'); else localStorage.setItem('vg_theme', t); } catch (e) { /* sin almacenamiento */ }
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+}
+const welcomeOn = () => !S.history.some(x => x.status === 'completado');
+function homeHTML() {
+  const p = S.profile || {}, n = first(p.full_name);
+  const last = S.history.find(x => x.dest_label);
+  return `<div class="pad home">
+    <div><h2 class="hi">Hola${n ? ', ' + esc(n) : ''} 👋</h2><p class="mut">¿A dónde vamos hoy?</p></div>
+    <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
+    ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
+    ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
+    ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>Paga la mitad en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
+    <div class="hcard go">
+      <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Villa del Rosario</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
+      ${last ? `<p class="hc-meta">Último destino: <b>${esc(last.dest_label)}</b></p>` : '<p class="hc-meta">Elige tu destino en el mapa y te decimos el precio.</p>'}
+      <button type="button" class="hc-btn" data-a="goview" data-v="p">Pedir viaje</button>
+    </div>
+    <div class="hcard shop">
+      <div class="hc-top"><div><h3>Comprar desde casa</h3><p>Tiendas, comida y delivery</p></div><span class="hc-ico" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span></div>
+      <p class="hc-meta">Paga en efectivo, Pago Móvil o Zelle (donde lo acepten).</p>
+      <button type="button" class="hc-btn" data-a="goview" data-v="v">Ver tiendas</button>
+    </div>
+    <button type="button" class="hcard env" data-a="goenv"><span class="hc-ico sm" aria-hidden="true">📦</span><span><b>Envíos y mandados</b><small>Te llevamos comida, ropa o paquetes</small></span><span class="chev" aria-hidden="true">›</span></button>
+  </div>`;
+}
+const prow = (a, v, ico, t, sub) => `<button type="button" class="prow" data-a="${a}" data-v="${v}"><span class="pr-ico" aria-hidden="true">${ico}</span><span class="pr-t"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+function profileHTML() {
+  const p = S.profile || {}, d = S.driver;
+  const role = isAdm() ? 'Administrador' : isStaff() ? 'Ayudante' : d && d.status === 'aprobado' ? 'Conductor ✓' : 'Pasajero';
+  let h = `<div class="pad prof">
+    <div class="pcard"><span class="av xl" aria-hidden="true">${avatarIn(p)}</span><div class="pc-t"><h2>${esc(p.full_name || 'Mi perfil')}</h2><p class="mut small">${esc(S.session.user.email)}</p><span class="pbadge">${role}</span></div></div>
+    <p class="sect">Tu actividad</p><div class="prows">
+    ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o mira tus últimos servicios' : 'Pide tu primer viaje')}
+    ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
+    ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Ruleta diaria, rachas y cupones') : ''}
+    ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de VillaGo')}
+    ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
+    ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
+    </div>
+    ${accountHTML()}
+    ${helpCard()}
+    <button type="button" class="btn3 out" data-a="logout">Cerrar sesión</button>
+    <p class="pfoot small">VillaGo · <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>
+  </div>`;
+  return h;
 }
 function accountHTML() {
   const p = S.profile || {};
-  return `<details class="card acc" id="acc" style="margin-top:8px" ${S.accOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;min-height:28px"><span class="av sm" aria-hidden="true">${avatarIn(p)}</span>Mi cuenta</summary>
+  return `<details class="card acc" id="acc" style="margin-top:8px" ${S.accOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;min-height:28px"><span class="uni-ico" aria-hidden="true">⚙️</span>Editar perfil y configuración</summary>
     <div class="avedit"><span class="av xl${S.avBusy ? ' busy' : ''}" aria-hidden="true">${avatarIn(p)}</span>
       <div class="list" style="gap:10px"><p style="font-weight:600">Foto de perfil</p><p class="mut small">Ayuda a que tu conductor o pasajero te reconozca.</p>
       <div class="row wrap2"><label class="btn2 file">${S.avBusy ? 'Subiendo…' : p.avatar_url ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-up="avatar" ${S.avBusy ? 'disabled' : ''} aria-label="Elegir foto de perfil"></label>
@@ -1246,9 +1372,7 @@ function accountHTML() {
     ${pushRow()}
     <div class="row between"><div><p style="font-weight:600">Sonidos</p><p class="mut small">Un toque suave al usar los botones.</p></div>
       <button type="button" class="switch" role="switch" aria-checked="${soundOn}" aria-label="Sonidos" data-a="sound"></button></div>
-    <p class="mut small">${esc(S.session.user.email)}</p>
-    <button type="button" class="btn3" data-a="logout">Cerrar sesión</button>
-    <p class="small" style="text-align:center"><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>
+    <div><p style="font-weight:600;margin-bottom:8px">Apariencia</p><div class="seg2" role="group" aria-label="Apariencia">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, n]) => `<button type="button" data-a="theme" data-v="${k}" aria-pressed="${theme() === k}">${n}</button>`).join('')}</div></div>
     ${S.delAsk ? `<div class="cwarn ask" role="alertdialog"><b>¿Eliminar tu cuenta para siempre?</b><span>Se borran tu nombre, teléfono, cédula, foto, documentos y datos de pago. Tus viajes y pedidos quedan solo como registro anónimo. No se puede deshacer.</span>
       <label>Escribe ELIMINAR para confirmar<input id="delw" autocomplete="off" autocapitalize="characters" maxlength="12"></label>
       <div class="row"><button type="button" class="btn3" data-a="delno">No, volver</button><button type="button" class="btn3 danger" data-a="delok">Eliminar mi cuenta</button></div></div>`
@@ -1397,12 +1521,13 @@ async function toggleOnline() {
 function drawD() {
   if (!map) return;
   const keep = ['me'];
-  setMarker('me', S.me, 'c', 'Tú');
+  userMk('me', S.me, S.profile, S.driver && S.driver.vehicle_type, 'Tú');
   if (S.dTrip) {
     const t = S.dTrip;
     keep.push('o', 'd', 'route');
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
-    setMarker('o', o, 'o', 'Pasajero'); setMarker('d', d, 'd', 'Destino');
+    if (!isEnv(t) && t.status !== 'en_viaje') userMk('o', o, S.dPass, null, 'Pasajero'); else setMarker('o', o, 'o', 'Pasajero');
+    setMarker('d', d, 'd', 'Destino');
     dragPin('o', false); dragPin('d', false);
     clearMarkers(keep);
     if (t.status === 'aceptado' && S.me) setRoute(S.me, o, 'pick');
@@ -2016,16 +2141,15 @@ function authHTML() {
 /* ================= Pintar ================= */
 function render() {
   const logged = !!S.session && !S.recovery;
-  tabsEl.hidden = !logged;
-  if (logged) {
-    const t = [['p', 'Pasajero'], ['v', 'Vitrina'], ['d', 'Conductor']];
-    if (isStaff()) t.push(['a', 'Admin']);
-    tabsEl.innerHTML = t.map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}">${n}</button>`).join('');
-  }
+  tabsEl.hidden = !logged; $('#hloc').hidden = !logged; $('#hav').hidden = !logged; $('#hcart').hidden = !logged;
+  document.body.classList.toggle('hasnav', logged);
+  if (logged) paintNav();
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
-  if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
+  if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
+  else if (S.view === 'u') { showMap(false); setHint(''); panel.innerHTML = profileHTML(); }
+  else if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
@@ -2038,6 +2162,7 @@ function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHin
 let lastKey = '';
 function viewKey() {
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
+  if (S.view === 'h' || S.view === 'u') return S.view;
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
   if (S.view === 'v') return 'v-' + (V ? V.key() : '');
   if (S.view === 'g') return 'g-' + (G ? G.key() : '');
@@ -2054,6 +2179,13 @@ function animate() {
 }
 
 /* ================= Eventos ================= */
+$('#hav').addEventListener('click', () => { if (S.view !== 'u') goView('u'); });
+$('#hcart').addEventListener('click', () => { if (V && V.openCart()) goView('v'); else { toast('Tu carrito está vacío. Agrega productos en la Vitrina.'); if (S.view !== 'v') goView('v'); } });
+panel.addEventListener('submit', e => {
+  if (e.target.id !== 'hsearch') return;
+  e.preventDefault(); const q = new FormData(e.target).get('q').trim();
+  e.stopPropagation(); if (V) V.find(q); goView('v');
+}, true);
 tabsEl.addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === S.view) return;
   S.view = b.dataset.v; S.confirm = null; lastFit = ''; if (map) clearMarkers();
@@ -2094,6 +2226,10 @@ panel.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'amode') { S.authMode = v; render(); }
+  else if (a === 'goview') goView(v);
+  else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
+  else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }
+  else if (a === 'theme') { setTheme(v); renderAccount(); }
   else if (a === 'gps') useGps(true);
   else if (a === 'pick') { S.pick = v; renderPanel(); }
   else if (a === 'veh') { if (v === 'moto' && !motoOk(S.origin, S.dest)) { toast(NOMOTO); return; } S.veh = v; renderPanel(); requote(); }
@@ -2354,6 +2490,7 @@ function avRefresh() {
 function renderAccount() {
   const old = $('#acc'); if (!old) return;
   const t = document.createElement('div'); t.innerHTML = accountHTML(); old.replaceWith(t.firstElementChild);
+  paintNav();
 }
 async function openDoc(path) {
   const w = window.open('', '_blank');
@@ -2578,7 +2715,7 @@ setNet();
 /* ================= Vitrina (vitrina.js) ================= */
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
-  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
+  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();

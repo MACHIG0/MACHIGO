@@ -15,16 +15,20 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="styles.css">
+<script>try{var t=localStorage.getItem('vg_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <div class="wrap">
   <header>
     <img src="icons/icon.svg" width="40" height="40" alt="">
     <h1>VillaGo</h1>
-    <nav class="seg" id="tabs" aria-label="Secciones" hidden></nav>
+    <span class="hloc" id="hloc" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Villa del Rosario</span>
+    <button type="button" class="hcart" id="hcart" aria-label="Carrito" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.4 12.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21.5 8H6"/></svg><b id="hcartn" hidden></b></button>
+    <button type="button" class="hav av" id="hav" aria-label="Mi perfil" hidden></button>
   </header>
   <div id="mapwrap" hidden><div id="map" aria-label="Mapa"></div><div id="maphint" class="maphint" hidden></div></div>
   <main id="panel"></main>
+  <nav class="bnav" id="tabs" aria-label="Secciones" hidden></nav>
 </div>
 <div id="splash" role="status" aria-live="polite">
   <svg class="sp-bolt" viewBox="0 0 100 200" aria-hidden="true"><path d="M58 0L30 92h22L36 200l40-124H52L70 0z"/></svg>
