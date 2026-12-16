@@ -348,7 +348,7 @@ function shopHTML() {
     return `<button type="button" class="vmall" data-a="vmall" data-v="${m.id}"><span class="vlogo">${logoIn(m)}</span><b>${esc(m.name)}</b><small>${n ? n + ' negocio' + (n === 1 ? '' : 's') : esc(m.address || '')}</small></button>`;
   }).join('')}</div>`;
   h += `<div id="vlist">${listHTML()}</div>`;
-  if (!st.mine) h += `<div class="card soft vpromo"><h3>¿Tienes un negocio en Villa del Rosario?</h3><p class="small">Aparece gratis en la Vitrina. Con el plan completo recibes pedidos con catálogo y delivery VillaGo: <b>${fx(set().biz_price ?? 15)} al mes, el primer mes gratis</b>.</p><button type="button" class="btn2" data-a="vtab" data-v="mine">Registrar mi negocio</button></div>`;
+  if (!st.mine) h += `<div class="card soft vpromo"><h3>¿Tienes un negocio en Villa del Rosario?</h3><p class="small">Aparece gratis en la Vitrina. Con el plan completo recibes pedidos con catálogo y delivery VillaGo: <b>${fx(set().biz_price ?? 14.96)} al mes, el primer mes gratis</b>.</p><button type="button" class="btn2" data-a="vtab" data-v="mine">Registrar mi negocio</button></div>`;
   return h;
 }
 
@@ -550,7 +550,7 @@ function mineHTML() {
   const b = st.mine;
   if (!b) return `<div class="vhero"><h2>Vende en la Vitrina VillaGo</h2><p class="mut">Tu tienda, tu catálogo y delivery en todo Villa del Rosario.</p></div>
     <div class="card soft vplans"><div><b>Gratis</b><p class="small">Apareces en la Vitrina con tu horario, contacto, ubicación y redes.</p></div>
-    <div><b>Completo · ${fx(set().biz_price ?? 15)}/mes</b><p class="small">Catálogo con fotos y precios, pedidos en la app, delivery VillaGo, ofertas y estadísticas. <b>Primer mes gratis.</b></p></div></div>
+    <div><b>Completo · ${fx(set().biz_price ?? 14.96)}/mes</b><p class="small">Catálogo con fotos y precios, pedidos en la app, delivery VillaGo, ofertas y estadísticas. <b>Primer mes gratis.</b></p></div></div>
     <form id="vreg" class="card list"><h3>Registra tu negocio</h3>
     <label>Nombre del negocio<input name="name" required minlength="2" maxlength="80"></label>
     <div class="grid2"><label>Categoría<select name="category" required>${catOptions('comida')}</select></label>
@@ -560,7 +560,7 @@ function mineHTML() {
     <label>WhatsApp del negocio<input name="phone" type="tel" maxlength="14" placeholder="0414-1234567"></label>
     <div class="row between"><p class="small" id="vllmsg">${st.regLL ? '✓ Ubicación guardada' : 'Si estás en el negocio, guarda la ubicación para el delivery.'}</p><button type="button" class="btn3" data-a="vreggps" style="flex:none">📍 Estoy en el negocio</button></div>
     <button class="btn">Registrar gratis</button><p class="mut small">VillaGo revisa y aprueba tu negocio. ¿Tu negocio ya aparece en la Vitrina? Regístralo igual y te unimos con esa ficha.</p></form>`;
-  const full = isFull(b), price = Number(set().biz_price ?? 15);
+  const full = isFull(b), price = Number(set().biz_price ?? 14.96);
   let banner;
   if (b.status === 'pendiente') banner = '<div class="card soft"><span class="badge w">En revisión</span><p class="small">VillaGo está revisando tu negocio. Mientras tanto, completa tus datos y carga tu catálogo.</p></div>';
   else if (b.status === 'suspendido') banner = '<div class="card soft"><span class="badge x">Suspendido</span><p class="small">Tu negocio no aparece en la Vitrina. Escríbele a VillaGo.</p></div>';
@@ -651,7 +651,7 @@ function infoHTML() {
     <button class="btn">Guardar datos</button></form>`;
 }
 function planHTML() {
-  const b = st.mine, s = set(), price = Number(s.biz_price ?? 15), mg = s.mg_pm_bank && s.mg_pm_phone && s.mg_pm_id ? { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id } : null;
+  const b = st.mine, s = set(), price = Number(s.biz_price ?? 14.96), mg = s.mg_pm_bank && s.mg_pm_phone && s.mg_pm_id ? { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id } : null;
   const x = st.mStats;
   const pend = st.mPays.some(p => p.status === 'reportado');
   return `${x ? `<div class="stats"><div><b>${x.views}</b><span>Visitas (30 días)</span></div><div><b>${x.orders}</b><span>Pedidos</span></div><div><b>${fx(x.sales)}</b><span>Vendido</span></div></div>` : ''}
@@ -727,7 +727,7 @@ function adminHTML() {
       <label>Nota de fuente (opcional)<input name="source_note" maxlength="200" placeholder="Información pública en Instagram"></label>
       <button class="btn">Agregar (queda activo, plan gratis)</button></form>
     ${!adm ? '' : `<form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
-      <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.5" min="0" value="${s.biz_price ?? 15}"></label>
+      <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.01" min="0" value="${s.biz_price ?? 14.96}"></label>
       <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
       <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 30}"></label></div>
       <label>Telegram de atención al cliente (usuario, sin @)<input name="mg_telegram" maxlength="33" value="${esc(s.mg_telegram)}" placeholder="VillaGoAyuda"></label>
@@ -996,7 +996,7 @@ panel.addEventListener('submit', async e => {
     } else if (f.id === 'vpay') {
       const m = +val('months') || 1;
       lock(true);
-      const { error } = await sb.rpc('report_biz_payment', { p_months: m, p_amount: Number(set().biz_price ?? 15) * m, p_reference: val('reference') });
+      const { error } = await sb.rpc('report_biz_payment', { p_months: m, p_amount: Number(set().biz_price ?? 14.96) * m, p_reference: val('reference') });
       lock(false); if (error) throw error;
       toast('Pago reportado. VillaGo lo confirmará pronto.', 'ok'); await loadMineTab(); rr.fresh = true; rr();
     } else if (f.id === 'vaowner') {

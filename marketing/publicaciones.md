@@ -22,7 +22,7 @@ Entra y agrégala a tu pantalla de inicio 👉 https://machig0.github.io/MACHIGO
 ¿Tienes un negocio en Machiques? Pon tu tienda en la Vitrina MachiGo: tu catálogo con precios en $ y Bs, pedidos desde la app y delivery MachiGo hasta la puerta del cliente.
 
 ✅ Aparecer es gratis
-✅ Plan completo: $15 al mes (catálogo, pedidos, delivery, ofertas y estadísticas)
+✅ Plan completo: $14.96 al mes (catálogo, pedidos, delivery, ofertas y estadísticas)
 🎉 El primer mes es GRATIS
 💵 El cliente te paga directo a ti (efectivo o Pago Móvil). MachiGo no cobra comisión por tus ventas.
 
