@@ -57,7 +57,7 @@ const CART_KEY = 'machigo-carrito';
 const st = {
   tab: 'shop', bTab: 'prod', coStep: 'cart', wantCart: false, cat: '', q: '', openNow: false, mall: null, biz: null, products: [], loading: false, checkout: false,
   list: [], loaded: false, orders: [], ordersLoaded: false,
-  mine: null, mineLoaded: false, mTab: 'home', pq: '', bq: '', newP: [], newAt: 0, mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
+  mine: null, mineLoaded: false, mTab: 'home', pq: '', bq: '', newP: [], newAt: 0, promoP: [], promoAt: 0, focusP: null, mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
   regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
   ful: 'delivery', veh: 'moto', dest: null, destLabel: '', phone: '', pay: 'efectivo_usd', dpay: 'efectivo_usd', notes: '', quote: null,
   aBiz: [], aPays: [], asAdmin: null, aFilter: 'todos', aOwner: null, aConfirm: null, aEdit: null
@@ -224,7 +224,7 @@ async function load() {
   if (st.openId) {
     const id = st.openId; st.openId = null;
     try { const u = new URL(location.href); u.searchParams.delete('v'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* sin cambio */ }
-    st.tab = 'shop'; await openBiz(id);
+    st.tab = 'shop'; await openBiz(id); focusProd();
     if (st.wantCart) { st.wantCart = false; if (cartCount()) { st.checkout = true; st.coStep = 'cart'; if (!st.dest && S.origin) { st.dest = S.origin; st.destLabel = st.destLabel || S.oref || ''; } if (!st.biz.delivery || st.biz.lat == null) st.ful = 'retiro'; requoteDel(); rr(); } }
     return;
   }
@@ -367,13 +367,37 @@ function shopHTML() {
   return h;
 }
 
+function pCard(p, act) {
+  const b = st.list.find(x => x.id === p.business_id), off = p.old_price && +p.old_price > +p.price;
+  return `<button type="button" class="vnewit" data-a="${act}" data-v="${p.business_id}|${p.id}"><span class="vn-img"><img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">${off ? `<i>-${Math.round((1 - p.price / p.old_price) * 100)}%</i>` : ''}</span>
+    <b>${esc(p.name)}</b><span class="vn-p">${fx(p.price)}${off ? ` <s>${fx(p.old_price)}</s>` : ''}</span><small>${esc(b.name)}</small></button>`;
+}
 function newHTML() {
   const L = st.newP.filter(p => st.list.some(b => b.id === p.business_id)); if (!L.length) return '';
-  return `<h3 class="vsec">Lo nuevo en la Vitrina ✨</h3><div class="vnew">${L.map(p => {
-    const b = st.list.find(x => x.id === p.business_id), off = p.old_price && +p.old_price > +p.price;
-    return `<button type="button" class="vnewit" data-a="vnewp" data-v="${p.business_id}|${p.id}"><span class="vn-img"><img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">${off ? `<i>-${Math.round((1 - p.price / p.old_price) * 100)}%</i>` : ''}</span>
-      <b>${esc(p.name)}</b><span class="vn-p">${fx(p.price)}${off ? ` <s>${fx(p.old_price)}</s>` : ''}</span><small>${esc(b.name)}</small></button>`;
-  }).join('')}</div>`;
+  return `<h3 class="vsec">Lo nuevo en la Vitrina ✨</h3><div class="vnew">${L.map(p => pCard(p, 'vnewp')).join('')}</div>`;
+}
+// Para la pantalla de pedir viaje: ofertas de las tiendas (o lo nuevo si no hay ofertas)
+function promoHTML() {
+  const ok = p => st.list.some(b => b.id === p.business_id);
+  const promo = st.promoP.filter(ok), L = promo.length ? promo : st.newP.filter(ok);
+  if (!L.length) return '';
+  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide 🔥</h3><p class="mut small">${promo.length ? 'Ofertas de las tiendas de la Vitrina' : 'Lo nuevo en las tiendas de la Vitrina'}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
+    <div class="vnew">${L.map(p => pCard(p, 'vpromo')).join('')}</div></div>`;
+}
+async function loadPromos() {
+  if (!S.session || Date.now() - st.promoAt < 120000) return false;
+  st.promoAt = Date.now();
+  if (!st.loaded) await loadList();
+  const { data } = await sb.from('products').select('id, name, price, old_price, photo_url, business_id').eq('available', true).not('photo_url', 'is', null).not('old_price', 'is', null)
+    .order('created_at', { ascending: false }).limit(80);
+  const per = {};
+  st.promoP = (data || []).filter(p => { const b = st.list.find(x => x.id === p.business_id); if (!b || !isFull(b) || !(+p.old_price > +p.price)) return false; per[b.id] = (per[b.id] || 0) + 1; return per[b.id] <= 2; }).slice(0, 14);
+  if (!st.promoP.length && !st.newP.length) await loadNew();
+  return true;
+}
+function focusProd() {
+  const id = st.focusP; st.focusP = null; if (!id) return;
+  const el = document.getElementById('vp-' + id); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('vflash'); setTimeout(() => el.classList.remove('vflash'), 1600); }
 }
 
 /* ---------- Ficha del negocio ---------- */
@@ -944,9 +968,12 @@ panel.addEventListener('click', async e => {
   else if (a === 'vstep') { st.coStep = v; goTop(); rr(); if (v === 'pay') { requoteDel(); autoLoc(); } }
   else if (a === 'vempty') { cart = { biz: null, items: {} }; saveCart(); st.checkout = false; toast('Vaciaste el carrito.'); rr(); }
   else if (a === 'vful') { st.ful = v; rr(); autoLoc(); }
-  else if (a === 'vnewp') {
-    const [bid, pid] = v.split('|'); st.tab = 'shop'; await openBiz(+bid);
-    const el = document.getElementById('vp-' + pid); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('vflash'); setTimeout(() => el.classList.remove('vflash'), 1600); }
+  else if (a === 'vnewp') { const [bid, pid] = v.split('|'); st.tab = 'shop'; st.focusP = +pid; await openBiz(+bid); focusProd(); }
+  else if (a === 'vpromo') {
+    const [bid, pid] = (v || '').split('|');
+    st.tab = 'shop'; st.mall = null; st.checkout = false; st.cat = ''; st.q = ''; st.biz = null;
+    if (bid) { st.openId = +bid; st.focusP = +pid; }
+    M.goView('v');
   }
   else if (a === 'vsec') { const el = document.getElementById('vsec-' + v); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (a === 'vveh') { if (v === 'moto' && vNoMoto(st.biz)) { toast(NOMOTO.replace('servicio', 'delivery')); return; } st.veh = v; rr(); requoteDel(); }
@@ -1188,7 +1215,7 @@ panel.addEventListener('submit', async e => {
 });
 
 return {
-  html, load, loadAdmin, adminHTML,
+  html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },
   cartN: () => Object.values(cart.items || {}).reduce((s, n) => s + (+n || 0), 0),

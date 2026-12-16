@@ -723,6 +723,18 @@ function locate() {
   });
 }
 
+/* ================= Marco navideño del mapa (del 1 de diciembre al 6 de enero) ================= */
+{
+  const d = new Date(), on = d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6), w = $('#mapwrap');
+  if (on && w) {
+    const L = Array.from({ length: 18 }, (_, i) => `<i style="left:${3 + i * 5.6}%;--d:${(i % 5) * .35}s" class="c${i % 4}"></i>`).join('');
+    const F = Array.from({ length: 14 }, (_, i) => `<b style="left:${(i * 37) % 100}%;--t:${7 + (i * 3) % 6}s;--d:-${(i * 1.7) % 9}s;--s:${4 + (i % 3) * 2}px"></b>`).join('');
+    w.classList.add('xm');
+    w.insertAdjacentHTML('beforeend', `<div class="xmas" aria-hidden="true"><div class="xm-frame"></div><div class="xm-snow">${F}</div><div class="xm-gar"></div><div class="xm-lights">${L}</div>
+      <span class="xm-orn o1"><i></i></span><span class="xm-orn o2"><i></i></span><span class="xm-orn o3"><i></i></span><span class="xm-star">⭐</span></div>`);
+  }
+}
+
 /* ================= Pantalla de carga ================= */
 const bootAt = performance.now();
 { const m = $('#spmsg'); if (m && new Date().getMonth() === 11) m.textContent = '¡Feliz Navidad, Villa del Rosario!'; }
@@ -832,6 +844,7 @@ async function loadPassenger() {
     .order('created_at', { ascending: false }).limit(5);
   S.history = h || [];
   const cs = await sb.rpc('my_cancel_status'); S.cst = cs.data || null;
+  loadAct(); loadPromos();
   if (!S.trip && !S.origin) useGps(false);
   if (S.view === 'p') render();
 }
@@ -1158,6 +1171,25 @@ const SI = {
   p: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .9 3 2.1-1.3 1.9-3 1.9c-1.5 0-2.6-.6-3-1.6M12 6.5v11"/></svg>',
   d: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19c4 0 3-7 8-7s4-7 8-7"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/></svg>'
 };
+/* Motos y carros activos ahora (solo los totales) */
+async function loadAct() {
+  const { data, error } = await sb.rpc('active_drivers');
+  if (error || !data) return;
+  const ch = !S.act || S.act.moto !== data.moto || S.act.carro !== data.carro;
+  S.act = data; S.actAt = Date.now();
+  if (ch && S.view === 'p' && !S.trip && !S.done && !panel.querySelector('input:focus,textarea:focus')) renderPanel();
+}
+setInterval(() => { if (S.view === 'p' && !S.trip && !S.done && !document.hidden && S.session) loadAct(); }, 60000);
+async function loadPromos() {
+  if (!V || !V.loadPromos) return;
+  if (await V.loadPromos()) { const e = $('#ppromo'); if (e && S.view === 'p') { e.innerHTML = V.promoHTML(); } }
+}
+function actHTML(env) {
+  const a = S.act; if (!a) return '';
+  const n = a.moto + a.carro;
+  if (!n) return '<div class="actbar off" role="status"><span class="actdot" aria-hidden="true"></span><span>Ahora mismo no hay conductores conectados. Igual puedes pedir: avisamos apenas se conecte uno.</span></div>';
+  return `<div class="actbar" role="status"><span class="actdot" aria-hidden="true"></span><span><b>Activos ahora:</b> 🏍️ ${a.moto} ${a.moto === 1 ? 'moto' : 'motos'} · 🚗 ${a.carro} ${a.carro === 1 ? 'carro' : 'carros'}</span></div>`;
+}
 function statsHTML() {
   if (S.view !== 'p' || S.done) return '';
   const t = S.trip;
@@ -1248,9 +1280,10 @@ function pHTML() {
   const q = S.quote;
   const env = S.svc === 'envio';
   let h = `<div class="pad">${G ? `<div id="rwbar">${G.bar()}</div>` : ''}<div class="svc" role="group" aria-label="Tipo de servicio">
-      <button type="button" data-a="svc" data-v="viaje" aria-pressed="${!env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/></svg><b>Viaje</b><small>Te llevamos</small></button>
-      <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
-    <div><h2>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
+      <button type="button" data-a="svc" data-v="viaje" aria-pressed="${!env}"><span class="svc-ico v" aria-hidden="true"><i>🏍️</i><em>🚗</em></span><b>Viaje</b><small>Moto o carro</small></button>
+      <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><span class="svc-ico e" aria-hidden="true"><i>📦</i><em>🍔</em></span><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
+    ${actHTML(env)}
+    <div><h2 class="steph"><span class="stepn">1</span>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
     <p class="mut">${S.origin ? (env ? 'Recogemos en el punto verde.' : 'Te recogemos en el punto verde.') : (S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…')} ${S.dest ? (env ? 'Entrega' : 'Destino') + ': punto amarillo · ' + kmf(km) : ''}</p></div>
     ${routeHTML(env)}
     ${noteField('o', env)}${noteField('d', env)}
@@ -1262,19 +1295,20 @@ function pHTML() {
       <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"></label>
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
-    <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
+    <details class="pmore"${S.notes ? ' open' : ''}><summary>📝 Nota para el ${env ? 'repartidor' : 'conductor'} <small>(opcional)</small></summary><label class="sr">Nota<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label></details>
+    <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, outV) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
-      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
+      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : outV ? `<div class="cwarn" role="status"><b>🛣️ Viaje fuera de la Villa</b><span>Se cobra por kilómetro.</span></div>` : ''}
     ${statsHTML()}
     ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
-    <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
-    <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></div>
+    <details class="pmore"${S.codeInput || S.cupMsg ? ' open' : ''}><summary>🎟️ ¿Tienes un cupón?</summary>
+    <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Código del cupón"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></details>
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
     ${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}
-    <div><p style="font-size:14px;font-weight:600;margin-bottom:8px">Forma de pago</p><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
+    <div><h3 class="steph" style="margin-bottom:10px"><span class="stepn">3</span>¿Cómo pagas?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (nightPct()) h += `<div class="cwarn" role="status"><b>🌙 Tarifa nocturna: +${nightPct()}%</b><span>${esc(nightTxt().replace(/^d/, "D"))} el precio sube un ${nightPct()}%. Ya está incluido en el precio que ves.</span></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
@@ -1285,7 +1319,7 @@ function pHTML() {
     <span>Al confirmar avisamos a los conductores. Tendrás <b>30 segundos para cancelar</b> si te equivocaste; después ya no se puede echar para atrás.</span>
     <div class="row"><button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.4">Sí, ${env ? 'pedir envío' : 'pedir ' + VEH[S.veh].toLowerCase()}</button></div></div>`;
   else h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy && !lock ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
-  if (S.history.length) h += `<h3 style="margin-top:8px">Tus últimos servicios</h3><div class="list">${S.history.map(tripLine).join('')}</div>`;
+  if (V && V.promoHTML) h += `<div id="ppromo">${V.promoHTML()}</div>`;
   return h + '</div>';
 }
 /* ================= Inicio y Perfil ================= */
@@ -1342,7 +1376,7 @@ function profileHTML() {
   let h = `<div class="pad prof">
     <div class="pcard"><span class="av xl" aria-hidden="true">${avatarIn(p)}</span><div class="pc-t"><h2>${esc(p.full_name || 'Mi perfil')}</h2><p class="mut small">${esc(S.session.user.email)}</p><span class="pbadge">${role}</span></div></div>
     <p class="sect">Tu actividad</p><div class="prows">
-    ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o mira tus últimos servicios' : 'Pide tu primer viaje')}
+    ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
     ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
     ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Ruleta diaria, rachas y cupones') : ''}
     ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de VillaGo')}
