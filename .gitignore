@@ -1,3 +1,6 @@
 .DS_Store
 node_modules/
 *.log
+
+# Flyers/videos de negocios: se entregan aparte, no se publican en GitHub Pages
+marketing/flyers-negocios/
