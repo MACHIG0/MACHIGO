@@ -1244,7 +1244,12 @@ function accountHTML() {
     <div class="row between"><div><p style="font-weight:600">Sonidos</p><p class="mut small">Un toque suave al usar los botones.</p></div>
       <button type="button" class="switch" role="switch" aria-checked="${soundOn}" aria-label="Sonidos" data-a="sound"></button></div>
     <p class="mut small">${esc(S.session.user.email)}</p>
-    <button type="button" class="btn3" data-a="logout">Cerrar sesión</button></details>`;
+    <button type="button" class="btn3" data-a="logout">Cerrar sesión</button>
+    <p class="small" style="text-align:center"><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>
+    ${S.delAsk ? `<div class="cwarn ask" role="alertdialog"><b>¿Eliminar tu cuenta para siempre?</b><span>Se borran tu nombre, teléfono, cédula, foto, documentos y datos de pago. Tus viajes y pedidos quedan solo como registro anónimo. No se puede deshacer.</span>
+      <label>Escribe ELIMINAR para confirmar<input id="delw" autocomplete="off" autocapitalize="characters" maxlength="12"></label>
+      <div class="row"><button type="button" class="btn3" data-a="delno">No, volver</button><button type="button" class="btn3 danger" data-a="delok">Eliminar mi cuenta</button></div></div>`
+      : '<button type="button" class="linkbtn" data-a="delask" style="color:#b91c1c;align-self:center">Eliminar mi cuenta</button>'}</details>`;
 }
 
 /* ================= Conductor ================= */
@@ -2188,6 +2193,19 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'push') enablePush('ask');
+  else if (a === 'delask' || a === 'delno') { S.delAsk = a === 'delask'; renderAccount(); }
+  else if (a === 'delok') {
+    if (String(($('#delw') || {}).value || '').trim().toUpperCase() !== 'ELIMINAR') { toast('Escribe ELIMINAR para confirmar.', 'err'); return; }
+    b.disabled = true; b.textContent = 'Eliminando…';
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      try { await disablePush(); } catch (e) { /* sin notificaciones */ }
+      const r = await fetch(C.supabaseUrl + '/functions/v1/borrar-cuenta', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseKey, Authorization: 'Bearer ' + (session && session.access_token) }, body: '{}' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo eliminar la cuenta. Intenta de nuevo.');
+      S.delAsk = false; S.pushOn = false; await sb.auth.signOut(); toast('Tu cuenta fue eliminada. Gracias por usar la app.', 'ok');
+    } catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = 'Eliminar mi cuenta'; }
+  }
   else if (a === 'logout') { await disablePush(); S.pushOn = false; await sb.auth.signOut(); }
   else if (a === 'copy') {
     try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }

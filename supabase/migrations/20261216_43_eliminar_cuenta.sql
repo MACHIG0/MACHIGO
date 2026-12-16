@@ -1,4 +1,3 @@
--- BORRADOR: NO APLICADO. Pendiente de aprobación antes de activarse en MachiGo y VillaGo.
 -- Eliminar mi cuenta (requisito de Google Play). Aplica a MachiGo y VillaGo.
 -- Borra los datos personales del usuario y deja los viajes/pedidos como registro anónimo
 -- (montos, fechas y comisiones de los conductores). Luego la función "borrar-cuenta"
