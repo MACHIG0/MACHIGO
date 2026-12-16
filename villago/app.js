@@ -447,7 +447,9 @@ const ZONES_DEF = [{ name: 'Villa del Rosario', lat: 10.3225, lng: -72.316, km: 
 const zones = () => { const z = S.settings && S.settings.moto_zones; return Array.isArray(z) ? z : ZONES_DEF; };
 const inMotoZone = ll => !ll || !zones().length || zones().some(z => distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
 const motoOk = (a, b) => inMotoZone(a) && inMotoZone(b);
-const NOMOTO = 'Fuera de Villa del Rosario solo hay servicio en carro.';
+// Zonas con fuera:true dejan entrar motos pero se cobran por kilómetro
+const inVilla = ll => !ll || !zones().length || zones().some(z => !z.fuera && distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
+const NOMOTO = 'Fuera de la Villa, Puentecito y Arimpia solo hay servicio en carro.';
 // Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
 const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
 const h12 = x => { const m = hm(x), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
@@ -1183,6 +1185,7 @@ function pHTML() {
   chatSync(null);
   const km = S.origin && S.dest ? distKm(S.origin, S.dest) : 0;
   const noMoto = !!(S.origin && S.dest && !motoOk(S.origin, S.dest));
+  const outV = !!(S.origin && S.dest && !(inVilla(S.origin) && inVilla(S.dest)));
   if (noMoto && S.veh === 'moto') S.veh = 'carro';
   const q = S.quote;
   const env = S.svc === 'envio';
@@ -1202,9 +1205,9 @@ function pHTML() {
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
     <label>Notas para el ${env ? 'repartidor' : 'conductor'} (opcional)<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
-    <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, noMoto) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
-      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en Villa del Rosario' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
-    ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : ''}
+    <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, outV) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
+      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b><small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
+    ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : outV ? `<div class="cwarn" role="status"><b>🛣️ Viaje fuera de la Villa</b><span>Se cobra por kilómetro.</span></div>` : ''}
     ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
     <div style="display:flex;flex-direction:column;gap:6px"><label for="cup">Cupón</label>
