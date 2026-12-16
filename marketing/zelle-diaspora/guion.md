@@ -28,34 +28,37 @@ Música: cuatro llanero de los primeros videos (G‑D‑Em‑C, 100 bpm), a volu
 
 ---
 
-# Ideas alternativas con gancho cada ~10 s (visual + voz)
+# Otras versiones (mismo formato, ganchos nuevos cada ~10 s)
 
-## Idea A · "POV: tu mamá abre la puerta"
-| Seg | Gancho visual | Voz |
-|---|---|---|
-| 0 | Toc-toc, la puerta se abre, notificación "🎁 Llegó tu pedido" | Tu mamá abre la puerta… y no sabe que fuiste tú. |
-| 3 | Mapa: pines en Chile, España, Colombia → línea hasta Machiques | Tú estás lejos… y aun así tu detalle llegó. ¿Cómo? |
-| 10 | Sello grande "PASO 1" + zoom a la Vitrina | Paso uno: en MachiGo abre la Vitrina y escoge lo que le quieres mandar. |
-| 15 | Productos reales entrando | Pones su dirección, su teléfono y eliges Zelle. |
-| 20 | Pantalla roja "¡OJO! 👀" + checklist | Ojo, que esto es lo que más se olvida: después de pagar, mándale a la tienda la captura y el nombre del titular del Zelle. Si es Pago Móvil, la captura y los últimos números de la referencia. |
-| 30 | La pantalla gira: "¿Y SI ESTÁS AQUÍ?" | ¿Y si eres tú el que está aquí? Pide, copia los datos de Zelle y pásaselos a tu familiar. Él paga y te manda la captura con el titular. |
-| 40 | Moto llegando a la casa → puerta (bucle) | Y un conductor de MachiGo se lo lleva… hasta que tu mamá abre la puerta. |
+## Versión B · "La puerta"
+1. **Gancho (0 s)** — Tu mamá abre la puerta… y no sabe que fuiste tú.
+2. **Emoción** — Tú estás lejos de Machiques… pero tu detalle llegó igual.
+3. **Gancho (10 s)** — ¿Quieres saber cómo? Entra a MachiGo, abre la Vitrina y escoge: unas galletas, un perfume, su comida favorita.
+4. **Dirección** — Pon su dirección, su teléfono… y elige pagar con Zelle.
+5. **Gancho (20 s)** — Ojo, que esto es lo que más se olvida: cuando la tienda acepte, paga y mándale por WhatsApp la captura y el nombre del titular del Zelle.
+6. **Pago Móvil** — ¿Pagas con Pago Móvil? La captura y los últimos números de la referencia.
+7. **Entrega** — La tienda confirma… y un conductor de MachiGo se lo lleva.
+8. **Gancho (30 s)** — Ahora al revés: ¿y si eres tú el que está aquí? Haz tu pedido, copia los datos de Zelle y pásaselos a tu familiar. Él paga, te manda la captura con el titular… y tú se la reenvías a la tienda.
+9. **Cierre (40 s, bucle)** — Y entonces, en Machiques, alguien abre la puerta… Tu mamá abre la puerta…
 
-## Idea B · "El error que más se repite al pagar"
-| Seg | Gancho visual | Voz |
-|---|---|---|
-| 0 | Chat con la tienda: "¿Y quién pagó? 🤔" + ❌ rojo | ¿Pagaste por Zelle y la tienda no sabe quién fue? Te pasó esto. |
-| 10 | Número gigante "2" | La solución son solo dos cosas: la captura del pago y el nombre del titular. |
-| 20 | Pantalla dividida Zelle / Pago Móvil | Con Pago Móvil es igual: la captura y los últimos números de la referencia. Así la tienda confirma rápido. |
-| 30 | Mapa del mundo → Machiques | Y lo mejor: con Zelle puedes pagarle a tu familia desde afuera en las tiendas de la Vitrina que lo tengan. |
-| 40 | Moto en la puerta → vuelve al chat (bucle) | Un conductor de MachiGo lo lleva hasta la puerta. Y ya nadie pregunta… ¿y quién pagó? |
+## Versión C · "¿Quién pagó?"
+1. **Gancho (0 s)** — ¿Pagaste por Zelle… y la tienda no sabe quién fue?
+2. **Emoción** — Y encima lo pagaste desde lejos, para tu familia en Machiques.
+3. **Gancho (10 s)** — Hazlo así y no falla: en MachiGo abre la Vitrina y escoge: unas galletas, un perfume, su comida favorita.
+4. **Dirección** — Pon su dirección, su teléfono… y elige pagar con Zelle.
+5. **Gancho (20 s)** — Solo dos cosas: cuando la tienda acepte, mándale por WhatsApp la captura del pago y el nombre del titular.
+6. **Pago Móvil** — Con Pago Móvil igual: la captura y los últimos números de la referencia.
+7. **Entrega** — La tienda confirma rápido… y un conductor de MachiGo se lo lleva hasta la puerta.
+8. **Gancho (30 s)** — ¿Y si eres tú el que está aquí? Haz tu pedido, copia los datos de Zelle y pásaselos a tu familiar. Él paga, te manda la captura con el titular… y tú se la reenvías a la tienda.
+9. **Cierre (40 s, bucle)** — Así nadie tiene que preguntar… ¿Pagaste por Zelle…
 
-## Idea C · "La nota de voz de mamá" (recreación, se indica en pantalla)
-| Seg | Gancho visual | Voz |
-|---|---|---|
-| 0 | Notificación + burbuja de nota de voz | "Mijo… ¿y tú no me vas a mandar nada pa' mi cumpleaños?" |
-| 5 | Texto: "Él está a 8.000 km" | Él está lejos… pero tiene MachiGo. |
-| 10 | Dedo tocando la Vitrina, productos | Abre la Vitrina, escoge unas galletas, pone la dirección de su mamá y elige Zelle. |
-| 20 | Captura volando al chat de la tienda + ✅✅ | La tienda acepta, él paga y le manda la captura con el nombre del titular. (Con Pago Móvil: captura y últimos números de la referencia.) |
-| 30 | Moto en el mapa llegando | Y un conductor de MachiGo se lo lleva hasta la puerta. |
-| 40 | Nueva nota de voz: "¡Mijo, llegó!" → bucle | "¡Mijo, llegó!" … y él sonríe desde lejos. |
+## Versión D · "8.000 kilómetros"
+1. **Gancho (0 s)** — Ocho mil kilómetros… y un regalo que igual llega a Machiques.
+2. **Emoción** — Porque estar lejos no significa olvidarte de los tuyos.
+3. **Gancho (10 s)** — Mira lo fácil: en MachiGo abre la Vitrina y escoge: unas galletas, un perfume, su comida favorita.
+4. **Dirección** — Pon su dirección, su teléfono… y elige pagar con Zelle.
+5. **Gancho (20 s)** — Y aquí está el truco: cuando la tienda acepte, paga y mándale por WhatsApp la captura y el nombre del titular del Zelle.
+6. **Pago Móvil** — ¿Pago Móvil? La captura y los últimos números de la referencia.
+7. **Entrega** — La tienda confirma… y un conductor de MachiGo se lo lleva hasta la puerta.
+8. **Gancho (30 s)** — Y si estás aquí, también te sirve: haz tu pedido, copia los datos de Zelle y pásaselos a tu familiar. Él paga, te manda la captura con el titular… y tú se la reenvías a la tienda.
+9. **Cierre (40 s, bucle)** — Aunque los separen… ocho mil kilómetros…
