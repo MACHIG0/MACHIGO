@@ -967,3 +967,24 @@ p.warn{color:light-dark(#92400E,#FBBF24);margin:2px 0}
 .reto-tt .reto-d{padding:2px 9px}
 .reto-on{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;font-weight:700;text-align:left}
 .reto-on input{width:22px!important;height:22px;flex:none;margin:0;accent-color:var(--pri)}
+
+/* ===== Elegir conductor cercano ===== */
+.near{display:flex;flex-direction:column;gap:10px}
+.near h3{font-size:17px}
+.nopt{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;border:2px solid transparent;background:var(--card);border-radius:18px;padding:10px 14px 10px 10px;box-shadow:var(--sh2);color:var(--ink)}
+.nopt[aria-pressed=true]{border-color:var(--pri);background:var(--soft);box-shadow:var(--sh3)}
+.nopt .nph{position:relative;width:64px;height:52px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:24px;color:var(--prit);flex:none}
+.nopt .nph svg{width:34px;height:34px}
+.nopt .nph.ph img{width:100%;height:100%;object-fit:cover;border-radius:12px}
+.nopt .nph .av{position:absolute;right:-6px;bottom:-6px;width:28px;height:28px;border-radius:50%;overflow:hidden;border:2px solid var(--card);background:var(--pri);color:#fff;font:700 11px/24px Inter,sans-serif;text-align:center}
+.nopt .nph .av img{width:100%;height:100%;object-fit:cover}
+.nopt.any .nph{font-size:26px}
+.nopt .nt{display:flex;flex-direction:column;min-width:0}
+.nopt .nt b{font-size:15px;line-height:1.25}
+.nopt .nt small{font-size:12.5px;color:var(--mut);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nopt em{font-style:normal;font-weight:700;font-size:13px;color:var(--prit);background:var(--soft);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.nopt[aria-pressed=true] em{background:var(--pri);color:#fff}
+.vpcard{display:flex;flex-direction:column;gap:8px}.vpcard .vph{width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin:8px 0}
+.vprev{display:flex;gap:12px;align-items:center;margin:6px 0}
+.vprev img{width:96px;height:72px;object-fit:cover;border-radius:10px;flex:none}
+.nopt.any .nt small{white-space:normal}

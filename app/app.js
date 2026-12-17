@@ -982,6 +982,7 @@ function warmTiles(pts) {
 let quoteT = 0;
 function requote() {
   clearTimeout(quoteT);
+  nearLoad();
   S.quote = null;
   if (!S.origin || !S.dest) return;
   if (S.veh === 'moto' && !motoOk(S.origin, S.dest)) S.veh = 'carro';
@@ -1141,12 +1142,12 @@ async function pedir() {
     p_recipient_name: env ? S.rcpName.trim() || null : null, p_recipient_phone: env ? S.rcpPhone.trim() || null : null,
     p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null,
     p_origin_note: (S.onote || '').trim() || null, p_dest_note: (S.dnote || '').trim() || null,
-    p_driver: pickOn() ? S.pickD.id : null
+    p_driver: pickOn() ? S.pickD.id : null, p_pick_secs: pickOn() && S.pickD.src === 'cerca' ? 60 : null
   });
   S.busy = false;
   if (error) { toastErr(error); const cs = await sb.rpc('my_cancel_status'); if (cs.data) S.cst = cs.data; renderPanel(); return; }
   sfx('ok');
-  if (data.requested_driver) S.pickWait = S.pickD; S.pickD = null; try { localStorage.removeItem('mg_pickdrv'); } catch (e) { /* nada */ }
+  if (data.requested_driver) S.pickWait = S.pickD; S.pickD = null; S.nearKey = null; S.near = null; try { localStorage.removeItem('mg_pickdrv'); } catch (e) { /* nada */ }
   S.skew = Date.now() - Date.parse(data.created_at); S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
   rememberNote(S.origin, S.onote); rememberNote(S.dest, S.dnote);
   S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = ''; S.onote = ''; S.dnote = ''; S._onote = ''; S._dnote = '';
@@ -1244,7 +1245,8 @@ function pHTML() {
       <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`;
     if (t.status === 'buscando' && t.requested_driver) {
       const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
-      h += `<div class="pickd wait">${w ? `<span class="av" aria-hidden="true">${avatarIn(w)}</span>` : ''}<div><small>🎯 Elegiste a este conductor por su QR</small><b>Esperando a que ${esc(w ? first(w.full_name) : 'tu conductor')} acepte…</b><span>Si no responde, pásale el viaje a todos los conductores.</span></div></div>
+      pickTimer(t);
+      h += `<div class="pickd wait">${w ? `<span class="av" aria-hidden="true">${avatarIn(w)}</span>` : ''}<div><small>🎯 Elegiste a este conductor${t.requested_until ? '' : ' por su QR'}</small><b>Esperando a que ${esc(w ? first(w.full_name) : 'tu conductor')} acepte…</b><span>${t.requested_until ? 'Si no acepta en 1 minuto, le avisamos a todos los conductores.' : 'Si no responde, pásale el viaje a todos los conductores.'}</span></div></div>
         <button type="button" class="btn3" data-a="release" data-v="${t.id}">Pedir a cualquier conductor</button>`;
     }
     if (d && p) {
@@ -1301,11 +1303,12 @@ function pHTML() {
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
     <details class="pmore"${S.notes ? ' open' : ''}><summary>📝 Nota para el ${env ? 'repartidor' : 'conductor'} <small>(opcional)</small></summary><label class="sr">Nota<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label></details>
-    ${S.pickD && S.svc === 'viaje' ? pickHTML() : ''}
+    ${S.pickD && S.svc === 'viaje' && S.pickD.src !== 'cerca' ? pickHTML() : ''}
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en Machiques y La Pastora' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
+    ${nearHTML()}
     ${statsHTML()}
     ${S.history.some(x => x.status === 'completado') || Date.now() >= WELCOME_UNTIL ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? 25% de descuento</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y tienes 25% de descuento.</span></div>` : ''}
@@ -1651,6 +1654,77 @@ function uniCard(d) {
     <div class="prog"><div class="row between small"><span>Calificación</span><b>${u.rated ? '★ ' + u.rating.toFixed(2).replace('.', ',') : 'Sin calificaciones'} / ${String(u.minR).replace('.', ',')}</b></div><i style="--p:${pr}%"></i></div></div>`;
 }
 const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
+// ---- Elegir conductor cercano (lista de los 5 más cercanos, sin su ubicación exacta) ----
+let nearT = null, nearSeq = 0;
+const nearOn = () => S.svc === 'viaje' && !!S.origin && !(S.pickD && S.pickD.src !== 'cerca');
+function nearLoad(force) {
+  if (!nearOn()) return;
+  const key = S.veh + ':' + S.origin[0].toFixed(3) + ',' + S.origin[1].toFixed(3);
+  if (!force && S.nearKey === key && Date.now() - (S.nearAt || 0) < 45000) return;
+  S.nearKey = key; clearTimeout(nearT);
+  nearT = setTimeout(async () => {
+    const seq = ++nearSeq, veh = S.veh;
+    const { data, error } = await sb.rpc('nearby_drivers', { p_vehicle: veh, p_lat: S.origin[0], p_lng: S.origin[1] });
+    if (seq !== nearSeq) return;
+    S.near = error ? [] : data || []; S.nearAt = Date.now(); S.nearVeh = veh;
+    if (S.pickD && S.pickD.src === 'cerca' && !S.near.some(x => x.id === S.pickD.id)) { S.pickD = null; toast('El conductor que elegiste ya no está libre. Elige otro o pide a cualquiera.'); }
+    if (S.view === 'p' && !S.trip) renderPanel();
+  }, force ? 0 : 300);
+}
+function nearHTML() {
+  if (!nearOn()) return '';
+  const L = S.nearVeh === S.veh ? S.near : null, sel = S.pickD && S.pickD.src === 'cerca' ? S.pickD.id : null;
+  const vp = S.veh === 'moto' ? 'mototaxis' : 'carros';
+  return `<div class="near"><div class="row between"><h3>¿Quién te busca?</h3><button type="button" class="linkbtn" data-a="nearr">Actualizar</button></div>
+    <button type="button" class="nopt any" data-a="nearany" aria-pressed="${!sel}"><span class="nph">⚡</span><span class="nt"><b>Cualquiera, el más rápido</b><small>Le avisamos a todos los ${vp} cercanos</small></span></button>
+    ${L == null ? '<p class="mut small">Buscando conductores cercanos…</p>' : L.length ? L.map(d => `<button type="button" class="nopt" data-a="nearpick" data-v="${esc(d.id)}" aria-pressed="${sel === d.id}">
+      <span class="nph${d.photo ? ' ph' : ''}">${d.photo ? `<img src="${esc(d.photo)}" alt="" loading="lazy" decoding="async">` : ICON[S.veh] || ''}<span class="av" aria-hidden="true">${avatarIn({ avatar_url: d.avatar_url, full_name: d.name })}</span></span>
+      <span class="nt"><b>${esc(d.name)}</b><small>${esc(d.vehicle_desc || '')}</small><small>Placa ${esc(d.plate || '')} · ★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')} · ${d.trips || 0} ${d.trips === 1 ? 'viaje' : 'viajes'}</small></span>
+      <em>a ${d.min} min</em></button>`).join('') : `<p class="mut small">No hay ${vp} libres cerca en este momento. Pide a cualquiera y le avisamos al primero que esté disponible.</p>`}
+    ${sel ? '<p class="note small">🎯 Le pedimos el viaje solo a ese conductor. Si no acepta en 1 minuto, le avisamos a todos.</p>' : ''}</div>`;
+}
+const pickTimers = {};
+function pickTimer(t) {
+  if (!t.requested_until || pickTimers[t.id]) return;
+  const ms = Date.parse(t.requested_until) + (S.skew || 0) - Date.now() + 1500;
+  pickTimers[t.id] = setTimeout(async () => {
+    const cur = S.trip;
+    if (!cur || cur.id !== t.id || cur.status !== 'buscando' || !cur.requested_driver) return;
+    const { error } = await sb.rpc('release_trip', { p_trip: t.id });
+    if (!error) { toast('No respondió a tiempo: ahora le avisamos a todos los conductores.'); if (S.trip && S.trip.id === t.id) { S.trip.requested_driver = null; S.trip.requested_until = null; render(); } }
+  }, Math.max(0, ms));
+}
+// ---- Foto del vehículo (opcional, la revisa MachiGo) ----
+function vphotoCard(d) {
+  const st = d.vehicle_photo_url ? (d.vehicle_photo_ok ? '<span class="ok">✓ Aprobada: los pasajeros la ven al elegir conductor</span>' : '<span class="mut">⏳ En revisión por MachiGo</span>') : '<span class="mut">Opcional</span>';
+  return `<div class="card vpcard"><h3>📸 Foto de tu ${d.vehicle_type === 'moto' ? 'moto' : 'carro'}</h3>
+    <p class="mut small">Los pasajeros que eligen conductor la ven en la lista. Tómala de lado, de día, con el vehículo completo y sin personas. MachiGo la revisa antes de mostrarla.</p>
+    ${d.vehicle_photo_url ? `<img class="vph" src="${esc(d.vehicle_photo_url)}" alt="Foto de tu vehículo" loading="lazy">` : ''}
+    <p class="small">${st}</p>
+    <div class="row wrap2"><label class="btn2 file">${S.vpBusy ? 'Subiendo…' : d.vehicle_photo_url ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-up="vphoto" ${S.vpBusy ? 'disabled' : ''} aria-label="Foto del vehículo"></label>
+    ${d.vehicle_photo_url ? '<button type="button" class="btn3" data-a="vpdel">Quitar</button>' : ''}</div></div>`;
+}
+async function uploadVPhoto(file) {
+  if (!/^image\//.test(file.type)) { toast('Elige una imagen (JPG, PNG o WebP).', 'err'); return; }
+  S.vpBusy = true; render();
+  try {
+    const blob = await toJpeg(file, 900, false);
+    const path = uid() + '/vehiculo.jpg';
+    const up = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+    if (up.error) throw up.error;
+    const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+    const { error } = await sb.rpc('set_vehicle_photo', { p_url: url });
+    if (error) throw error;
+    S.driver.vehicle_photo_url = url; S.driver.vehicle_photo_ok = false; toast('¡Foto enviada! MachiGo la revisa y te avisa.', 'ok');
+  } catch (e) { toastErr(e); }
+  S.vpBusy = false; render();
+}
+async function removeVPhoto() {
+  const { error } = await sb.rpc('set_vehicle_photo', { p_url: null });
+  if (error) { toastErr(error); return; }
+  await sb.storage.from('avatars').remove([uid() + '/vehiculo.jpg']);
+  S.driver.vehicle_photo_url = null; S.driver.vehicle_photo_ok = false; toast('Foto quitada.'); render();
+}
 // ---- QR del conductor ----
 const pickOn = () => !!(S.pickD && S.svc === 'viaje' && S.veh === S.pickD.vehicle_type);
 function pickClear() { S.pickD = null; try { localStorage.removeItem('mg_pickdrv'); } catch (e) { /* nada */ } }
@@ -1726,7 +1800,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += (R ? R.card('conductor') : '') + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` : '');
+  if (!S.dTrip) h += (R ? R.card('conductor') : '') + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -1750,7 +1824,7 @@ function dHTML() {
     h += `<h3>Solicitudes esperando (${S.open.length})</h3>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
-      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? '<p class="pickme">🎯 Este pasajero te eligió por tu QR</p>' : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
+      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? `<p class="pickme">🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
         ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y MachiGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
@@ -2086,6 +2160,8 @@ function aHTML() {
         <p class="small">${p.avatar_url ? '<span class="ok">✓ Perfil completo</span>' : '<span class="mut">○ Sin foto de perfil</span>'}</p></div></div>
         <div class="row wrap2">${docs.length ? docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('') : '<span class="mut small">Sin documentos (registro anterior)</span>'}${d.vehicle_type === 'moto' ? `<span class="small ${d.helmet_ok ? 'ok' : 'bad'}">${d.helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
         ${d.status === 'pendiente' ? (miss.length ? `<p class="small bad">Le falta: ${esc(miss.join(', '))}</p>` : '<p class="small ok">✓ Cumple todos los requisitos</p>') : ''}
+        ${d.vehicle_photo_url ? `<div class="vprev"><img src="${esc(d.vehicle_photo_url)}" alt="Foto del vehículo" loading="lazy"><div><p class="small">${d.vehicle_photo_ok ? '<span class="ok">✓ Foto del vehículo aprobada</span>' : '<b>📸 Foto del vehículo por revisar</b>'}</p>
+          <div class="row wrap2">${d.vehicle_photo_ok ? '' : `<button type="button" class="btn2" data-a="vpok" data-v="${d.id}">Aprobar foto</button>`}<button type="button" class="btn3 danger" data-a="vpno" data-v="${d.id}">${d.vehicle_photo_ok ? 'Quitar foto' : 'Rechazar'}</button></div></div></div>` : ''}
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${(adm || d.id !== uid()) && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
@@ -2455,6 +2531,19 @@ panel.addEventListener('click', async e => {
     if (S.trip && S.trip.id === +v) { S.trip.requested_driver = null; render(); } else { S.open = S.open.filter(x => x.id !== +v); render(); }
   }
   else if (a === 'drvshare') drvShare(v);
+  else if (a === 'nearr') nearLoad(true);
+  else if (a === 'nearany') { if (S.pickD && S.pickD.src === 'cerca') S.pickD = null; renderPanel(); }
+  else if (a === 'nearpick') {
+    const d = (S.near || []).find(x => x.id === v); if (!d) return;
+    S.pickD = { id: d.id, full_name: d.name, avatar_url: d.avatar_url, vehicle_type: S.veh, vehicle_desc: d.vehicle_desc, plate: d.plate, online: true, src: 'cerca' };
+    renderPanel();
+  }
+  else if (a === 'vpdel') removeVPhoto();
+  else if (a === 'vpok' || a === 'vpno') {
+    b.disabled = true; const { error } = await sb.rpc('admin_vehicle_photo', { p_driver: v, p_ok: a === 'vpok' });
+    if (error) { toastErr(error); b.disabled = false; return; }
+    toast(a === 'vpok' ? 'Foto aprobada: ya la ven los pasajeros.' : 'Foto rechazada y borrada.', a === 'vpok' ? 'ok' : undefined); loadAdmin();
+  }
   else if (a === 'drvqr') { b.disabled = true; try { await drvPoster(v); } catch (err) { toast('No se pudo crear el QR. Intenta de nuevo.', 'err'); } b.disabled = false; }
   else if (a === 'accept') {
     S.busy = true; render();
@@ -2565,6 +2654,7 @@ panel.addEventListener('change', e => {
   const file = el.files && el.files[0]; el.value = '';
   if (!file) return;
   if (k === 'avatar') { uploadAvatar(file); return; }
+  if (k === 'vphoto') { uploadVPhoto(file); return; }
   if (!/^image\/|^application\/pdf$/.test(file.type)) { toast('Usa una foto o un PDF.', 'err'); return; }
   if (file.type === 'application/pdf' && file.size > 5242880) { toast('El PDF es muy pesado (máximo 5 MB).', 'err'); return; }
   regFiles[k] = file;
