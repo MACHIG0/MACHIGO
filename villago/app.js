@@ -1721,7 +1721,7 @@ function honkCard(t) {
 // Ayudantes: administradores con permisos limitados (la base de datos también lo controla)
 const isAdm = () => !!(S.profile && S.profile.role === 'admin');
 const isStaff = () => isAdm() || !!(S.profile && S.profile.staff);
-const STAFF_TABS = ['live', 'trips', 'drivers', 'biz', 'coupons'];
+const STAFF_TABS = ['live', 'trips', 'drivers', 'places', 'biz', 'coupons'];
 function aFix() { if (!isAdm() && !STAFF_TABS.includes(S.aTab)) S.aTab = 'trips'; }
 const staffName = id => ((S.aStaff || []).find(x => x.id === id) || {}).full_name || 'un ayudante';
 async function loadAdmin() {
@@ -2011,9 +2011,9 @@ function peopleCSV() {
 }
 function aHTML() {
   const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ...(G ? G.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
-  if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
+  if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['places', 'Lugares'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
-  if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar conductores que cumplen todos los requisitos, agregar tiendas a la Vitrina y crear cupones.</p>';
+  if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p>';
   if (S.aTab === 'live') h += liveHTML();
   else if (S.aTab === 'visits') h += visitsHTML();
   else if (S.aTab === 'drivers') {
@@ -2030,8 +2030,8 @@ function aHTML() {
         ${d.status === 'pendiente' ? (miss.length ? `<p class="small bad">Le falta: ${esc(miss.join(', '))}</p>` : '<p class="small ok">✓ Cumple todos los requisitos</p>') : ''}
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
-        ${adm && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
-        ${adm && d.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
+        ${(adm || d.id !== uid()) && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
+        ${d.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
   } else if (S.aTab === 'places') {
     const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Esquina', 'Punto de referencia', 'Lugar'];
     h += `<form id="fplace" class="card"><h2>Agregar lugar popular</h2><p class="mut small">Aparecerá en el buscador de todos los pasajeros. Ya están incluidos ${OSM_PLACES.length} lugares y calles de OpenStreetMap.</p>
