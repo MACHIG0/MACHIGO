@@ -1663,9 +1663,16 @@ function pickHTML() {
 let qrJs = null;
 const loadQRjs = () => qrJs || (qrJs = new Promise((ok, ko) => { if (window.qrcode) return ok(window.qrcode); const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => ok(window.qrcode); s.onerror = () => { qrJs = null; ko(new Error('qr')); }; document.head.appendChild(s); }));
 const imgLoad = src => new Promise(ok => { if (!src) return ok(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+const drvLink = id => `https://machig0.github.io/MACHIGO/?c=${id}&ref=qr-conductor`;
+async function drvShare(id) {
+  const url = drvLink(id), text = 'Pídeme tu viaje directo en MachiGo 🏍️🚗';
+  if (navigator.share) { try { await navigator.share({ title: 'MachiGo', text, url }); } catch (e) { /* cancelado */ } return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Enlace copiado. Pégalo en WhatsApp o en tus redes.', 'ok'); }
+  catch (e) { prompt('Copia tu enlace:', url); }
+}
 async function drvPoster(id) {
   const { data: d, error } = await sb.rpc('driver_card', { p_driver: id }); if (error || !d) throw new Error('conductor');
-  const qr = await loadQRjs(); const q = qr(0, 'H'); q.addData(`https://machig0.github.io/MACHIGO/?c=${d.id}&ref=qr-conductor`); q.make();
+  const qr = await loadQRjs(); const q = qr(0, 'H'); q.addData(drvLink(d.id)); q.make();
   const W = 1240, H = 1748, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const sans = 'Inter, "Segoe UI", Roboto, system-ui, sans-serif';
   const g = x.createRadialGradient(W / 2, H * .4, 80, W / 2, H * .45, 1100); g.addColorStop(0, '#0b7a5a'); g.addColorStop(.55, '#065F46'); g.addColorStop(1, '#033d2d');
@@ -1689,7 +1696,7 @@ async function drvPoster(id) {
   x.fillStyle = '#ECFDF5'; x.font = `700 46px ${sans}`; x.fillText("Abre la cámara · escanea · pide tu viaje", W / 2, top + box + 96);
   x.fillStyle = '#FBBF24'; x.font = `900 62px ${sans}`; x.fillText('MachiGo', W / 2, H - 70);
   const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `qr-${(first(d.full_name) || 'conductor').toLowerCase()}-${(d.plate || '').toLowerCase()}.png`; a.click();
-  toast('QR descargado. Imprímelo y pégalo en el carro.', 'ok');
+  toast(d.vehicle_type === 'moto' ? 'QR descargado. Imprímelo y pégalo en tu moto o tu casco.' : 'QR descargado. Imprímelo y pégalo en el carro.', 'ok');
 }
 function dHTML() {
   const d = S.driver;
@@ -1719,7 +1726,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += (R ? R.card('conductor') : '') + profileCard(d) + debtCard(d) + uniCard(d) + (d.vehicle_type === 'carro' ? `<div class="card qrcard"><div><h3>📲 Tu QR para el carro</h3><p class="mut small">Imprímelo y pégalo en tu carro. Quien lo escanee en la calle te pide el viaje a ti directamente.</p></div><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button></div>` : '');
+  if (!S.dTrip) h += (R ? R.card('conductor') : '') + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -2082,7 +2089,7 @@ function aHTML() {
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${(adm || d.id !== uid()) && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
-        ${d.status === 'aprobado' && d.vehicle_type === 'carro' ? `<button type="button" class="btn3" data-a="drvqr" data-v="${d.id}">📲 Descargar QR</button>` : ''}
+        ${d.status === 'aprobado' ? `<button type="button" class="btn3" data-a="drvqr" data-v="${d.id}">📲 Descargar QR</button>` : ''}
         ${d.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
   } else if (S.aTab === 'places') {
     const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Esquina', 'Punto de referencia', 'Lugar'];
@@ -2447,6 +2454,7 @@ panel.addEventListener('click', async e => {
     toast(S.view === 'd' ? 'Listo, se lo pasamos a otros conductores.' : 'Listo: ahora lo ven todos los conductores.', 'ok');
     if (S.trip && S.trip.id === +v) { S.trip.requested_driver = null; render(); } else { S.open = S.open.filter(x => x.id !== +v); render(); }
   }
+  else if (a === 'drvshare') drvShare(v);
   else if (a === 'drvqr') { b.disabled = true; try { await drvPoster(v); } catch (err) { toast('No se pudo crear el QR. Intenta de nuevo.', 'err'); } b.disabled = false; }
   else if (a === 'accept') {
     S.busy = true; render();
