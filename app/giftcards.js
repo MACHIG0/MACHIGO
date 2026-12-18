@@ -17,7 +17,7 @@ const dShort = iso => new Date(iso).toLocaleString('es-VE', { day: 'numeric', mo
 const STATUS = { pendiente: ['⏳', 'Verificando tu pago'], entregado: ['✅', 'Entregada'], rechazado: ['❌', 'Rechazado'] };
 const TERMS_KEY = 'mg_gc_terms_v2';
 const termsOk = () => { try { return localStorage.getItem(TERMS_KEY) === '1'; } catch (e) { return false; } };
-const regionTxt = r => r === 'Venezuela' ? '🇻🇪 Venezuela' : '🇺🇸 USA';
+const regionTxt = r => r === 'Venezuela' ? '🇻🇪 Venezuela' : r === 'Global' ? '🌎 Global' : '🇺🇸 USA';
 const SNOW = Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;animation-delay:${-((i * 0.73) % 6).toFixed(2)}s;animation-duration:${5 + (i % 4)}s"></i>`).join('');
 
 /* ---------- Datos ---------- */
@@ -55,7 +55,7 @@ function html() {
   if (!termsOk()) return h + head(cat) + gateHTML(cat) + '</div>';
   if (g.sel) return h + buyHTML(cat) + '</div>';
   h += head(cat);
-  h += '<p class="gcnote" style="margin-top:8px">🌎 Nuestras tarjetas son de región <b>Estados Unidos (USA)</b>; algunas de <b>Venezuela</b> están marcadas. Tu cuenta debe ser de la misma región.</p>';
+  h += '<p class="gcnote" style="margin-top:8px">🌎 Nuestras tarjetas son de región <b>Estados Unidos (USA)</b>; las de <b>Venezuela</b> o <b>Global</b> están marcadas. Tu cuenta debe ser de la misma región.</p>';
   if (g.cat && !cat.open) h += `<div class="gcclosed">🌙 <b>Tienda cerrada.</b> Abrimos todos los días de ${h12(cat.opens)} a ${h12(cat.closes)}. Puedes ver el catálogo.</div>`;
   const pend = g.mine.filter(o => o.status === 'pendiente').length;
   if (g.mine.length) h += `<button type="button" class="gcbtn2" data-a="gc-mine">🧾 Mis gift cards${pend ? ` · <b>${pend} en verificación</b>` : ` · ${g.mine.length}`}</button>`;
@@ -72,7 +72,7 @@ function html() {
 function gateHTML(cat) {
   return `<form class="gcpanel" id="fgcterms"><h3>▶ Antes de entrar</h3>
     <p class="small">Lee y acepta las condiciones para ver las tarjetas:</p>${termsList(cat)}
-    <label class="gcterms"><input type="checkbox" name="ok" required><span class="small">Leí y acepto los términos y condiciones de las gift cards. Entiendo que las tarjetas son de región <b>Estados Unidos (USA)</b> (o Venezuela si lo dice), que revisar mi cuenta es mi responsabilidad y que un código entregado no tiene devolución.</span></label>
+    <label class="gcterms"><input type="checkbox" name="ok" required><span class="small">Leí y acepto los términos y condiciones de las gift cards. Entiendo que las tarjetas son de región <b>Estados Unidos (USA)</b> (o Venezuela / Global si lo dice), que revisar mi cuenta es mi responsabilidad y que un código entregado no tiene devolución.</span></label>
     <button class="gcbtn">Acepto · continuar</button></form>`;
 }
 function termsList(cat) {
@@ -255,7 +255,7 @@ function prodForm(p) {
   return `<form class="card" id="fgcprod" data-id="${n ? '' : p.id}"><h3>${n ? 'Nueva tarjeta' : 'Editar tarjeta'}</h3>
     <div class="grid2"><label>Marca<input name="brand" maxlength="40" required value="${esc(p.brand || '')}" placeholder="Netflix, PlayStation, Free Fire…"></label>
     <label>Monto o paquete<input name="label" maxlength="40" required value="${esc(p.label || '')}" placeholder="$15 · 520 diamantes"></label></div>
-    <div class="grid2"><label>Región<select name="region">${[['USA', '🇺🇸 Estados Unidos (USA)'], ['Venezuela', '🇻🇪 Venezuela']].map(([k, n]) => `<option value="${k}" ${(p.region || 'USA') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <div class="grid2"><label>Región<select name="region">${[['USA', '🇺🇸 Estados Unidos (USA)'], ['Venezuela', '🇻🇪 Venezuela'], ['Global', '🌎 Global (cualquier país)']].map(([k, n]) => `<option value="${k}" ${(p.region || 'USA') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Cupo por semana<input name="week_limit" type="number" min="0" max="10000" required value="${p.week_limit ?? 50}"></label></div>
     <div class="grid2"><label>Tu costo en $ (precio en Binance hoy)<input name="cost" type="number" min="0" step="0.01" required value="${p.cost ?? ''}"></label>
     <label>Precio fijo en $ (opcional)<input name="price" type="number" min="0.01" step="0.01" value="${p.price ?? ''}" placeholder="vacío = costo + comisión"></label></div>
