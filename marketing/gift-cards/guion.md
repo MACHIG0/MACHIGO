@@ -18,7 +18,7 @@ Estilo gamer navideño en las capturas; música suave y baja; sfx de pop, tap, d
 | 43 s | Y en quince a veinte minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja! | ⏱️ 15–20 min · tarjeta con el código · ¡QUÉ MOLLEJA! |
 | 50 s | Pero pendiente: ese código es tuyo. No se lo pases a nadie. | 🔒 No compartas tu código |
 | 54 s | Las tarjetas son de Estados Unidos, así que revisa que tu cuenta sea de esa región. Atendemos todos los días hasta las ocho de la noche. | 🇺🇸 Región USA · 🕗 Hasta las 8 p. m. |
-| 61 s | MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace está en la descripción. | Logo · machig0.github.io/MACHIGO/?ref=vid-giftcards · 🎮 |
+| 61 s | MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace está en la descripción. | Logo · machig0.github.io/MACHIGO/app/?ref=vid-gc · 🎮 |
 
 ## Texto para pegar en ElevenLabs
 
