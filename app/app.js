@@ -483,7 +483,7 @@ const S = {
   dTrip: null, dPass: null, open: [], me: null, earn: { n: 0, total: 0, com: 0 },
   // admin
   bal: null, pays: [],
-  aTab: 'live', live: null, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, confirm: null
+  aTab: 'live', live: null, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, editPay: null, confirm: null
 };
 const ch = {};      // canales de tiempo real
 const timers = {};
@@ -2251,7 +2251,12 @@ function aHTML() {
         ${S.addPay === x.driver_id ? `<form class="fadd row" data-id="${x.driver_id}"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+x.debt).toFixed(2)}" aria-label="Monto recibido en dólares" required><button class="btn2" style="flex:none">Guardar</button></form>`
           : `<button type="button" class="btn3" data-a="addpay" data-v="${x.driver_id}">Registrar pago recibido</button>`}</div>`).join('') || '<p class="mut">No hay conductores todavía.</p>'}</div>`;
     const done = S.aPays.filter(p => p.status !== 'reportado').slice(0, 15);
-    if (done.length) h += `<h3>Historial</h3><div class="list">${done.map(p => `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${nm(p)} · ${fx(p.amount)}</span><span class="badge ${p.status === 'rechazado' ? 'x' : ''}">${p.status}</span></div>`).join('')}</div>`;
+    if (done.length) h += `<h3>Historial</h3><p class="mut small">Toca "Editar" para corregir un pago registrado por error.</p><div class="list">${done.map(p => S.editPay === p.id
+      ? `<form class="fedpay it" data-id="${p.id}"><p class="small"><b>${nm(p)}</b> · ${esc(timeAgo(p.created_at))} · ${esc(p.reference || '—')}</p>
+        <div class="row"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+p.amount).toFixed(2)}" aria-label="Monto en dólares" required>
+        <select name="status" aria-label="Estado"><option value="confirmado"${p.status === 'confirmado' ? ' selected' : ''}>confirmado</option><option value="rechazado"${p.status === 'rechazado' ? ' selected' : ''}>rechazado</option><option value="reportado">por revisar</option></select></div>
+        <div class="row wrap2"><button class="btn2">Guardar</button><button type="button" class="btn3" data-a="edpayx">Cancelar</button><button type="button" class="btn3 danger" data-a="delpay" data-v="${p.id}">${S.confirm === 'dp' + p.id ? '¿Seguro? Borrar' : 'Borrar pago'}</button></div></form>`
+      : `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${nm(p)} · ${fx(p.amount)}</span><span class="row" style="gap:6px"><span class="badge ${p.status === 'rechazado' ? 'x' : ''}">${p.status}</span>${isAdm() ? `<button type="button" class="btn3" style="padding:2px 8px" data-a="edpay" data-v="${p.id}">Editar</button>` : ''}</span></div>`).join('')}</div>`;
   } else if (S.aTab === 'coupons') {
     h += `<form id="fcup" class="card" novalidate><h2>Crear cupón</h2>
       <div class="grid2">
@@ -2605,6 +2610,14 @@ panel.addEventListener('click', async e => {
   else if (a === 'logout') { await disablePush(); S.pushOn = false; await sb.auth.signOut(); }
   else if (a === 'copy') {
     try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }
+  }
+  else if (a === 'edpay') { S.editPay = +v; S.confirm = null; render(); }
+  else if (a === 'edpayx') { S.editPay = null; S.confirm = null; render(); }
+  else if (a === 'delpay') {
+    if (S.confirm !== 'dp' + v) { S.confirm = 'dp' + v; render(); return; }
+    S.confirm = null;
+    const { error } = await sb.rpc('admin_delete_payment', { p_payment: +v });
+    if (error) toastErr(error); else { S.editPay = null; toast('Pago borrado.', 'ok'); loadAdmin(); }
   }
   else if (a === 'addpay') { S.addPay = v; render(); const i = panel.querySelector('.fadd input'); if (i) i.select(); }
   else if (a === 'pconf' || a === 'prej') {
@@ -2965,6 +2978,11 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.rpc('report_payment', { p_amount: parseFloat(F.get('amount')), p_reference: val('reference') });
     lock(false);
     if (error) toastErr(error); else { toast('Pago reportado. MachiGo lo confirmará pronto.', 'ok'); await loadBal(); render(); }
+  } else if (f.classList.contains('fedpay')) {
+    lock(true);
+    const { error } = await sb.rpc('admin_edit_payment', { p_payment: +f.dataset.id, p_amount: parseFloat(F.get('amount')), p_status: F.get('status') });
+    lock(false);
+    if (error) toastErr(error); else { S.editPay = null; toast('Pago corregido.', 'ok'); loadAdmin(); }
   } else if (f.classList.contains('fadd')) {
     lock(true);
     const { error } = await sb.rpc('admin_add_payment', { p_driver: f.dataset.id, p_amount: parseFloat(F.get('amount')), p_note: 'Pago recibido' });
