@@ -1088,3 +1088,4 @@ p.warn{color:light-dark(#92400E,#FBBF24);margin:2px 0}
 .istats div{background:rgba(127,127,127,.08);border-radius:12px;padding:10px 6px;text-align:center}
 .istats b{display:block;font-size:18px}.istats small{font-size:12px;opacity:.75}
 .istats .hl{background:rgba(251,191,36,.2)}.istats .hl b{color:#92400e}
+.ireq{margin:4px 0 0 18px;display:grid;gap:3px}

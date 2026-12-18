@@ -918,3 +918,4 @@ h2.steph .stepn{width:32px;height:32px;font-size:16px}
 .istats div{background:rgba(127,127,127,.08);border-radius:12px;padding:10px 6px;text-align:center}
 .istats b{display:block;font-size:18px}.istats small{font-size:12px;opacity:.75}
 .istats .hl{background:rgba(255,138,31,.16)}.istats .hl b{color:#c25e00}
+.ireq{margin:4px 0 0 18px;display:grid;gap:3px}

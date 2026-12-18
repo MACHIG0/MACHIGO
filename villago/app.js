@@ -814,7 +814,8 @@ async function loadAll() {
   if (p.error) { toastErr(p.error); }
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   S.cedula = ced.data ? ced.data.cedula : null; S.cedLoaded = !ced.error;
-  sb.rpc('my_influencer').then(({ data }) => { S.infl = data || null; if (S.infl && S.view === 'u') render(); });
+  sb.rpc('my_influencer').then(({ data }) => { S.infl = data || null; if (S.view === 'u') render(); });
+  sb.rpc('my_influencer_app').then(({ data }) => { S.inflApp = data || null; if (S.view === 'u') render(); });
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
@@ -1392,8 +1393,26 @@ function profileHTML() {
   </div>`;
   return h;
 }
+const BRAND = 'VillaGo', ZONES = ['Villa del Rosario', 'Villa del Rosario (zona rural)', 'Machiques', 'Otra'];
+function inflApplyHTML() {
+  const a = S.inflApp, min = Number((a && a.min) || (S.settings && S.settings.ref_min_followers) || 1000).toLocaleString('es-VE');
+  if (a && a.status === 'pendiente') return `<div class="card infl"><p class="sect" style="margin:0">⭐ Solicitud de influencer</p><p class="small" style="margin-top:6px">Recibimos tu solicitud. La revisamos y te avisamos aquí mismo.</p></div>`;
+  return `<details class="card infl"><summary style="cursor:pointer;font-weight:700;min-height:28px">⭐ Gana dinero como influencer de ${BRAND}</summary>
+    ${a && a.status === 'rechazada' ? `<p class="small" style="color:#b45309;margin-top:6px">Tu solicitud anterior no fue aprobada${a.note ? ': ' + esc(a.note) : ''}. Puedes volver a intentarlo.</p>` : ''}
+    <p class="small" style="margin-top:6px">Te damos tu propio código de descuento. Cada persona que lo use y viaje con nosotros te deja ganancia, y la ves aquí en tu perfil.</p>
+    <p class="small" style="font-weight:700;margin-top:8px">Requisitos</p>
+    <ul class="small ireq"><li>Al menos <b>${min} seguidores</b> en Instagram o TikTok.</li><li>Ser <b>mayor de 18 años</b> (con tu cédula verificada en la app).</li><li>Vivir en <b>${ZONES[0]}</b> o alrededores.</li><li>Publicar tu código <b>al menos 2 veces al mes</b>. Si no publicas, el código se pausa.</li></ul>
+    <form id="finfapp" class="list" style="margin-top:8px">
+      <div class="grid2"><label>Instagram<input name="ig" maxlength="40" placeholder="@tuusuario" autocomplete="off"></label>
+      <label>TikTok<input name="tt" maxlength="40" placeholder="@tuusuario" autocomplete="off"></label></div>
+      <div class="grid2"><label>Seguidores (tu red más grande)<input name="followers" type="number" min="0" step="1" required inputmode="numeric"></label>
+      <label>Dónde vives<select name="zone">${ZONES.map(z => `<option>${z}</option>`).join('')}</select></label></div>
+      <label class="chk"><input type="checkbox" name="adult" required> Soy mayor de 18 años</label>
+      <label class="chk"><input type="checkbox" name="post" required> Me comprometo a publicar mi código al menos 2 veces al mes</label>
+      <button class="btn">Enviar solicitud</button></form></details>`;
+}
 function inflCard() {
-  const x = S.infl; if (!x) return '';
+  const x = S.infl; if (!x) return inflApplyHTML();
   const owed = Math.max(0, Number(x.earned) - Number(x.paid)), wait = Math.max(0, x.referred - x.qualified);
   return `<div class="card infl"><p class="sect" style="margin:0">⭐ Eres influencer de VillaGo</p>
     <div class="row between" style="margin-top:8px"><div><p class="mut small">Tu código</p><b class="icode">${esc(x.code)}</b></div>
@@ -1778,8 +1797,9 @@ async function loadAdmin() {
     if (error) toastErr(error); S.aCoupons = data || [];
     if (isAdm()) { const sl = await sb.rpc('admin_list_staff'); S.aStaff = sl.data || []; }
   } else if (tab === 'infl') {
-    const { data, error } = await sb.rpc('admin_influencers');
-    if (error) toastErr(error); S.aInfl = data || { list: [], settings: {} };
+    const [r, ap, st] = await Promise.all([sb.rpc('admin_influencers'), sb.rpc('admin_influencer_apps'), sb.from('app_settings').select('ref_min_followers').eq('id', 1).maybeSingle()]);
+    if (r.error) toastErr(r.error); S.aInfl = r.data || { list: [], settings: {} };
+    S.aInflApps = ap.data || []; S.aInflMin = st.data ? st.data.ref_min_followers : 1000;
   } else if (tab === 'people') {
     const all = []; let error = null; for (let o = 0; ; o += 1000) { const r = await sb.rpc('admin_people').range(o, o + 999); if (r.error) { error = r.error; break; } all.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } if (error) toastErr(error); S.aPeople = all;
   } else if (tab === 'staff') {
@@ -2110,7 +2130,18 @@ function aHTML() {
   } else if (S.aTab === 'infl') {
     const I = S.aInfl || { list: [], settings: {} }, st = I.settings || {};
     const tot = I.list.reduce((a, x) => a + Math.max(0, x.earned - x.paid), 0);
-    h += `<form id="finfl" class="card"><h2>Agregar influencer</h2>
+    const apps = S.aInflApps || [], pend = apps.filter(x => x.status === 'pendiente');
+    const sug = n => String(n || '').normalize('NFD').replace(/[^A-Za-z]/g, ' ').trim().split(/\s+/)[0].toUpperCase().slice(0, 12);
+    const lk = (u, net) => { if (!u) return ''; const h2 = u.replace(/^@/, ''); return `<a href="https://www.${net === 'ig' ? 'instagram.com/' : 'tiktok.com/@'}${encodeURIComponent(h2)}" target="_blank" rel="noopener">${net === 'ig' ? 'IG' : 'TikTok'} ${esc(u)}</a>`; };
+    h += `<div class="card"><h2>Solicitudes${pend.length ? ' (' + pend.length + ')' : ''}</h2>
+      <p class="mut small">Revisa sus redes antes de aprobar: que tenga los seguidores que dice y que viva en la zona.</p>
+      <div class="list">${pend.map(x => `<div class="it"><div class="row between"><b>${esc(x.name || 'Sin nombre')}</b><span class="badge">${Number(x.followers).toLocaleString('es-VE')} seg.</span></div>
+        <p class="small">${[lk(x.instagram, 'ig'), lk(x.tiktok, 'tt')].filter(Boolean).join(' · ')}</p>
+        <p class="mut small">${esc(x.email || '')}${x.phone ? ' · ' + esc(x.phone) : ''} · ${esc(x.zone)} · cédula ${x.cedula ? '✓ verificada' : '✗ no ha subido'}</p>
+        <form id="fiapp-${x.id}" class="row wrap2" data-id="${x.id}"><input name="code" maxlength="20" value="${esc(sug(x.name))}" aria-label="Código" style="max-width:150px" autocapitalize="characters"><input name="note" maxlength="200" placeholder="Nota (si rechazas, el motivo)" aria-label="Nota">
+        <button class="btn2" name="ok" value="1" style="flex:none">Aprobar</button><button class="btn3 danger" name="ok" value="0" style="flex:none">Rechazar</button></form></div>`).join('') || '<p class="mut">No hay solicitudes pendientes.</p>'}</div>
+      <form id="finfmin" class="row wrap2" style="margin-top:8px"><label style="flex:1">Mínimo de seguidores<input name="min" type="number" min="0" step="100" value="${S.aInflMin || 1000}"></label><button class="btn3" style="flex:none;align-self:flex-end">Guardar</button></form></div>
+      <form id="finfl" class="card"><h2>Agregar influencer</h2>
       <p class="mut small">La persona primero crea su cuenta en VillaGo. Se le crea su cupón (${Number(st.discount || 15)}% en el primer viaje) y en su perfil ve cuánto lleva ganado. Si el código ya existe (ej. PAULA) se le asigna ese.</p>
       <div class="grid2"><label>Correo de su cuenta<input name="email" type="email" required autocomplete="off"></label>
       <label>Código<input name="code" maxlength="20" required placeholder="PAULA" autocapitalize="characters"></label></div>
@@ -2690,6 +2721,16 @@ panel.addEventListener('submit', async e => {
     lock(false);
     if (error) toast(/duplicate|unique/i.test(error.message) ? 'Ya existe un cupón con ese código.' : errMsg(error));
     else { toast('Cupón ' + code + ' creado.'); loadAdmin(); }
+  } else if (f.id === 'finfapp') {
+    lock(true); const { error } = await sb.rpc('apply_influencer', { p_instagram: val('ig'), p_tiktok: val('tt'), p_followers: parseInt(val('followers')) || 0, p_zone: val('zone'), p_adult: !!F.get('adult'), p_will_post: !!F.get('post') }); lock(false);
+    if (error) toastErr(error); else { toast('¡Solicitud enviada! Te avisamos cuando la revisemos.', 'ok'); S.inflApp = { status: 'pendiente' }; render(); }
+  } else if (f.id.startsWith('fiapp-')) {
+    const ok = e.submitter ? e.submitter.value === '1' : true;
+    lock(true); const { error } = await sb.rpc('admin_influencer_review', { p_id: +f.dataset.id, p_ok: ok, p_code: val('code'), p_note: val('note') || null }); lock(false);
+    if (error) toastErr(error); else { toast(ok ? 'Aprobado: ya es influencer.' : 'Solicitud rechazada.', 'ok'); loadAdmin(); }
+  } else if (f.id === 'finfmin') {
+    lock(true); const { error } = await sb.rpc('admin_influencer_min', { p_min: parseInt(val('min')) || 0 }); lock(false);
+    if (error) toastErr(error); else { toast('Guardado.', 'ok'); loadAdmin(); }
   } else if (f.id === 'finfl') {
     lock(true); const { error } = await sb.rpc('admin_influencer_add', { p_email: val('email'), p_code: val('code') }); lock(false);
     if (error) toastErr(error); else { toast('Influencer agregado.', 'ok'); f.reset(); loadAdmin(); }
