@@ -1764,7 +1764,7 @@ async function loadAdmin() {
     if (error) toastErr(error); S.aCoupons = data || [];
     if (isAdm()) { const sl = await sb.rpc('admin_list_staff'); S.aStaff = sl.data || []; }
   } else if (tab === 'people') {
-    const { data, error } = await sb.rpc('admin_people'); if (error) toastErr(error); S.aPeople = data || [];
+    const all = []; let error = null; for (let o = 0; ; o += 1000) { const r = await sb.rpc('admin_people').range(o, o + 999); if (r.error) { error = r.error; break; } all.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } if (error) toastErr(error); S.aPeople = all;
   } else if (tab === 'staff') {
     const { data, error } = await sb.rpc('admin_list_staff');
     if (error) toastErr(error); S.aStaff = data || [];
