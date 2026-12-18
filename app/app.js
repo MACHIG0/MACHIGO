@@ -2306,10 +2306,20 @@ function aHTML() {
       <button class="btn2">Guardar</button></form>
       <p class="sect">Por pagar en total: <b>${fx(tot)}</b></p>
       <div class="list">${I.list.map(x => { const owed = Math.max(0, x.earned - x.paid); return `<div class="it"><div class="row between"><b>${esc(x.name || 'Sin nombre')}</b><span class="badge ${x.active ? '' : 'w'}">${esc(x.code)}${x.active ? '' : ' · pausado'}</span></div>
-        <p class="mut small">${esc(x.email || '')}</p>
+        <p class="mut small">${esc(x.email || '')}${x.phone ? ' · ' + esc(x.phone) : ''}${x.instagram ? ' · IG ' + esc(x.instagram) : ''}${x.tiktok ? ' · TikTok ' + esc(x.tiktok) : ''}</p>
+        ${x.note ? `<p class="small">📝 ${esc(x.note)}</p>` : ''}
         <p class="small">Usaron el código: <b>${x.referred}</b> · ya cuentan: <b>${x.qualified}</b> · ganado ${fx(x.earned)} · pagado ${fx(x.paid)} · <b>debes ${fx(owed)}</b>${x.last_paid ? ' · último pago ' + new Date(x.last_paid).toLocaleDateString('es-VE') : ''}</p>
         ${owed > 0 ? `<form id="fipay-${x.user_id}" class="row wrap2" data-u="${x.user_id}"><input name="amount" type="number" min="0.01" step="0.01" max="${owed.toFixed(2)}" value="${owed.toFixed(2)}" aria-label="Monto pagado" style="max-width:120px"><input name="note" maxlength="200" placeholder="Referencia del Pago Móvil" aria-label="Referencia"><button class="btn2" style="flex:none">Marcar pagado</button></form>` : ''}
-        <button type="button" class="btn3" data-a="itog" data-v="${x.user_id}">${x.active ? 'Pausar código' : 'Activar código'}</button></div>`; }).join('') || '<p class="mut">Todavía no hay influencers.</p>'}</div>`;
+        <details class="iedit"><summary class="small" style="cursor:pointer;font-weight:700">✏️ Editar datos</summary>
+          <form id="fiedit-${x.user_id}" class="list" data-u="${x.user_id}" style="margin-top:8px">
+          <div class="grid2"><label>Código<input name="code" maxlength="20" required value="${esc(x.code)}" autocapitalize="characters"></label>
+          <label>Instagram<input name="ig" maxlength="40" value="${esc(x.instagram || '')}" placeholder="@usuario"></label>
+          <label>TikTok<input name="tt" maxlength="40" value="${esc(x.tiktok || '')}" placeholder="@usuario"></label>
+          <label>Nota (solo tú la ves)<input name="note" maxlength="300" value="${esc(x.note || '')}"></label></div>
+          <p class="mut small">Si cambias el código, el viejo deja de funcionar. Avísale para que actualice sus flyers.</p>
+          <button class="btn2">Guardar cambios</button></form></details>
+        <div class="row wrap2"><button type="button" class="btn3" data-a="itog" data-v="${x.user_id}">${x.active ? 'Pausar código' : 'Activar código'}</button>
+        <button type="button" class="btn3 danger" data-a="idel" data-v="${x.user_id}">${S.confirm === 'i' + x.user_id ? (owed > 0 ? `¿Seguro? Le debes ${fx(owed)}. Eliminar` : '¿Seguro? Eliminar') : 'Eliminar influencer'}</button></div></div>`; }).join('') || '<p class="mut">Todavía no hay influencers.</p>'}</div>`;
   } else if (S.aTab === 'staff') {
     h += `<form id="fstaff" class="card"><h2>Ayudantes</h2>
       <p class="mut small">Un ayudante puede ver el En vivo, cancelar viajes, aprobar conductores que tengan todos sus requisitos, agregar y editar tiendas de la Vitrina y crear cupones. No ve cobros, tarifas ni ajustes, y no puede borrar nada ni suspender a nadie.</p>
@@ -2714,6 +2724,11 @@ panel.addEventListener('click', async e => {
     const { error } = await sb.rpc('admin_influencer_toggle', { p_user: v, p_active: !x.active });
     if (error) toastErr(error); else { toast(x.active ? 'Código pausado.' : 'Código activado.', 'ok'); loadAdmin(); }
   }
+  else if (a === 'idel') {
+    if (S.confirm !== 'i' + v) { S.confirm = 'i' + v; render(); return; }
+    S.confirm = null; const { error } = await sb.rpc('admin_influencer_delete', { p_user: v });
+    if (error) toastErr(error); else { toast('Ya no es influencer. Su código quedó pausado.', 'ok'); loadAdmin(); }
+  }
   else if (a === 'icopy') {
     try { await navigator.clipboard.writeText(v); toast('Código copiado.', 'ok'); } catch (e) { toast('Tu código es ' + v); }
   }
@@ -2905,6 +2920,9 @@ panel.addEventListener('submit', async e => {
   } else if (f.id === 'finfset') {
     lock(true); const { error } = await sb.rpc('admin_influencer_settings', { p_reward: parseFloat(val('reward')) || 0, p_trips: parseInt(val('trips')) || 3 }); lock(false);
     if (error) toastErr(error); else { toast('Guardado.', 'ok'); loadAdmin(); }
+  } else if (f.id.startsWith('fiedit-')) {
+    lock(true); const { error } = await sb.rpc('admin_influencer_update', { p_user: f.dataset.u, p_code: val('code'), p_instagram: val('ig'), p_tiktok: val('tt'), p_note: val('note') }); lock(false);
+    if (error) toastErr(error); else { toast('Datos guardados.', 'ok'); loadAdmin(); }
   } else if (f.id.startsWith('fipay-')) {
     lock(true); const { error } = await sb.rpc('admin_influencer_pay', { p_user: f.dataset.u, p_amount: parseFloat(val('amount')), p_note: val('note') || null }); lock(false);
     if (error) toastErr(error); else { toast('Pago registrado.', 'ok'); loadAdmin(); }
