@@ -1303,7 +1303,7 @@ function pHTML() {
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : outV ? `<div class="cwarn" role="status"><b>🛣️ Viaje fuera de la Villa</b><span>Se cobra por kilómetro.</span></div>` : ''}
     ${statsHTML()}
-    ${S.history.some(x => x.status === 'completado') ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
+    ${!welcomeOn() ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
     <details class="pmore"${S.codeInput || S.cupMsg ? ' open' : ''}><summary>🎟️ ¿Tienes un cupón?</summary>
     <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Código del cupón"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></details>
@@ -1347,7 +1347,7 @@ function setTheme(t) {
   try { if (t === 'auto') localStorage.removeItem('vg_theme'); else localStorage.setItem('vg_theme', t); } catch (e) { /* sin almacenamiento */ }
   if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
 }
-const welcomeOn = () => !S.history.some(x => x.status === 'completado');
+const welcomeOn = () => false; // cupón de bienvenida retirado el 18/12/2026
 function inflHome() {
   const x = S.infl;
   if (!x) return S.inflApp && S.inflApp.status === 'pendiente' ? `<button type="button" class="ticket" data-a="goview" data-v="u"><span class="tk-ico" aria-hidden="true">⭐</span><span><b>Solicitud de influencer en revisión</b><small>Te avisamos cuando la aprobemos</small></span><span class="chev" aria-hidden="true">›</span></button>` : '';
