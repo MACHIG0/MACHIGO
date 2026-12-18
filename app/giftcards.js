@@ -130,6 +130,32 @@ function buyHTML(cat) {
       <label class="gcterms"><input type="checkbox" name="terms" required><span class="small">Revisé que mi cuenta sea de la región correcta y acepto los términos: el código entregado no tiene devolución.</span></label>
       <button class="gcbtn" ${g.busy || !open ? 'disabled' : ''}>${g.busy ? 'Enviando…' : open ? '▶ Enviar para verificar' : 'Tienda cerrada'}</button></form>${termsHTML(cat)}`;
 }
+// Mini tutorial de dónde canjear cada tarjeta
+const lnk = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+function howTo(brand) {
+  const b = String(brand || '').toLowerCase();
+  if (b.includes('netflix')) return { t: 'Cómo usar tu Netflix', s: [
+    `Copia tu código con el botón de arriba.`,
+    `Entra a ${lnk('https://www.netflix.com/redeem', 'netflix.com/redeem')} desde el navegador (no desde la app) e inicia sesión con tu cuenta de Netflix.`,
+    `Pega el código y toca <b>Canjear</b>. El saldo se suma a tu cuenta y Netflix lo usa para pagar tu plan cada mes.`],
+    n: 'Tu cuenta debe ser de Estados Unidos. Si pagas Netflix por Apple o Google Play, el código no se puede aplicar.' };
+  if (b.includes('disney')) return { t: 'Cómo usar tu Disney+', s: [
+    `Copia tu código con el botón de arriba.`,
+    `Entra a ${lnk('https://www.disneyplus.com/redeem', 'disneyplus.com/redeem')} desde el navegador e inicia sesión (o crea tu cuenta).`,
+    `Pega el código en <b>Enter Code</b> y sigue los pasos para activar tu plan.`],
+    n: `Si tu código trae número y PIN de seguridad, canjéalo en ${lnk('https://www.disneyplus.com/gift', 'disneyplus.com/gift')}. Tu cuenta debe ser de Estados Unidos.` };
+  if (b.includes('free fire')) return { t: 'Cómo cargar tus diamantes', s: [
+    `Copia tu código (PIN) con el botón de arriba.`,
+    `Entra a ${lnk('https://shop2game.com', 'shop2game.com')} desde el navegador y elige <b>Free Fire</b>.`,
+    `Inicia sesión con tu <b>ID de jugador</b> (lo ves en tu perfil dentro del juego).`,
+    `Elige pagar con tarjeta o voucher de Garena, pega el código y confirma. Los diamantes llegan a tu cuenta en minutos.`],
+    n: 'Revisa bien tu ID antes de confirmar: si los cargas en otra cuenta no se pueden devolver.' };
+  return { t: 'Cómo usar tu tarjeta', s: [`Copia tu código con el botón de arriba.`, `Entra a la página oficial de ${esc(brand)}, inicia sesión y busca la opción <b>Canjear código</b> (Redeem).`, `Pega el código y confirma.`], n: '' };
+}
+function howHTML(brand) {
+  const h = howTo(brand);
+  return `<details class="gchow" open><summary>📖 ${h.t}</summary><ol>${h.s.map(x => `<li>${x}</li>`).join('')}</ol>${h.n ? `<p class="small">⚠️ ${h.n}</p>` : ''}<p class="small">¿No te funciona? Escríbenos en las 24 horas siguientes con tu pedido y una captura del error.</p></details>`;
+}
 function codeCard(o) {
   const p = (g.cat && g.cat.products.find(x => x.id === o.product_id)) || {};
   const shown = g.show[o.id];
@@ -139,6 +165,7 @@ function codeCard(o) {
     <div class="gccode-n" aria-live="polite">${shown ? esc(o.code) : '•••• •••• ••••'}</div>
     <p class="gcwarn">🔒 Este es tu código. <b>No lo compartas con nadie.</b> MachiGo nunca te lo va a pedir.</p>
     <div class="row wrap2">${shown ? `<button type="button" class="copy" data-a="copy" data-v="${esc(o.code)}" aria-label="Copiar código">Copiar código</button>` : `<button type="button" class="gcbtn2" data-a="gc-show" data-v="${o.id}" style="margin:0">👀 Toca para ver tu código</button>`}</div>
+    ${howHTML(o.brand)}
     <p class="small">Pedido ${esc(o.ref || '')}</p></div></div>`;
 }
 function mineHTML() {
