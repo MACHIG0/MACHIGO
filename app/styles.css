@@ -1081,3 +1081,10 @@ p.warn{color:light-dark(#92400E,#FBBF24);margin:2px 0}
 .gcart.photo .gctx i{background:rgba(0,0,0,.78);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:2px 7px;font-size:13px;line-height:1.3}
 .gcart.photo .gctx small{background:rgba(0,0,0,.6);border-radius:6px;padding:2px 5px;font-size:9.5px}
 .gcart.big.photo .gctx i{font-size:18px;padding:3px 10px}.gcart.big.photo .gctx small{font-size:11px}
+/* Influencers */
+.infl{border:1.5px solid #FBBF24;background:linear-gradient(135deg,rgba(251,191,36,.12),rgba(6,95,70,.06))}
+.icode{font-size:26px;letter-spacing:2px;color:#065F46}
+.istats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.istats div{background:rgba(127,127,127,.08);border-radius:12px;padding:10px 6px;text-align:center}
+.istats b{display:block;font-size:18px}.istats small{font-size:12px;opacity:.75}
+.istats .hl{background:rgba(251,191,36,.2)}.istats .hl b{color:#92400e}
