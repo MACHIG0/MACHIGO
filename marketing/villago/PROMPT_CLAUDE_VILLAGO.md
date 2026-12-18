@@ -81,7 +81,7 @@ La guía completa está en el repositorio, en `marketing/estilo-videos.md` y `ma
     - **Richard Prieto**: código RICHARD · IG @imrichardprieto · TikTok @imrichardprieto
     - **Jackmary Reyes**: código JACKMARY · IG @jackma_digital · TikTok @jaackma
     - **Paula Gonzales**: código PAULA · IG @paulasofia_5 · TikTok @paulagonzalezm8. El apellido podría ser "González"; confirma con el dueño.
-    - **Angela Martínez**: código ANGELA · IG @de.aqui_soy · TikTok @de.aqui_soy12
+    - **Angela Martínez**: código ANGELA · IG @de.aqui_soy · TikTok @de.aqui_soy
 - Ya hay un video para atraer influencers hecho para MachiGo. La versión de VillaGo usa el mismo guion, cambiando "MachiGo" por "VillaGo" y "Machiques" por "Villa del Rosario". El guion está en `marketing/influencers/guion.md`.
 - Precios, ofertas, horarios y productos de los negocios: **solo los que estén en su catálogo real o los que el dueño confirme.**
 
