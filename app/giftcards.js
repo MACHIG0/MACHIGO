@@ -78,14 +78,14 @@ function gateHTML(cat) {
 function termsList(cat) {
   const eta = esc((cat && cat.eta) || '15 a 20 minutos'), op = h12((cat && cat.opens) || '08:00'), cl = h12((cat && cat.closes) || '20:00');
   return `<div class="gcul-wrap"><p class="gcsec">1. Qué vendemos</p><ul class="gcul">
-    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix, Disney ni Apple</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
+    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix ni Disney</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
     <li>Cada plataforma tiene sus propias reglas y puede cambiar precios, planes o condiciones. MachiGo no responde por esos cambios ni por cuentas suspendidas o bloqueadas por la plataforma.</li></ul>
     <p class="gcsec">2. Región</p><ul class="gcul">
     <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela. Solo funcionan en cuentas de esa región.</li>
     <li>Revisar que tu cuenta sea compatible <b>es tu responsabilidad antes de pagar</b>. Un código que no puedas canjear por ser de otra región no tiene devolución.</li></ul>
     <p class="gcsec">3. Cómo usar cada tarjeta</p><ul class="gcul">
     <li><b>Free Fire:</b> los diamantes se canjean con tu ID de jugador en la página oficial de canje de Garena. Revisa bien tu ID: si canjeas en otra cuenta, no se puede revertir.</li>
-    <li><b>Netflix, Disney+ y App Store:</b> el código agrega saldo a tu cuenta; no es una suscripción por sí solo. Si tu plan cuesta más que el saldo, la plataforma cobra la diferencia a tu método de pago.</li></ul>
+    <li><b>Netflix y Disney+:</b> el código agrega saldo a tu cuenta; no es una suscripción por sí solo. Si tu plan cuesta más que el saldo, la plataforma cobra la diferencia a tu método de pago.</li></ul>
     <p class="gcsec">4. Pago y precio</p><ul class="gcul">
     <li>El precio en bolívares sigue la tasa del día y se actualiza solo. Paga el monto exacto que ves al comprar, desde una cuenta tuya o de alguien que te autorizó.</li>
     <li>Si el pago no llega, está incompleto o los datos no coinciden, el pedido se rechaza. Lo que sí haya llegado se devuelve a la misma cuenta de origen.</li>
