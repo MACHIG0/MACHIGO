@@ -10,7 +10,7 @@ Estilo gamer navideño en las capturas; música suave y baja; sfx de pop, tap, d
 | 0 s | ¿Quieres diamantes pa' Free Fire, o pagar tu Netflix… y no tienes tarjeta de crédito ni dólares? Mira esto. | 💳❌ ¿SIN TARJETA DE CRÉDITO? · 💎 Free Fire · 🎬 Netflix |
 | 6 s | Ahora en MachiGo compras gift cards pagando en bolívares, con pago móvil, desde Machiques. | 🎁 GIFT CARDS EN MACHIGO · 🇻🇪 Pagas en bolívares · 📱 Pago Móvil |
 | 13 s | Y no es solo Free Fire. | 🔥 Y no es solo Free Fire |
-| 15 s | Call of Duty, FIFA Mobile, PUBG, Fortnite, Roblox, PlayStation, Xbox, Steam… y también Netflix, Spotify, Amazon, Google Play y Apple. | Lluvia de tarjetas de cada marca |
+| 15 s | También tienes Netflix y Disney+ pa' ver tus series y películas en diciembre. | Tarjetas de Netflix y Disney+ |
 | 25 s | Ahora viene lo bueno: ¿cómo se compra? | ▶ PRESS START · ¿Cómo se compra? |
 | 28 s | Entras a MachiGo, tocas Comprar y luego Gift Cards. | 1 Comprar · 2 🎁 Gift Cards |
 | 32 s | Eliges tu tarjeta. El precio ya te sale en bolívares, a la tasa del día. | 3 Elige tu tarjeta · Precio en Bs |
@@ -25,7 +25,7 @@ Estilo gamer navideño en las capturas; música suave y baja; sfx de pop, tap, d
 ¿Quieres diamantes pa' Free Fire, o pagar tu Netflix… y no tienes tarjeta de crédito ni dólares? Mira esto.
 Ahora en MachiGo compras gift cards pagando en bolívares, con pago móvil, desde Machiques.
 Y no es solo Free Fire.
-Call of Duty, FIFA Mobile, PUBG, Fortnite, Roblox, PlayStation, Xbox, Steam… y también Netflix, Spotify, Amazon, Google Play y Apple.
+También tienes Netflix y Disney+ pa' ver tus series y películas en diciembre.
 Ahora viene lo bueno: ¿cómo se compra?
 Entras a MachiGo, tocas Comprar y luego Gift Cards.
 Eliges tu tarjeta. El precio ya te sale en bolívares, a la tasa del día.
