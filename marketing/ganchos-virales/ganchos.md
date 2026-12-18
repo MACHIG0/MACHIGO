@@ -88,3 +88,23 @@ Comida, un paquete, unos documentos… lo pides en MachiGo como un envío.
 Un conductor lo recoge y lo entrega, y tú ves el precio antes de pedir.
 Delivery las 24 horas, si nuestros conductores están disponibles. Comenta ENVÍO y te mando el enlace.
 Y pregúntale a tu familia: (→ vuelve a "¿Sabías que…?")
+
+---
+
+## Fórmula 6 · "El experimento que termina en el negocio" (desde el 18/12/2026)
+Referencia: video de Mr. Keko (bala en un tubo curvo). Estructura:
+1. **"Si haces X…"** con una animación tipo simulación 3D sobre fondo azul de cuadrícula (0–3 s).
+2. **"Casi todo el mundo cree que… Pero no."** (3–7 s): rompe lo que el público espera.
+3. **El giro:** el objeto sale de la simulación y "aterriza" en el negocio real (7–10 s).
+4. Desde ahí sigue el formato Pepito: fotos o videos reales del producto, detalles, la Vitrina y "¡te lo llevamos!".
+
+Cuándo usarla: solo con negocios que tengan **fotos o videos buenos** de su producto y algo "estrella". Sin armas ni nada violento: usamos objetos inofensivos.
+
+Ideas:
+1. **Canica en una rampa en espiral → producto gigante.** "Si sueltas una canica en una rampa en espiral, casi todo el mundo cree que se queda dando vueltas abajo. Pero no: agarra tanta velocidad que sale volando… y cae justo en…" → el producto estrella (ej. el pepito de 1,20 m de Dolcezzas).
+2. **Efecto dominó → el botón de pedir.** "Si tumbas la primera de 100 fichas de dominó, todos creen que la última solo se cae. Pero no: la última aprieta 'Pedir' en la Vitrina de MachiGo…" → toc-toc y el pedido llega a la puerta. Sirve para cualquier negocio con delivery.
+3. **Moneda en un embudo gigante → la tienda.** "Si echas una moneda en un embudo gigante, casi todos creen que se pierde en el fondo. Pero no: rueda, rueda… y sale en…" → tienda de ropa o bodegón, mostrando productos reales. Ojo: no decir precios en la voz, salvo que el negocio los confirme.
+4. **Avión de papel en un túnel de viento → perfume.** "Si lanzas un avión de papel dentro de un túnel de viento, todos creen que se rompe. Pero no: el viento lo lleva directo a…" → la perfumería, y la cámara recorre los frascos reales.
+5. **Globo que sube sin parar → regalo o celebración.** "Si sueltas un globo con helio, casi todos creen que explota al llegar arriba. Pero no: este bajó en…" → tortas, detalles o regalos de un negocio real, con "¿cumpleaños? Te lo llevamos".
+
+Producción: la simulación se anima en el mismo escenario de nuestros videos (fondo azul de cuadrícula, objetos en 2.5D) y luego entran las fotos o videos reales del negocio. Voz del dueño en ElevenLabs y cierre en bucle.
