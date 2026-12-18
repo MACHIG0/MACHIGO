@@ -34,8 +34,10 @@ Pero ojo, esto es pa' gente seria: necesitas mil seguidores, ser mayor de edad, 
 **[54–62 s · llamado]**
 ¿Cumples? Entra a MachiGo, ve a tu perfil y toca "Gana dinero como influencer". Llenas tus datos y nosotros te respondemos.
 
-**[62–65 s · cierre]**
-MachiGo: Machiques se mueve contigo… y ahora tú también ganas con nosotros.
+**[62–66 s · cierre en bucle]**
+Y pásale este video a ese pana que vive subiendo historias, y pregúntale:
+
+*(El video vuelve al inicio: "¿Tienes seguidores en Machiques?…" — la última frase termina en ":" sobre la misma imagen del gancho, así el video se repite sin corte.)*
 
 ---
 
@@ -50,7 +52,7 @@ MachiGo: Machiques se mueve contigo… y ahora tú también ganas con nosotros.
 | 34–44 s | Zoom a la tarjeta: "Usaron tu código · Ya cuentan · Por cobrar" con números de EJEMPLO. |
 | 44–54 s | Lista de requisitos con ✓ apareciendo uno por uno. |
 | 54–62 s | Toque en Perfil → "Gana dinero como influencer" → formulario abierto. |
-| 62–65 s | Logo MachiGo + enlace + "¡Pásaselo a ese pana que tiene seguidores!" |
+| 62–66 s | Logo MachiGo pequeño arriba; la pantalla termina en la misma imagen del gancho ("¿TIENES SEGUIDORES?" + íconos) para que el bucle no se note. El eslogan "Machiques se mueve contigo" va escrito en pantalla en el tramo 54–62 s. |
 
 ## Reglas
 - No prometer montos fijos al mes ni "ingresos garantizados". Los números de la tarjeta son de ejemplo y se marcan como ejemplo.
