@@ -78,7 +78,7 @@ function gateHTML(cat) {
 function termsList(cat) {
   const eta = esc((cat && cat.eta) || '15 a 20 minutos'), op = h12((cat && cat.opens) || '08:00'), cl = h12((cat && cat.closes) || '20:00');
   return `<div class="gcul-wrap"><p class="gcsec">1. Qué vendemos</p><ul class="gcul">
-    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix ni Roblox</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
+    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix, Roblox ni Google</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
     <li>Cada plataforma tiene sus propias reglas y puede cambiar precios, planes o condiciones. MachiGo no responde por esos cambios ni por cuentas suspendidas o bloqueadas por la plataforma.</li></ul>
     <p class="gcsec">2. Región</p><ul class="gcul">
     <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela o 🌎 Global (sirven en cualquier país). Las de región USA solo funcionan en cuentas de esa región.</li>
@@ -86,7 +86,8 @@ function termsList(cat) {
     <p class="gcsec">3. Cómo usar cada tarjeta</p><ul class="gcul">
     <li><b>Free Fire:</b> los diamantes se canjean con tu ID de jugador en la página oficial de canje de Garena. Revisa bien tu ID: si canjeas en otra cuenta, no se puede revertir.</li>
     <li><b>Netflix:</b> el código agrega saldo a tu cuenta; no es una suscripción por sí solo. Si tu plan cuesta más que el saldo, la plataforma cobra la diferencia a tu método de pago.</li>
-    <li><b>Roblox:</b> el código se canjea en roblox.com/redeem y suma Robux o saldo a la cuenta que tenga la sesión abierta. Revisa que sea la cuenta correcta: lo canjeado no se puede pasar a otra cuenta.</li></ul>
+    <li><b>Roblox:</b> el código se canjea en roblox.com/redeem y suma Robux o saldo a la cuenta que tenga la sesión abierta. Revisa que sea la cuenta correcta: lo canjeado no se puede pasar a otra cuenta.</li>
+    <li><b>Google Play (USA):</b> solo se canjea en cuentas de Google con país <b>Estados Unidos</b> en Google Play. En una cuenta de Venezuela u otro país no funciona y no tiene devolución.</li></ul>
     <p class="gcsec">4. Pago y precio</p><ul class="gcul">
     <li>El precio en bolívares sigue la tasa del día y se actualiza solo. Paga el monto exacto que ves al comprar, desde una cuenta tuya o de alguien que te autorizó.</li>
     <li>Si el pago no llega, está incompleto o los datos no coinciden, el pedido se rechaza. Lo que sí haya llegado se devuelve a la misma cuenta de origen.</li>
@@ -145,6 +146,11 @@ function howTo(brand) {
     `Entra a ${lnk('https://www.disneyplus.com/redeem', 'disneyplus.com/redeem')} desde el navegador e inicia sesión (o crea tu cuenta).`,
     `Pega el código en <b>Enter Code</b> y sigue los pasos para activar tu plan.`],
     n: `Si tu código trae número y PIN de seguridad, canjéalo en ${lnk('https://www.disneyplus.com/gift', 'disneyplus.com/gift')}. Tu cuenta debe ser de Estados Unidos.` };
+  if (b.includes('google')) return { t: 'Cómo usar tu Google Play', s: [
+    `Copia tu código con el botón de arriba.`,
+    `Entra a ${lnk('https://play.google.com/redeem', 'play.google.com/redeem')} o abre Play Store → tu foto → <b>Pagos y suscripciones</b> → <b>Canjear código</b>.`,
+    `Pega el código y confirma. El saldo queda en tu cuenta de Google Play.`],
+    n: 'Tu cuenta de Google Play debe ser de Estados Unidos. En cuentas de Venezuela u otro país el código no funciona.' };
   if (b.includes('roblox')) return { t: 'Cómo usar tu Roblox', s: [
     `Copia tu código con el botón de arriba.`,
     `Entra a ${lnk('https://www.roblox.com/redeem', 'roblox.com/redeem')} desde el navegador (no desde la app) e inicia sesión con la cuenta del jugador.`,
