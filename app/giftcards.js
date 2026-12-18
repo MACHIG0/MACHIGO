@@ -15,6 +15,9 @@ const bs = n => 'Bs ' + Number(n || 0).toLocaleString('es-VE', { minimumFraction
 const h12 = t => { if (!t) return ''; const [hh, mm] = t.split(':').map(Number); return `${(hh % 12) || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'a. m.' : 'p. m.'}`; };
 const dShort = iso => new Date(iso).toLocaleString('es-VE', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const STATUS = { pendiente: ['⏳', 'Verificando tu pago'], entregado: ['✅', 'Entregada'], rechazado: ['❌', 'Rechazado'] };
+const TERMS_KEY = 'mg_gc_terms_v1';
+const termsOk = () => { try { return localStorage.getItem(TERMS_KEY) === '1'; } catch (e) { return false; } };
+const regionTxt = r => r === 'Venezuela' ? '🇻🇪 Venezuela' : '🇺🇸 USA';
 const SNOW = Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;animation-delay:${-((i * 0.73) % 6).toFixed(2)}s;animation-duration:${5 + (i % 4)}s"></i>`).join('');
 
 /* ---------- Datos ---------- */
@@ -36,7 +39,7 @@ async function load(force) {
 function cardArt(p, big) {
   return `<div class="gcart${big ? ' big' : ''}${p.image_url ? ' photo' : ''}" style="--gc:${esc(p.color || '#111827')}">
     ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.brand)} ${esc(p.label)}" loading="lazy"><span class="gcreal">📸 Foto real</span>` : `<span class="gce" aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}
-    <span class="gctx"><b>${esc(p.brand)}</b><i>${esc(p.label)}</i><small>${esc(p.region)}</small></span></div>`;
+    <span class="gctx"><b>${esc(p.brand)}</b><i>${esc(p.label)}</i><small>${regionTxt(p.region)}</small></span></div>`;
 }
 function head(cat) {
   return `<div class="gchero"><div class="gclights" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
@@ -49,8 +52,10 @@ function html() {
   const cat = g.cat || { products: [], eta: '15 a 20 minutos' };
   let h = `<div class="gcx"><div class="gcsnow" aria-hidden="true">${SNOW}</div>`;
   if (!st().gc_on) h += '<p class="gcnote">🔒 Solo tú ves esta sección. Ábrela en Admin → 🎁 Gift Cards.</p>';
+  if (!termsOk()) return h + head(cat) + gateHTML(cat) + '</div>';
   if (g.sel) return h + buyHTML(cat) + '</div>';
   h += head(cat);
+  h += '<p class="gcnote" style="margin-top:8px">🌎 Nuestras tarjetas son de región <b>Estados Unidos (USA)</b>; algunas de <b>Venezuela</b> están marcadas. Tu cuenta debe ser de la misma región.</p>';
   if (g.cat && !cat.open) h += `<div class="gcclosed">🌙 <b>Tienda cerrada.</b> Abrimos todos los días de ${h12(cat.opens)} a ${h12(cat.closes)}. Puedes ver el catálogo.</div>`;
   const pend = g.mine.filter(o => o.status === 'pendiente').length;
   if (g.mine.length) h += `<button type="button" class="gcbtn2" data-a="gc-mine">🧾 Mis gift cards${pend ? ` · <b>${pend} en verificación</b>` : ` · ${g.mine.length}`}</button>`;
@@ -64,15 +69,24 @@ function html() {
   }).join('')}</div>`).join('') || (g.cat ? '<p class="gcsub">Muy pronto tendremos tarjetas aquí. 🎮</p>' : '<p class="gcsub">Cargando…</p>');
   return h + termsHTML(cat) + '</div>';
 }
-function termsHTML(cat) {
-  return `<details class="gcterms-box"><summary>📜 Términos de las gift cards</summary><ul>
-    <li>Verificamos cada pago y te entregamos el código en ${esc((cat && cat.eta) || '15 a 20 minutos')}, en horario de ${h12((cat && cat.opens) || '08:00')} a ${h12((cat && cat.closes) || '20:00')}. Si pagas cerca del cierre, puede llegar al abrir.</li>
+function gateHTML(cat) {
+  return `<form class="gcpanel" id="fgcterms"><h3>▶ Antes de entrar</h3>
+    <p class="small">Lee y acepta las condiciones para ver las tarjetas:</p>${termsList(cat)}
+    <label class="gcterms"><input type="checkbox" name="ok" required><span class="small">Leí y acepto los términos y condiciones de las gift cards. Entiendo que las tarjetas son de región <b>Estados Unidos (USA)</b> (o Venezuela si lo dice) y que un código entregado no tiene devolución.</span></label>
+    <button class="gcbtn">Acepto · continuar</button></form>`;
+}
+function termsList(cat) {
+  return `<ul class="gcul">
+    <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela. Una tarjeta de una región no sirve en cuentas de otra región.</li>
+    <li>Verificamos cada pago y te entregamos el código en ${esc((cat && cat.eta) || '15 a 20 minutos')}, en horario de ${h12((cat && cat.opens) || '08:00')} a ${h12((cat && cat.closes) || '20:00')}; si pagas cerca del cierre, puede llegar al abrir.</li>
     <li>El precio en bolívares sigue la tasa del día y se actualiza solo. Paga el monto exacto que ves al comprar.</li>
-    <li>Revisa la <b>región</b> antes de comprar: una tarjeta de una región no sirve en cuentas de otra.</li>
     <li>Un código entregado no tiene cambio ni devolución. Si un código no funciona, escríbenos con tu número de pedido y lo revisamos con el proveedor.</li>
     <li>Hay un límite de tarjetas por persona cada semana.</li>
     <li>Si el pago no aparece o los datos no coinciden, el pedido se rechaza y te avisamos aquí.</li>
-    <li>MachiGo revende tarjetas originales; las marcas son de sus dueños. Las fotos son de tarjetas reales de ejemplo.</li></ul></details>`;
+    <li>MachiGo revende tarjetas originales; las marcas son de sus dueños. Las fotos son de tarjetas reales de ejemplo.</li></ul>`;
+}
+function termsHTML(cat) {
+  return `<details class="gcterms-box"><summary>📜 Términos de las gift cards</summary>${termsList(cat)}</details>`;
 }
 function buyHTML(cat) {
   const p = g.sel, s = st(), zOk = !!s.gc_zelle_id;
@@ -142,7 +156,7 @@ function adminHTML() {
       <label class="gcterms"><input type="checkbox" name="gc_on" ${s.gc_on ? 'checked' : ''}><b>Gift cards abiertas al público</b></label>
       <p class="small mut">Apagado, solo tú ves la sección. Ábrela cuando Google apruebe la app. Ahora la tienda está <b>${a.open ? 'en horario' : 'fuera de horario'}</b>.</p>
       <div class="row wrap2"><button class="btn">Guardar</button><button type="button" class="btn3" data-a="gc-announce">📣 Anunciar con flyer al entrar</button></div></form>`;
-  h += `<h3 style="margin-top:16px">Catálogo</h3><p class="small mut">Pon tu costo en $ y la app calcula el precio con tu comisión. El costo solo lo ves tú.</p>
+  h += `<h3 style="margin-top:16px">Catálogo · ${a.products.filter(p => p.active).length} de 50</h3><p class="small mut">Pon tu costo en $ y la app calcula el precio con tu comisión. El costo solo lo ves tú.</p>
     <div class="list">${a.products.map(p => g.edit === p.id ? prodForm(p) : prodRow(p, a.rate)).join('')}</div>
     ${g.edit === 'new' ? prodForm({}) : '<button type="button" class="btn" data-a="gc-edit" data-v="new" style="margin-top:8px">+ Agregar tarjeta</button>'}`;
   const done = a.orders.filter(o => o.status !== 'pendiente');
@@ -176,7 +190,7 @@ function prodForm(p) {
   return `<form class="card" id="fgcprod" data-id="${n ? '' : p.id}"><h3>${n ? 'Nueva tarjeta' : 'Editar tarjeta'}</h3>
     <div class="grid2"><label>Marca<input name="brand" maxlength="40" required value="${esc(p.brand || '')}" placeholder="Netflix, PlayStation, Free Fire…"></label>
     <label>Monto o paquete<input name="label" maxlength="40" required value="${esc(p.label || '')}" placeholder="$15 · 520 diamantes"></label></div>
-    <div class="grid2"><label>Región<input name="region" maxlength="30" required value="${esc(p.region || 'USA')}"></label>
+    <div class="grid2"><label>Región<select name="region">${[['USA', '🇺🇸 Estados Unidos (USA)'], ['Venezuela', '🇻🇪 Venezuela']].map(([k, n]) => `<option value="${k}" ${(p.region || 'USA') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Cupo por semana<input name="week_limit" type="number" min="0" max="10000" required value="${p.week_limit ?? 50}"></label></div>
     <div class="grid2"><label>Tu costo en $ (lo que pagas)<input name="cost" type="number" min="0" step="0.01" required value="${p.cost ?? ''}"></label>
     <label>Precio fijo en $ (opcional)<input name="price" type="number" min="0.01" step="0.01" value="${p.price ?? ''}" placeholder="vacío = costo + comisión"></label></div>
@@ -254,8 +268,9 @@ panel.addEventListener('click', async e => {
   M.render();
 });
 panel.addEventListener('submit', async e => {
-  const id = e.target.id; if (!['fgcbuy', 'fgcset', 'fgcprod'].includes(id)) return;
+  const id = e.target.id; if (!['fgcbuy', 'fgcset', 'fgcprod', 'fgcterms'].includes(id)) return;
   e.preventDefault();
+  if (id === 'fgcterms') { try { localStorage.setItem(TERMS_KEY, '1'); } catch (err) { /* */ } M.render(); return; }
   const f = new FormData(e.target);
   if (id === 'fgcbuy') {
     if (g.busy) return;
