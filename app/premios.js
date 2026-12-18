@@ -218,6 +218,7 @@ function promo(force) {
     if (a === 'url' && s.promo_url) window.open(s.promo_url, '_blank', 'noopener');
     else if (a === 'ruleta' || a === 'puntos') { M.goView('g'); if (a === 'puntos') setTimeout(() => { const p = $('#gpts'); if (p) p.scrollIntoView({ block: 'start' }); }, 400); }
     else if (a === 'vitrina') M.goView('v');
+    else if (a === 'giftcards') { M.goView('v'); setTimeout(() => { const g = document.querySelector('[data-a=vtab][data-v=gc]'); if (g) g.click(); }, 350); }
     else if (a === 'pasajero') M.goView('p');
   });
   document.addEventListener('keydown', key);
@@ -321,7 +322,7 @@ function adminHTML(tab) {
         <label>Título<input name="promo_title" maxlength="60" required value="${esc(s.promo_title)}"></label>
         <label>Texto<textarea name="promo_text" maxlength="300" rows="4">${esc(s.promo_text)}</textarea></label>
         <div class="grid2"><label>Texto del botón<input name="promo_cta" maxlength="30" required value="${esc(s.promo_cta)}"></label>
-        <label>El botón lleva a<select name="promo_action">${opt({ ruleta: '🎡 La ruleta', puntos: '⭐ MachiPuntos', vitrina: '🛍️ La Vitrina', pasajero: '🛵 Pedir viaje', url: '🔗 Un enlace', cerrar: 'Solo cerrar' }, s.promo_action)}</select></label>
+        <label>El botón lleva a<select name="promo_action">${opt({ ruleta: '🎡 La ruleta', puntos: '⭐ MachiPuntos', vitrina: '🛍️ La Vitrina', giftcards: '🎁 Gift Cards', pasajero: '🛵 Pedir viaje', url: '🔗 Un enlace', cerrar: 'Solo cerrar' }, s.promo_action)}</select></label>
         <label>Enlace (si elegiste “Un enlace”)<input name="promo_url" type="url" maxlength="300" value="${esc(s.promo_url)}" placeholder="https://…"></label>
         <label>¿Cada cuánto se muestra?<select name="promo_freq">${opt({ daily: 'Una vez al día', once: 'Una sola vez' }, s.promo_freq)}</select></label></div>
         <button class="btn">Guardar anuncio</button></form>
