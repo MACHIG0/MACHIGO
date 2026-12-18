@@ -15,7 +15,7 @@ Estilo gamer navideño en las capturas; música suave y baja; sfx de pop, tap, d
 | 28 s | Entras a MachiGo, tocas Comprar y luego Gift Cards. | 1 Comprar · 2 🎁 Gift Cards |
 | 32 s | Eliges tu tarjeta. El precio ya te sale en bolívares, a la tasa del día. | 3 Elige tu tarjeta · Precio en Bs |
 | 37 s | Haces el pago móvil, pones los últimos cuatro números de la referencia y subes la captura. | 4 Pago Móvil · 5 Últimos 4 números · 6 Captura |
-| 43 s | Y en quince a veinte minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja! | ⏱️ 15–20 min · tarjeta con el código · ¡QUÉ MOLLEJA! |
+| 43 s | Y en diez a treinta minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja! | ⏱️ 10–30 min · tarjeta con el código · ¡QUÉ MOLLEJA! |
 | 50 s | Pero pendiente: ese código es tuyo. No se lo pases a nadie. | 🔒 No compartas tu código |
 | 54 s | Las tarjetas son de Estados Unidos, así que revisa que tu cuenta sea de esa región. Atendemos todos los días hasta las ocho de la noche. | 🇺🇸 Región USA · 🕗 Hasta las 8 p. m. |
 | 61 s | MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace está en la descripción. | Logo · machig0.github.io/MACHIGO/app/?ref=vid-gc · 🎮 |
@@ -30,7 +30,7 @@ Ahora viene lo bueno: ¿cómo se compra?
 Entras a MachiGo, tocas Comprar y luego Gift Cards.
 Eliges tu tarjeta. El precio ya te sale en bolívares, a la tasa del día.
 Haces el pago móvil, pones los últimos cuatro números de la referencia y subes la captura.
-Y en quince a veinte minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja!
+Y en diez a treinta minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja!
 Pero pendiente: ese código es tuyo. No se lo pases a nadie.
 Las tarjetas son de Estados Unidos, así que revisa que tu cuenta sea de esa región. Atendemos todos los días hasta las ocho de la noche.
 MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace está en la descripción.
