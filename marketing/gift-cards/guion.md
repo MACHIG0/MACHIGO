@@ -1,44 +1,43 @@
-# Video Gift Cards MachiGo · formato del primer video (anuncio de la app, ~65 s)
+# Video Gift Cards MachiGo · formato del primer video (anuncio de la app, ~50 s)
+
+Idea: puro enganche navideño. El regalo que los chamos sí quieren, y que los papás pueden comprar fácil, en bolívares y sin salir de casa.
+Le habla al papá/mamá que regala, con imágenes que también llaman la atención de los niños (Free Fire, Netflix, Disney+).
+No se leen los términos: solo se recuerda leerlos dentro de la app. Sin presionar a los niños a pedir nada.
 
 Voz: ElevenLabs, la misma de los otros videos. Teléfono al centro con la sección real de 🎁 Gift Cards (datos de EJEMPLO).
-Estilo gamer navideño en las capturas; música suave y baja; sfx de pop, tap, ding, caja registradora y "power-up".
-
-## Guion G1 · "Sin tarjeta de crédito"
+Música: beat urbano original suave (dembow/afro), bajo volumen. SFX: pop, tap, ding, "power-up", caja registradora.
 
 | Tiempo | Voz | En pantalla |
 |---|---|---|
-| 0 s | ¿Quieres diamantes pa' Free Fire, o pagar tu Netflix… y no tienes tarjeta de crédito ni dólares? Mira esto. | 💳❌ ¿SIN TARJETA DE CRÉDITO? · 💎 Free Fire · 🎬 Netflix |
-| 6 s | Ahora en MachiGo compras gift cards pagando en bolívares, con pago móvil, desde Machiques. | 🎁 GIFT CARDS EN MACHIGO · 🇻🇪 Pagas en bolívares · 📱 Pago Móvil |
-| 13 s | Y no es solo Free Fire. | 🔥 Y no es solo Free Fire |
-| 15 s | También tienes Netflix y Disney+ pa' ver tus series y películas en diciembre. | Tarjetas de Netflix y Disney+ |
-| 25 s | Ahora viene lo bueno: ¿cómo se compra? | ▶ PRESS START · ¿Cómo se compra? |
-| 28 s | Entras a MachiGo, tocas Comprar y luego Gift Cards. | 1 Comprar · 2 🎁 Gift Cards |
-| 32 s | Eliges tu tarjeta. El precio ya te sale en bolívares, a la tasa del día. | 3 Elige tu tarjeta · Precio en Bs |
-| 37 s | Haces el pago móvil, pones los últimos cuatro números de la referencia y subes la captura. | 4 Pago Móvil · 5 Últimos 4 números · 6 Captura |
-| 43 s | Y en diez a treinta minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja! | ⏱️ 10–30 min · tarjeta con el código · ¡QUÉ MOLLEJA! |
-| 50 s | Pero pendiente: ese código es tuyo. No se lo pases a nadie. | 🔒 No compartas tu código |
-| 54 s | Las tarjetas son de Estados Unidos, así que revisa que tu cuenta sea de esa región. Atendemos todos los días hasta las ocho de la noche. | 🇺🇸 Región USA · 🕗 Hasta las 8 p. m. |
-| 61 s | MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace está en la descripción. | Logo · machig0.github.io/MACHIGO/app/?ref=vid-gc · 🎮 |
+| 0 s | ¿Todavía no sabes qué regalarle a tus chamos esta Navidad? | 🎄 ¿QUÉ LE REGALO? · regalos dudando |
+| 4 s | Ellos no quieren otra franela… ¡quieren diamantes pa' Free Fire! | 💎 ¡DIAMANTES! · tarjeta Free Fire entra con brillo |
+| 9 s | Y lo mejor: ahora se los compras aquí mismo en MachiGo, pagando en bolívares. | 📱 MachiGo · 🇻🇪 Pagas en bolívares |
+| 15 s | Sin tarjeta de crédito, sin dólares, sin salir de tu casa. | ❌ Tarjeta de crédito · ❌ Dólares · 🏠 Desde tu casa |
+| 20 s | Pero esto no es solo pa' los gamers. | 🎮 ➜ 🍿 |
+| 23 s | ¿Maratón de películas en familia? Tienes Netflix y Disney+. | Tarjetas Netflix y Disney+ |
+| 28 s | Ahora viene lo bueno: tocas Comprar, Gift Cards, eliges la tarjeta y pagas con pago móvil. | 1 Comprar · 2 🎁 Gift Cards · 3 Elige · 4 Pago Móvil |
+| 36 s | Y en minutos te llega el código en la app, listo pa' regalar. ¡Qué molleja! | 🎁 Tarjeta con código · ¡QUÉ MOLLEJA! |
+| 42 s | Lee los términos antes de comprar, y regala lo que de verdad les emociona. | 📜 Lee los términos en la app |
+| 47 s | MachiGo: Machiques se mueve contigo… y esta Navidad, también juega contigo. ¡Guárdalo! | Logo · machig0.github.io/MACHIGO/app/?ref=vid-gc |
 
 ## Texto para pegar en ElevenLabs
 
-¿Quieres diamantes pa' Free Fire, o pagar tu Netflix… y no tienes tarjeta de crédito ni dólares? Mira esto.
-Ahora en MachiGo compras gift cards pagando en bolívares, con pago móvil, desde Machiques.
-Y no es solo Free Fire.
-También tienes Netflix y Disney+ pa' ver tus series y películas en diciembre.
-Ahora viene lo bueno: ¿cómo se compra?
-Entras a MachiGo, tocas Comprar y luego Gift Cards.
-Eliges tu tarjeta. El precio ya te sale en bolívares, a la tasa del día.
-Haces el pago móvil, pones los últimos cuatro números de la referencia y subes la captura.
-Y en diez a treinta minutos te llega tu código aquí mismo, en tu propia tarjeta. ¡Qué molleja!
-Pero pendiente: ese código es tuyo. No se lo pases a nadie.
-Las tarjetas son de Estados Unidos, así que revisa que tu cuenta sea de esa región. Atendemos todos los días hasta las ocho de la noche.
-MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace está en la descripción.
+¿Todavía no sabes qué regalarle a tus chamos esta Navidad?
+Ellos no quieren otra franela… ¡quieren diamantes pa' Free Fire!
+Y lo mejor: ahora se los compras aquí mismo en MachiGo, pagando en bolívares.
+Sin tarjeta de crédito, sin dólares, sin salir de tu casa.
+Pero esto no es solo pa' los gamers.
+¿Maratón de películas en familia? Tienes Netflix y Disney+.
+Ahora viene lo bueno: tocas Comprar, Gift Cards, eliges la tarjeta y pagas con pago móvil.
+Y en minutos te llega el código en la app, listo pa' regalar. ¡Qué molleja!
+Lee los términos antes de comprar, y regala lo que de verdad les emociona.
+MachiGo: Machiques se mueve contigo… y esta Navidad, también juega contigo. ¡Guárdalo!
 
 ## Reglas
-- Solo se nombran en el video las marcas que estén VISIBLES en el catálogo el día que se publique.
+- Solo se nombran marcas visibles en el catálogo el día que se publique.
 - Sin precios en la voz; en pantalla solo los reales del catálogo.
 - Pago de EJEMPLO en las capturas.
+- Le hablamos a quien regala (papá, mamá, familia). No le pedimos a los niños que les pidan nada a sus papás.
 
 ## Música
 Beat urbano original (dembow/afro suave, sin samples de terceros), a bajo volumen debajo de la voz.
