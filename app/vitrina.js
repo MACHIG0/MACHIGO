@@ -5,6 +5,49 @@ window.MGV = function (M) {
 const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, motoOk, NOMOTO } = M;
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 const set = () => S.settings || {};
+const CENTER = (window.MACHIGO_CONFIG && window.MACHIGO_CONFIG.center) || [10.0617, -72.5525];
+// Mapa a pantalla completa para marcar un punto (entrega o ubicación de la tienda)
+function mapPick(start, title, hint) {
+  return new Promise(res => {
+    if (!window.L) { toast('El mapa no cargó. Revisa tu conexión.', 'err'); res(null); return; }
+    const ov = document.createElement('div'); ov.className = 'mpick'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', title);
+    ov.innerHTML = `<div class="mpick-h"><b>${esc(title)}</b><small>${esc(hint || 'Mueve el mapa hasta que el pin quede en el sitio exacto.')}</small></div>
+      <div class="mpick-mw"><div class="mpick-map"></div><div class="mpick-pin" aria-hidden="true"><svg width="44" height="56" viewBox="0 0 24 30"><path d="M12 0C5.4 0 0 5.2 0 11.7 0 20.4 12 30 12 30s12-9.6 12-18.3C24 5.2 18.6 0 12 0z" fill="#e11d48"/><circle cx="12" cy="11.5" r="4.6" fill="#fff"/></svg></div></div>
+      <div class="mpick-f"><div class="row"><button type="button" class="btn3" data-m="me">📍 Mi ubicación</button><button type="button" class="btn3" data-m="sat">🛰️ Satélite</button></div>
+      <div class="row"><button type="button" class="btn3 out" data-m="x">Cancelar</button><button type="button" class="btn" data-m="ok">✓ Es aquí</button></div></div>`;
+    document.body.appendChild(ov);
+    const m = L.map(ov.querySelector('.mpick-map'), { zoomControl: true, attributionControl: true, maxZoom: 20 }).setView(start || S.origin || CENTER, start ? 18 : S.origin ? 17 : 15);
+    const T = {
+      calles: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '&copy; OpenStreetMap' }),
+      sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, attribution: '&copy; Esri, Maxar' })
+    };
+    let lay = 'calles'; T.calles.addTo(m); setTimeout(() => m.invalidateSize(), 60);
+    const done = v => { m.remove(); ov.remove(); document.removeEventListener('keydown', esc_); res(v); };
+    const esc_ = e => { if (e.key === 'Escape') done(null); }; document.addEventListener('keydown', esc_);
+    ov.addEventListener('click', async e => {
+      const k = e.target.closest('[data-m]'); if (!k) return; const w = k.dataset.m;
+      if (w === 'x') done(null);
+      else if (w === 'ok') { const c = m.getCenter(); done([+c.lat.toFixed(6), +c.lng.toFixed(6)]); }
+      else if (w === 'sat') { m.removeLayer(T[lay]); lay = lay === 'sat' ? 'calles' : 'sat'; T[lay].addTo(m); k.textContent = lay === 'sat' ? '🗺️ Calles' : '🛰️ Satélite'; }
+      else if (w === 'me') { const t = k.textContent; k.textContent = 'Ubicando…'; try { const ll = await locate(); m.setView(ll, 18); } catch (err) { toast(err.message, 'err'); } k.textContent = t; }
+    });
+  });
+}
+// Coordenadas a partir de un enlace de Google Maps (o "10.06, -72.55")
+async function llFromLink(txt) {
+  const t = String(txt || '').trim();
+  const m = /(-?\d{1,2}\.\d{3,})\s*,\s*\+?(-?\d{1,3}\.\d{3,})/.exec(t);
+  if (m && !/^https?:/i.test(t)) return [+m[1], +m[2]];
+  if (!/^https?:\/\//i.test(t)) throw new Error('Pega el enlace que te da Google Maps al tocar “Compartir”.');
+  const { data, error } = await sb.functions.invoke('maps-link', { body: { url: t } });
+  if (error || !data || data.lat == null) {
+    let msg = 'No encontramos la ubicación en ese enlace. Márcala en el mapa.';
+    try { const j = error && error.context && await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* */ }
+    throw new Error(msg);
+  }
+  return [+data.lat, +data.lng];
+}
+const pushAsk = (txt) => S.pushOn ? '' : `<div class="card soft vpush"><p class="small">🔔 ${txt}</p><button type="button" class="btn2" data-a="vpush">Activar notificaciones</button></div>`;
 const CAT = {
   comida: ['🍔', 'Comida'], ropa: ['👕', 'Ropa'], calzado: ['👟', 'Calzado'], farmacia: ['💊', 'Farmacia'], supermercado: ['🛒', 'Mercado'],
   tecnologia: ['📱', 'Tecnología'], belleza: ['💅', 'Belleza'], hogar: ['🏠', 'Hogar'], motos: ['🏍️', 'Motos'], servicios: ['🛠️', 'Servicios'],
@@ -58,7 +101,7 @@ const st = {
   tab: 'shop', bTab: 'prod', coStep: 'cart', wantCart: false, cat: '', q: '', openNow: false, mall: null, biz: null, products: [], loading: false, checkout: false,
   list: [], loaded: false, orders: [], ordersLoaded: false,
   mine: null, mineLoaded: false, mTab: 'home', pq: '', bq: '', newP: [], newAt: 0, promoP: [], promoAt: 0, focusP: null, mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
-  regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
+  regLL: null, infoLL: null, pickO: null, pickS: null, nearD: null, waitD: {}, months: 1, busy: false, rateFor: {},
   ful: 'delivery', veh: 'moto', dest: null, destLabel: '', phone: '', pay: 'efectivo_usd', dpay: 'efectivo_usd', notes: '', quote: null,
   aBiz: [], aPays: [], asAdmin: null, aFilter: 'todos', aOwner: null, aConfirm: null, aEdit: null
 };
@@ -501,6 +544,8 @@ function checkoutHTML() {
       ${canPick ? `<button type="button" class="chip" data-a="vful" data-v="retiro" aria-pressed="${st.ful === 'retiro'}">🏪 Lo retiro en la tienda</button>` : ''}</div>`;
   if (st.ful === 'delivery') {
     h += `<div class="card soft"><div class="row between"><p style="font-weight:600">¿A dónde te lo llevamos?</p><button type="button" class="btn3" data-a="vgps" style="flex:none">${st.dest ? '✓ Ubicado' : '📍 Usar mi ubicación'}</button></div>
+      <button type="button" class="btn2 vmapbtn" data-a="vmapdest">🗺️ ${st.dest ? 'Ver o corregir el punto en el mapa' : 'Marcar en el mapa dónde lo entregamos'}</button>
+      ${st.dest ? `<p class="ok small">✓ Punto de entrega marcado. Si es para otra persona (por ejemplo, si pagas desde afuera), márcalo en el mapa.</p>` : ''}
       <label>Dirección o referencia<input data-vf="destLabel" value="${esc(st.destLabel)}" maxlength="120" required placeholder="Ej. Barrio El Carmen, casa azul frente a la cancha"></label>
       <div class="chips">${['moto', 'carro'].map(v => `<button type="button" class="chip" data-a="vveh" data-v="${v}" aria-pressed="${st.veh === v}" ${v === 'moto' && vNoMoto(b) ? 'disabled' : ''}>${VEH[v]}</button>`).join('')}</div>
       ${vNoMoto(b) ? `<p class="small">🚗 ${NOMOTO.replace('servicio', 'delivery')}</p>` : ''}
@@ -578,6 +623,7 @@ async function placeOrder() {
   st.busy = false;
   if (error) { toastErr(error); rr(); return; }
   sfx('ok'); toast(`¡Pedido #${data} enviado! Te avisamos cuando ${b.name} lo confirme.`, 'ok');
+  if (!S.pushOn && M.push) M.push('quiet');
   cart = { biz: null, items: {} }; saveCart(); st.checkout = false; st.notes = '';
   if (st.code) { if (S.code === st.code) S.code = S.codeInput = ''; st.code = ''; }
   st.tab = 'orders'; goTop(); await loadOrders(); rr();
@@ -590,7 +636,7 @@ function itemsHTML(o) {
 function ordersHTML() {
   if (!st.ordersLoaded) return '<p class="mut">Cargando tus pedidos…</p>';
   if (!st.orders.length) return '<div class="card soft"><p>Todavía no has hecho pedidos.</p><button type="button" class="btn2" data-a="vtab" data-v="shop">Explorar la Vitrina</button></div>';
-  return '<h2>Mis pedidos</h2><div class="list">' + st.orders.map(o => {
+  return '<h2>Mis pedidos</h2>' + (st.orders.some(o => OPEN.includes(o.status)) ? pushAsk('Activa las notificaciones y te avisamos cuando el negocio confirme y cuando llegue tu pedido, aunque estés lejos o con la app cerrada.') : '') + '<div class="list">' + st.orders.map(o => {
     const b = o.businesses || {}, [sn, sc] = OST[o.status] || [o.status, ''];
     const msg = {
       nuevo: 'Esperando que el negocio lo confirme.', aceptado: 'El negocio lo está preparando.',
@@ -634,6 +680,8 @@ function mineHTML() {
     <label>Dirección<input name="address" maxlength="160" placeholder="Ej. Av. Santa Teresa, al lado de la farmacia"></label>
     <label>WhatsApp del negocio<input name="phone" type="tel" maxlength="14" placeholder="0414-1234567"></label>
     <div class="row between"><p class="small" id="vllmsg">${st.regLL ? '✓ Ubicación guardada' : 'Si estás en el negocio, guarda la ubicación para el delivery.'}</p><button type="button" class="btn3" data-a="vreggps" style="flex:none">📍 Estoy en el negocio</button></div>
+    <div class="row wrap2"><button type="button" class="btn3" data-a="vmapbiz" data-v="reg">🗺️ Marcar en el mapa</button></div>
+    <div class="row" style="align-items:flex-end;gap:8px"><label style="flex:1">…o pega el enlace de Google Maps<input id="vreglink" inputmode="url" placeholder="https://maps.app.goo.gl/…"></label><button type="button" class="btn3" data-a="vlinkbiz" data-v="reg" style="flex:none">Usar</button></div>
     <button class="btn">Registrar gratis</button><p class="mut small">MachiGo revisa y aprueba tu negocio. ¿Tu negocio ya aparece en la Vitrina? Regístralo igual y te unimos con esa ficha.</p></form>`;
   const full = isFull(b), price = Number(set().biz_price ?? 14.96);
   let banner;
@@ -663,7 +711,7 @@ function bizSteps(b) {
   return [
     { ok: !!b.logo_url, t: 'Sube tu logo', d: 'Así te reconocen en la Vitrina.', act: '<label class="btn3 file">📷 Subir logo<input type="file" accept="image/*" data-vup="logo"></label>' },
     { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Solo necesitas una foto, el nombre y el precio.', act: '<button type="button" class="btn2" data-a="vpnew">➕ Agregar producto</button>' },
-    { ok: b.lat != null, t: 'Marca dónde está tu negocio', d: 'Sin esto no te pueden pedir delivery. Tócalo estando dentro del negocio.', act: '<button type="button" class="btn3" data-a="vinfogps">📍 Estoy en el negocio</button>' },
+    { ok: b.lat != null, t: 'Marca dónde está tu negocio', d: 'Sin esto no te pueden pedir delivery. Tócalo estando dentro del negocio.', act: '<button type="button" class="btn3" data-a="vinfogps">📍 Estoy en el negocio</button><button type="button" class="btn3" data-a="vmapbiz" data-v="info">🗺️ Marcar en el mapa</button>' },
     { ok: Array.isArray(hr.d) && hr.d.length > 0, t: 'Pon tu horario', d: 'Los clientes ven si estás abierto.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-hours">🕒 Poner horario</button>' },
     { ok: !!pmOf(b), t: 'Agrega tu Pago Móvil', d: 'Para que te paguen directo. MachiGo no cobra comisión.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-pay">📱 Agregar Pago Móvil</button>' },
     { ok: !!b.cover_url, t: 'Pon una foto de portada', d: 'Una foto ancha de tu local o tus productos.', act: '<label class="btn3 file">🖼️ Subir portada<input type="file" accept="image/*" data-vup="cover"></label>' },
@@ -691,6 +739,16 @@ function homeHTML() {
     <button type="button" data-a="vmtab" data-v="info"><span aria-hidden="true">✏️</span>Editar mis datos</button></div>`;
   return h;
 }
+function drvPickHTML(o) {
+  const L = st.nearD, veh = o.vehicle || 'moto';
+  return `<div class="vdrv near"><p style="font-weight:600">${veh === 'carro' ? '🚗 Carros' : '🏍️ Motos'} más cerca de tu negocio</p>
+    ${L == null ? '<p class="mut small">Buscando conductores cercanos…</p>' : L.length ? L.map(d => `<button type="button" class="nopt" data-a="vdrvgo" data-v="${o.id}|${esc(d.id)}|${esc(d.name || '')}">
+      <span class="nph${d.photo ? ' ph' : ''}">${d.photo ? `<img src="${esc(d.photo)}" alt="" loading="lazy" decoding="async">` : veh === 'carro' ? '🚗' : '🏍️'}${M.avatarIn ? `<span class="av" aria-hidden="true">${M.avatarIn({ avatar_url: d.avatar_url, full_name: d.name })}</span>` : ''}</span>
+      <span class="nt"><b>${esc(d.name || 'Conductor')}</b><small>${esc(d.vehicle_desc || '')}</small><small>Placa ${esc(d.plate || '')} · ★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')}</small></span>
+      <em>a ${d.min} min</em></button>`).join('') : '<p class="mut small">No hay conductores conectados cerca ahora. Avisa a todos y el primero que se conecte lo toma.</p>'}
+    <p class="mut small">Al que elijas le llega el aviso primero y tiene 90 segundos para aceptar; si no, pasa a todos.</p>
+    <div class="row wrap2"><button type="button" class="btn2" data-a="vdrvgo" data-v="${o.id}|">📣 Avisar a todos</button><button type="button" class="btn3 out" data-a="vdrvx">Cancelar</button></div></div>`;
+}
 function inboxHTML() {
   const b = st.mine;
   if (!isFull(b) && !st.mOrders.length) return '<p class="mut">Aquí te llegan los pedidos cuando actives el plan completo.</p>';
@@ -699,9 +757,11 @@ function inboxHTML() {
     const [sn, sc] = OST[o.status] || [o.status, ''], del = o.fulfillment === 'delivery';
     let btns = '';
     if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
+    else if (o.status === 'aceptado' && del) btns = `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|listo">🏍️ Está listo · pedir MachiGo</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? 'Está listo · pedir MachiGo' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
-    else if (o.status === 'listo') btns = del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|en_camino">Pedir conductor MachiGo</button>` : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`;
-    else if (o.status === 'en_camino') btns = '<p class="ok small">Un conductor MachiGo va con el pedido. Se marca entregado solo.</p>';
+    else if (o.status === 'listo') btns = del ? `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|en_camino">🏍️ Pedir conductor MachiGo</button>` : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`;
+    else if (o.status === 'en_camino') { const w = st.waitD[o.id]; btns = w && w.until > Date.now() ? `<p class="small">⏳ Esperando que <b>${esc(w.name)}</b> acepte… si no, pasa a todas las motos.</p><button type="button" class="btn3" data-a="vrel" data-v="${o.id}">Avisar a todos ya</button>` : '<p class="ok small">Le avisamos a los conductores MachiGo. Cuando uno acepte va por el pedido; se marca entregado solo.</p>'; }
+    if (st.pickO === o.id) btns = drvPickHTML(o);
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
       <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery MachiGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de MachiGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
       ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
@@ -709,7 +769,7 @@ function inboxHTML() {
       ${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
   };
-  return `${S.pushOn ? '' : '<p class="note small">Activa las notificaciones en Pasajero → Mi cuenta para enterarte de cada pedido aunque la app esté cerrada.</p>'}
+  return `${pushAsk('Activa las notificaciones para que te llegue un aviso con sonido apenas te hagan un pedido, aunque tengas la app cerrada.')}
     ${act.length ? act.map(card).join('') : '<p class="mut">No tienes pedidos en curso.</p>'}
     ${old.length ? '<h3>Anteriores</h3>' + old.map(card).join('') : ''}`;
 }
@@ -759,7 +819,9 @@ function infoHTML() {
     <div class="card" id="vs-loc"><h3>📍 Ubicación</h3>
       <p class="small" id="vllmsg">${b.lat != null || st.infoLL ? '✓ Tu negocio ya está en el mapa.' : '<span class="bad">Falta: sin ubicación no te pueden pedir delivery.</span>'}</p>
       <button type="button" class="btn2" data-a="vinfogps">📍 Estoy en el negocio · guardar ubicación</button>
-      <p class="mut small">Tócalo cuando estés dentro del negocio. Es a donde van los conductores a buscar los pedidos.</p></div>
+      <button type="button" class="btn3" data-a="vmapbiz" data-v="info">🗺️ ${b.lat != null ? 'Ver o corregir en el mapa' : 'Marcar en el mapa'}</button>
+      <div class="row" style="align-items:flex-end;gap:8px"><label style="flex:1">…o pega el enlace de Google Maps de tu negocio<input id="vinfolink" inputmode="url" placeholder="https://maps.app.goo.gl/…"></label><button type="button" class="btn3" data-a="vlinkbiz" data-v="info" style="flex:none">Usar</button></div>
+      <p class="mut small">Es a donde van los conductores a buscar los pedidos. En Google Maps: busca tu negocio → Compartir → Copiar enlace.</p></div>
     <form id="vinfo1" class="card list"><h3>🏪 Datos del negocio</h3>
     <label>Nombre<input name="name" required minlength="2" maxlength="80" value="${esc(b.name)}"></label>
     <div class="grid2"><label>Categoría<select name="category">${catOptions(b.category)}</select></label><label>Centro comercial<select name="mall">${mallOptions(b.mall_id)}</select></label></div>
@@ -1008,6 +1070,49 @@ panel.addEventListener('click', async e => {
     const { error } = await sb.rpc('rate_order', { p_order: +v, p_stars: st.rateFor[v] });
     if (error) toastErr(error); else { toast('¡Gracias por calificar!', 'ok'); sfx('ok'); } await loadOrders(); rr();
   }
+  else if (a === 'vpush') { if (M.push) { await M.push('ask'); rr(); } }
+  else if (a === 'vmapdest') {
+    const ll = await mapPick(st.dest, '¿Dónde entregamos el pedido?', 'Mueve el mapa hasta que el pin quede en la puerta. Toca 🛰️ para ver las casas.');
+    if (ll) { st.dest = ll; rr(); requoteDel(); if (M.reverseName) { const n = await M.reverseName(ll); if (n && !st.destLabel) { st.destLabel = n; rr(); } } }
+  }
+  else if (a === 'vmapbiz' || a === 'vlinkbiz') {
+    let ll = null;
+    const cur = v === 'reg' ? st.regLL : st.mine && st.mine.lat != null ? [st.mine.lat, st.mine.lng] : null;
+    if (a === 'vlinkbiz') {
+      const i = $(v === 'reg' ? '#vreglink' : '#vinfolink'); const t = b.textContent; b.textContent = '…';
+      try { const p = await llFromLink(i && i.value); b.textContent = t; ll = await mapPick(p, 'Confirma tu negocio', 'Revisa que el pin esté en tu negocio. Si no, mueve el mapa.'); }
+      catch (err) { b.textContent = t; toast(err.message, 'err'); return; }
+    } else ll = await mapPick(cur, '¿Dónde está tu negocio?', 'Pon el pin en la entrada: ahí llegan los conductores a buscar los pedidos.');
+    if (!ll) return;
+    if (distKm(ll, CENTER) > 60) { toast('Esa ubicación está muy lejos de Machiques. Revísala.', 'err'); return; }
+    try {
+      if (v === 'reg') st.regLL = ll;
+      else { const { data, error } = await sb.from('businesses').update({ lat: ll[0], lng: ll[1] }).eq('id', st.mine.id).select().single(); if (error) throw error; st.mine = data; st.infoLL = ll; }
+      const m = $('#vllmsg'); if (m) m.textContent = v === 'reg' ? '✓ Ubicación guardada' : '✓ Tu negocio ya está en el mapa.';
+      sfx('ok'); toast('Ubicación guardada.', 'ok'); if (v !== 'reg' && st.mTab === 'home') rr();
+    } catch (err) { toastErr(err); }
+  }
+  else if (a === 'vdrv') {
+    const [id, s2] = v.split('|'); const o = st.mOrders.find(x => x.id === +id); if (!o) return;
+    st.pickO = +id; st.pickS = s2; st.nearD = null; rr();
+    const bz = st.mine; if (!bz || bz.lat == null) { st.nearD = []; rr(); return; }
+    const { data } = await sb.rpc('nearby_drivers', { p_vehicle: o.vehicle || 'moto', p_lat: bz.lat, p_lng: bz.lng });
+    if (st.pickO === +id) { st.nearD = data || []; rr(); }
+  }
+  else if (a === 'vdrvx') { st.pickO = null; st.nearD = null; rr(); }
+  else if (a === 'vdrvgo') {
+    const [id, drv, name] = v.split('|'); b.disabled = true;
+    const { error } = await sb.rpc('biz_order_update', { p_order: +id, p_status: st.pickS || 'listo', p_reason: null, p_driver: drv || null });
+    if (error) { toastErr(error); b.disabled = false; return; }
+    st.pickO = null; st.nearD = null; sfx('ok');
+    if (drv) {
+      st.waitD[id] = { name: name || 'el conductor', until: Date.now() + 90000 };
+      toast(`Le avisamos a ${name || 'el conductor'}. Si no acepta en 90 s, pasa a todos.`, 'ok');
+      setTimeout(async () => { if (st.waitD[id]) { delete st.waitD[id]; await sb.rpc('release_order_driver', { p_order: +id }); if (st.tab === 'mine') { await loadMineTab(); rr(); } } }, 91000);
+    } else toast('Listo. Avisamos a los conductores MachiGo.', 'ok');
+    await loadMineTab(); rr();
+  }
+  else if (a === 'vrel') { delete st.waitD[v]; const { error } = await sb.rpc('release_order_driver', { p_order: +v }); if (error) toastErr(error); else toast('Listo. Avisamos a todos los conductores.', 'ok'); rr(); }
   // Mi negocio
   else if (a === 'vmtab') { st.mTab = v; st.editP = null; st.confirm = null; if (st.tab !== 'mine') { st.tab = 'mine'; goTop(); } rr(); await loadMineTab(); rr(); }
   else if (a === 'vreggps' || a === 'vinfogps') {
