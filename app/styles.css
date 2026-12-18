@@ -988,3 +988,14 @@ p.warn{color:light-dark(#92400E,#FBBF24);margin:2px 0}
 .vprev{display:flex;gap:12px;align-items:center;margin:6px 0}
 .vprev img{width:96px;height:72px;object-fit:cover;border-radius:10px;flex:none}
 .nopt.any .nt small{white-space:normal}
+/* Gift cards */
+.gcgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gcitem{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:18px;padding:10px;box-shadow:var(--sh2);color:var(--ink)}
+.gcitem.out{opacity:.55}
+.gcp{display:flex;justify-content:space-between;align-items:baseline;gap:6px}.gcp small{color:var(--mut,#6b7280);font-size:12px}
+.gcart{position:relative;aspect-ratio:1.6;min-width:110px;border-radius:14px;padding:10px 12px;color:#fff;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
+  background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(135deg,var(--gc),color-mix(in srgb,var(--gc) 55%,#000));box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.gcart b{font-size:15px;line-height:1.1}.gcart i{font-style:normal;font-weight:800;font-size:20px}.gcart small{font-size:11px;opacity:.85}
+.gcart .gce{position:absolute;top:8px;right:10px;font-size:26px}
+.gcart.big{aspect-ratio:1.7;padding:16px 18px}.gcart.big b{font-size:20px}.gcart.big i{font-size:30px}.gcart.big .gce{font-size:40px}
+.gcterms{display:flex!important;flex-direction:row!important;gap:10px;align-items:flex-start;margin-top:8px;font-weight:500}.gcterms input{width:22px!important;height:22px;min-height:0;flex:none;margin:2px 0 0}

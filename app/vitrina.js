@@ -220,6 +220,7 @@ async function loadMineTab() {
   }
 }
 async function load() {
+  if (st.tab === 'gc') { if (gcOn()) { await M.gc().load(); rr(); } return; }
   await Promise.all([st.tab === 'shop' || !st.loaded ? loadList() : null, st.tab === 'mine' || !st.mineLoaded ? loadMine() : null, st.tab === 'orders' || !st.ordersLoaded ? loadOrders() : null]);
   if (st.openId) {
     const id = st.openId; st.openId = null;
@@ -296,19 +297,22 @@ function subBizOrders() {
 }
 
 /* ---------- HTML: pestañas ---------- */
+const gcOn = () => !!(M.gc && M.gc() && M.gc().visible());
 function html() {
   const nOpen = st.orders.filter(o => OPEN.includes(o.status)).length;
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
   let h = `<div class="pad"><div class="tabs2 vtabs">
     <button type="button" class="chip" data-a="vtab" data-v="shop" aria-pressed="${st.tab === 'shop'}">🛍️ Explorar</button>
     <button type="button" class="chip" data-a="vtab" data-v="orders" aria-pressed="${st.tab === 'orders'}">🧾 Pedidos${nOpen ? ` <b class="vnum">${nOpen}</b>` : ''}</button>
-    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">🏪 Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button></div>`;
-  if (st.tab === 'orders') h += ordersHTML();
+    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">🏪 Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button>${gcOn() ? `
+    <button type="button" class="chip" data-a="vtab" data-v="gc" aria-pressed="${st.tab === 'gc'}">🎁 Gift Cards</button>` : ''}</div>`;
+  if (st.tab === 'gc' && gcOn()) h += M.gc().html();
+  else if (st.tab === 'orders') h += ordersHTML();
   else if (st.tab === 'mine') h += mineHTML();
   else if (st.biz && st.checkout) h += checkoutHTML();
   else if (st.biz) h += bizHTML();
   else h += shopHTML();
-  if (!st.biz || st.tab !== 'shop') h += M.helpCard();
+  if (st.tab !== 'gc' && (!st.biz || st.tab !== 'shop')) h += M.helpCard();
   return h + '</div>';
 }
 
