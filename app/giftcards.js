@@ -317,7 +317,7 @@ panel.addEventListener('click', async e => {
     const s = st(); if (!s.gc_on) { toast('Primero abre las gift cards al público.'); return; }
     const img = new URL('img/gc-flyer.jpg', location.href).href;
     const { error } = await sb.from('app_settings').update({ promo_active: true, promo_id: (s.promo_id || 0) + 1, promo_title: '¡Llegaron las Gift Cards! 🎮',
-      promo_text: 'Juegos, streaming y más. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: img, promo_cta: '¡Ver gift cards!', promo_action: 'giftcards', promo_url: null, promo_freq: 'daily' }).eq('id', 1);
+      promo_text: 'Free Fire, Netflix y Disney+. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: img, promo_cta: '¡Ver gift cards!', promo_action: 'giftcards', promo_url: null, promo_freq: 'daily' }).eq('id', 1);
     if (error) { toastErr(error); return; } toast('Flyer de gift cards activado al entrar.', 'ok'); await loadAdmin();
   }
   M.render();
@@ -347,9 +347,15 @@ panel.addEventListener('submit', async e => {
       gc_zelle_id: String(f.get('gc_zelle_id') || '').trim() || null, gc_zelle_name: String(f.get('gc_zelle_name') || '').trim() || null };
     if (row.gc_zelle_id && !row.gc_zelle_name) { toast('Escribe el titular del Zelle.'); return; }
     if (row.gc_open >= row.gc_close) { toast('La hora de cierre debe ser después de la de apertura.'); return; }
+    const opening = row.gc_on && !st().gc_on;
+    // Al abrir la tienda al público, sale solo el flyer de anuncio a todos al entrar
+    if (opening) Object.assign(row, { promo_active: true, promo_id: (st().promo_id || 0) + 1, promo_title: '¡Llegaron las Gift Cards! 🎮',
+      promo_text: 'Free Fire, Netflix y Disney+. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: new URL('img/gc-flyer.jpg', location.href).href,
+      promo_cta: '¡Ver gift cards!', promo_action: 'giftcards', promo_url: null, promo_freq: 'daily' });
     const { error } = await sb.from('app_settings').update(row).eq('id', 1);
     if (error) { toastErr(error); return; }
-    toast('Guardado.', 'ok'); await loadAdmin(); g.loaded = 0; M.render();
+    if (opening) Object.assign(S.settings, row);
+    toast(opening ? '¡Gift cards abiertas! Y el flyer ya sale a todos al entrar.' : 'Guardado.', 'ok'); await loadAdmin(); g.loaded = 0; M.render();
   } else {
     const num = k => f.get(k) === '' || f.get(k) == null ? null : Number(f.get(k));
     const row = { brand: String(f.get('brand')).trim(), label: String(f.get('label')).trim(), region: String(f.get('region')).trim(), price: num('price'), cost: num('cost'),
@@ -368,5 +374,20 @@ panel.addEventListener('submit', async e => {
   }
 });
 
-return { load, html, visible, ADMIN_TABS, loadAdmin, adminHTML };
+// Vitrina: una tarjeta de cada marca para "Aprovecha y pide"
+let peekAt = 0;
+async function peek() {
+  if (!S.session || !visible() || Date.now() - peekAt < 300000) return false;
+  peekAt = Date.now();
+  const { data } = await sb.rpc('gc_catalog');
+  if (data) { g.cat = data; return true; } return false;
+}
+function teaser() {
+  if (!visible() || !g.cat || !g.cat.products) return [];
+  const by = {};
+  g.cat.products.filter(p => p.price_bs != null && p.left > 0).forEach(p => { if (!by[p.brand] || +p.price_bs < +by[p.brand].price_bs) by[p.brand] = p; });
+  return Object.values(by);
+}
+function pick(id) { const p = g.cat && g.cat.products.find(x => x.id === +id); if (p && p.left > 0) { g.sel = p; g.proof = null; g.proofUrl = null; } }
+return { load, html, visible, ADMIN_TABS, loadAdmin, adminHTML, peek, teaser, pick, bs };
 };

@@ -346,9 +346,10 @@ function html() {
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
   let h = `<div class="pad"><div class="tabs2 vtabs">
     <button type="button" class="chip" data-a="vtab" data-v="shop" aria-pressed="${st.tab === 'shop'}">🛍️ Explorar</button>
+${gcOn() ? `
+    <button type="button" class="chip gcchip" data-a="vtab" data-v="gc" aria-pressed="${st.tab === 'gc'}">🎁 Gift Cards</button>` : ''}
     <button type="button" class="chip" data-a="vtab" data-v="orders" aria-pressed="${st.tab === 'orders'}">🧾 Pedidos${nOpen ? ` <b class="vnum">${nOpen}</b>` : ''}</button>
-    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">🏪 Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button>${gcOn() ? `
-    <button type="button" class="chip" data-a="vtab" data-v="gc" aria-pressed="${st.tab === 'gc'}">🎁 Gift Cards</button>` : ''}</div>`;
+    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">🏪 Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button></div>`;
   if (st.tab === 'gc' && gcOn()) h += M.gc().html();
   else if (st.tab === 'orders') h += ordersHTML();
   else if (st.tab === 'mine') h += mineHTML();
@@ -427,9 +428,12 @@ function newHTML() {
 function promoHTML() {
   const ok = p => st.list.some(b => b.id === p.business_id);
   const promo = st.promoP.filter(ok), L = promo.length ? promo : st.newP.filter(ok);
-  if (!L.length) return '';
-  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide 🔥</h3><p class="mut small">${promo.length ? 'Ofertas de las tiendas de la Vitrina' : 'Lo nuevo en las tiendas de la Vitrina'}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
-    <div class="vnew">${L.map(p => pCard(p, 'vpromo')).join('')}</div></div>`;
+  const G = gcOn() && M.gc().teaser ? M.gc().teaser() : [];
+  if (!L.length && !G.length) return '';
+  const gcC = p => `<button type="button" class="vnewit gcteas" data-a="vgcp" data-v="${p.id}"><span class="vn-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}<i>🎁</i></span>
+    <b>${esc(p.brand)} ${esc(p.label)}</b><span class="vn-p">${M.gc().bs(p.price_bs)}</span><small>Gift card · llega en minutos</small></button>`;
+  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide 🔥</h3><p class="mut small">${G.length ? 'Gift cards y ' : ''}${promo.length ? 'ofertas de las tiendas de la Vitrina' : 'lo nuevo en las tiendas de la Vitrina'}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
+    <div class="vnew">${G.map(gcC).join('')}${L.map(p => pCard(p, 'vpromo')).join('')}</div></div>`;
 }
 async function loadPromos() {
   if (!S.session || Date.now() - st.promoAt < 120000) return false;
@@ -440,6 +444,7 @@ async function loadPromos() {
   const per = {};
   st.promoP = (data || []).filter(p => { const b = st.list.find(x => x.id === p.business_id); if (!b || !isFull(b) || !(+p.old_price > +p.price)) return false; per[b.id] = (per[b.id] || 0) + 1; return per[b.id] <= 2; }).slice(0, 14);
   if (!st.promoP.length && !st.newP.length) await loadNew();
+  if (gcOn() && M.gc().peek) await M.gc().peek().catch(() => {});
   return true;
 }
 function focusProd() {
@@ -563,6 +568,9 @@ function checkoutHTML() {
     ${summary}
     <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido · ${fx(sub + (dTot || 0))}</button>
     <p class="mut small">El negocio confirma tu pedido. ${st.ful === 'delivery' ? 'Cuando esté listo, un conductor MachiGo lo recoge y te lo lleva.' : 'Te avisamos cuando esté listo.'}</p>`;
+  const G = gcOn() && M.gc().teaser ? M.gc().teaser() : [];
+  if (G.length) h += `<div class="promo gcco"><div class="promo-h"><div><h3>Aprovecha y lleva 🎁</h3><p class="mut small">Gift cards pagando en bolívares. Tu código llega aquí en minutos.</p></div></div>
+    <div class="vnew">${G.map(p => `<button type="button" class="vnewit gcteas" data-a="vgcp" data-v="${p.id}"><span class="vn-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}</span><b>${esc(p.brand)} ${esc(p.label)}</b><span class="vn-p">${M.gc().bs(p.price_bs)}</span><small>Gift card</small></button>`).join('')}</div></div>`;
   return h;
 }
 let quoteT = 0;
@@ -1024,7 +1032,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'vbtab') { st.bTab = v; rr(); }
   else if (a === 'vplus' || a === 'vminus') addToCart(+v, a === 'vplus' ? 1 : -1);
   else if (a === 'vcheckout') {
-    st.checkout = true; st.coStep = 'cart'; goTop();
+    st.checkout = true; st.coStep = 'cart'; goTop(); if (gcOn() && M.gc().peek) M.gc().peek().then(x => { if (x && st.checkout) rr(); }).catch(() => {});
     if (!st.code && S.code && vCups().some(c => c.code === S.code)) st.code = S.code;
     if (!st.dest && S.origin) { st.dest = S.origin; st.destLabel = st.destLabel || S.oref || ''; }
     if (!st.biz.delivery || st.biz.lat == null) st.ful = 'retiro';
@@ -1035,6 +1043,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'vempty') { cart = { biz: null, items: {} }; saveCart(); st.checkout = false; toast('Vaciaste el carrito.'); rr(); }
   else if (a === 'vful') { st.ful = v; rr(); autoLoc(); }
   else if (a === 'vnewp') { const [bid, pid] = v.split('|'); st.tab = 'shop'; st.focusP = +pid; await openBiz(+bid); focusProd(); }
+  else if (a === 'vgcp') { st.tab = 'gc'; M.goView('v'); await M.gc().load(true); M.gc().pick(v); rr(); return; }
   else if (a === 'vpromo') {
     const [bid, pid] = (v || '').split('|');
     st.tab = 'shop'; st.mall = null; st.checkout = false; st.cat = ''; st.q = ''; st.biz = null;
