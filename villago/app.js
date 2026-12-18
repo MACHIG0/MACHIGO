@@ -814,8 +814,8 @@ async function loadAll() {
   if (p.error) { toastErr(p.error); }
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   S.cedula = ced.data ? ced.data.cedula : null; S.cedLoaded = !ced.error;
-  sb.rpc('my_influencer').then(({ data }) => { S.infl = data || null; if (S.view === 'u') render(); });
-  sb.rpc('my_influencer_app').then(({ data }) => { S.inflApp = data || null; if (S.view === 'u') render(); });
+  sb.rpc('my_influencer').then(({ data }) => { S.infl = data || null; if (S.view === 'u' || S.view === 'h') render(); });
+  sb.rpc('my_influencer_app').then(({ data }) => { S.inflApp = data || null; if (S.view === 'u' || S.view === 'h') render(); });
   enablePush('silent');
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
@@ -1348,6 +1348,16 @@ function setTheme(t) {
   if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
 }
 const welcomeOn = () => !S.history.some(x => x.status === 'completado');
+function inflHome() {
+  const x = S.infl;
+  if (!x) return S.inflApp && S.inflApp.status === 'pendiente' ? `<button type="button" class="ticket" data-a="goview" data-v="u"><span class="tk-ico" aria-hidden="true">⭐</span><span><b>Solicitud de influencer en revisión</b><small>Te avisamos cuando la aprobemos</small></span><span class="chev" aria-hidden="true">›</span></button>` : '';
+  const owed = Math.max(0, Number(x.earned) - Number(x.paid)), wait = Math.max(0, x.referred - x.qualified);
+  return `<button type="button" class="ihome" data-a="goview" data-v="u" aria-label="Ver mi progreso de influencer">
+    <div class="ih-top"><span>⭐ Tu código <b>${esc(x.code)}</b>${x.active ? '' : ' · pausado'}</span><span class="chev" aria-hidden="true">›</span></div>
+    <div class="ih-st"><div><b>${x.referred}</b><small>Usaron tu código</small></div><div><b>${wait}</b><small>En camino</small></div><div><b>${x.qualified}</b><small>Ya cuentan</small></div><div class="hl"><b>${fx(owed)}</b><small>Por cobrar</small></div></div>
+    ${wait ? `<p class="small">${wait === 1 ? '1 persona va' : wait + ' personas van'} en camino: ganas ${fx(x.reward)} cuando cada una complete ${x.trips} viajes.</p>` : x.referred ? '' : '<p class="small">Comparte tu código: quien lo use tiene ' + Number(x.discount) + '% en su primer viaje.</p>'}
+  </button>`;
+}
 function homeHTML() {
   const p = S.profile || {}, n = first(p.full_name);
   const last = S.history.find(x => x.dest_label);
@@ -1356,6 +1366,7 @@ function homeHTML() {
     <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
+    ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>Paga la mitad en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     <div class="hcard go">
