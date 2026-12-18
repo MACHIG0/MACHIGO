@@ -28,7 +28,7 @@ async function load(force) {
   await refreshRate();
   const [c, o] = await Promise.all([
     sb.rpc('gc_catalog'),
-    sb.from('gc_orders').select('id, ref, brand, label, region, price, amount_bs, method, status, code, note, created_at').order('created_at', { ascending: false }).limit(50)
+    sb.from('gc_orders').select('id, ref, product_id, brand, label, region, price, amount_bs, method, status, code, note, created_at').order('created_at', { ascending: false }).limit(50)
   ]);
   if (c.error) toastErr(c.error);
   g.cat = c.data || { products: [] }; g.mine = o.data || []; g.loaded = Date.now();
@@ -64,7 +64,7 @@ function html() {
   h += brands.map(b => `<h3 class="gcbrand">▸ ${esc(b)}</h3><div class="gcgrid">${cat.products.filter(p => p.brand === b).map(p => {
     const out = p.left <= 0;
     return `<button type="button" class="gcitem${out ? ' out' : ''}" data-a="gc-pick" data-v="${p.id}" ${out ? 'aria-disabled="true"' : ''}>${cardArt(p)}
-      <span class="gcp"><b>${bs(p.price_bs)}</b><small>${fx(p.price)}</small></span>
+      <span class="gcp"><b>${bs(p.price_bs)}</b></span>
       <span class="gcleft ${out ? 'out' : p.left <= 5 ? 'low' : ''}">${out ? 'AGOTADA' : p.left <= 5 ? `¡QUEDAN ${p.left}!` : 'DISPONIBLE'}</span></button>`;
   }).join('')}</div>`).join('') || (g.cat ? '<p class="gcsub">Muy pronto tendremos tarjetas aquí. 🎮</p>' : '<p class="gcsub">Cargando…</p>');
   return h + termsHTML(cat) + '</div>';
@@ -113,14 +113,23 @@ function buyHTML(cat) {
       <label class="gcterms"><input type="checkbox" name="terms" required><span class="small">Revisé la región y acepto los términos: el código entregado no tiene devolución.</span></label>
       <button class="gcbtn" ${g.busy || !open ? 'disabled' : ''}>${g.busy ? 'Enviando…' : open ? '▶ Enviar para verificar' : 'Tienda cerrada'}</button></form>${termsHTML(cat)}`;
 }
+function codeCard(o) {
+  const p = (g.cat && g.cat.products.find(x => x.id === o.product_id)) || {};
+  const shown = g.show[o.id];
+  return `<div class="gccode" style="--gc:${esc(p.color || '#7c3aed')}">
+    ${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : ''}<div class="gccode-in">
+    <p class="gckick">🎁 TU GIFT CARD · ${esc(o.brand)} ${esc(o.label)} · ${regionTxt(o.region)}</p>
+    <div class="gccode-n" aria-live="polite">${shown ? esc(o.code) : '•••• •••• ••••'}</div>
+    <p class="gcwarn">🔒 Este es tu código. <b>No lo compartas con nadie.</b> MachiGo nunca te lo va a pedir.</p>
+    <div class="row wrap2">${shown ? `<button type="button" class="copy" data-a="copy" data-v="${esc(o.code)}" aria-label="Copiar código">Copiar código</button>` : `<button type="button" class="gcbtn2" data-a="gc-show" data-v="${o.id}" style="margin:0">👀 Toca para ver tu código</button>`}</div>
+    <p class="small">Pedido ${esc(o.ref || '')}</p></div></div>`;
+}
 function mineHTML() {
   return `<div class="list" style="margin-bottom:12px">${g.mine.map(o => {
     const [ic, tx] = STATUS[o.status] || ['', o.status];
     return `<div class="it"><div class="row between"><b>${esc(o.brand)} ${esc(o.label)} · ${esc(o.region)}</b><span class="badge ${o.status === 'entregado' ? '' : 'w'}">${ic} ${tx}</span></div>
       <p class="small mut">Pedido ${esc(o.ref || '')} · ${o.method === 'zelle' ? fx(o.price) : bs(o.amount_bs)} · ${dShort(o.created_at)}</p>
-      ${o.status === 'entregado' && o.code ? (g.show[o.id]
-        ? `<div class="pm"><div class="pmrow"><span>Código</span><b style="word-break:break-all">${esc(o.code)}</b><button type="button" class="copy" data-a="copy" data-v="${esc(o.code)}" aria-label="Copiar código">Copiar</button></div></div>`
-        : `<button type="button" class="btn3" data-a="gc-show" data-v="${o.id}">👀 Toca para ver tu código</button>`) : ''}
+      ${o.status === 'entregado' && o.code ? codeCard(o) : ''}
       ${o.status === 'rechazado' && o.note ? `<p class="small bad">${esc(o.note)}</p>` : ''}
       ${o.status === 'pendiente' ? `<p class="small">Estamos verificando tu pago. Tu código aparece aquí en ${esc((g.cat && g.cat.eta) || '15 a 20 minutos')}.</p>` : ''}</div>`;
   }).join('')}</div>`;
@@ -137,11 +146,11 @@ function adminHTML() {
   if (!isAdm()) return '<p class="mut">Solo el administrador maneja las gift cards.</p>';
   const a = g.a || { products: [], orders: [], week: {} }, s = st(), w = a.week || {};
   const pend = a.orders.filter(o => o.status === 'pendiente');
-  const low = a.products.filter(p => p.active && p.codes < 3);
+  const low = [];
   let h = `<h2>🎁 Gift Cards</h2>
     <div class="stats s4"><div><b>${pend.length}</b><span>Por verificar</span></div><div><b>${w.n || 0}</b><span>Entregadas (semana)</span></div><div><b>${fx(w.sales)}</b><span>Ventas (semana)</span></div><div><b>${fx(w.profit)}</b><span>Ganancia (semana)</span></div></div>
     ${low.length ? `<p class="note small">⚠️ Quedan pocos códigos de: ${low.map(p => `<b>${esc(p.brand)} ${esc(p.label)}</b> (${p.codes})`).join(', ')}. Compra más y cárgalos abajo.</p>` : ''}`;
-  h += `<h3>Por verificar (${pend.length})</h3><p class="small mut">Revisa que el pago llegó y toca "Pago verificado": la app le entrega sola el siguiente código cargado.</p>
+  h += `<h3>Por verificar (${pend.length})</h3><p class="small mut">1) Revisa que el pago llegó. 2) Compra la tarjeta en Binance. 3) Pega el código y toca "Pago verificado": al cliente le aparece su tarjeta con el código.</p>
     <div class="list">${pend.map(orderAdm).join('') || '<p class="mut">Nada pendiente.</p>'}</div>`;
   h += `<form class="card" id="fgcset" style="margin-top:14px"><h3>Precios y tienda</h3>
       <p class="small">Tasa Binance P2P: <b>${s.gc_binance_rate ? bs(s.gc_binance_rate) : '—'}</b>${s.gc_rate_at ? ` · ${dShort(s.gc_rate_at)}` : ''} → tasa de las gift cards: <b>${bs(a.rate)}</b> por $</p>
@@ -180,8 +189,8 @@ function orderAdm(o) {
     <p class="small">${esc(o.full_name || 'Sin nombre')}${o.phone ? ` · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''} · ${dShort(o.created_at)}</p>
     <p class="small">${pm ? `📱 Pago Móvil · debe llegar <b>${bs(o.amount_bs)}</b> · referencia termina en <b>${esc(o.pay_last4 || '')}</b>` : `💵 Zelle · <b>${fx(o.price)}</b> · titular <b>${esc(o.pay_holder || '')}</b>`}</p>
     ${g.shots[o.id] ? `<a href="${g.shots[o.id]}" target="_blank" rel="noopener"><img src="${g.shots[o.id]}" alt="Captura del pago" style="max-width:220px;border-radius:12px"></a>` : `<button type="button" class="btn3" data-a="gc-shot" data-v="${o.id}">🖼️ Ver captura</button>`}
-    <p class="small">${prod && prod.codes ? `🔑 Hay ${prod.codes} código(s) listos: se entrega solo.` : '<span class="bad">⚠️ No hay códigos cargados de esta tarjeta. Cárgalos en el catálogo o pega uno aquí:</span>'}</p>
-    ${prod && prod.codes ? '' : `<input data-gccode="${o.id}" value="${esc(g.codes[o.id] || '')}" maxlength="300" autocomplete="off" placeholder="Pega aquí el código" aria-label="Código de la tarjeta">`}
+    <p class="small">${prod && prod.codes ? `🔑 Tienes ${prod.codes} código(s) guardados: si no pegas uno, se entrega el siguiente guardado.` : '🛒 Compra esta tarjeta en Binance y pega el código aquí:'}</p>
+    ${`<input data-gccode="${o.id}" value="${esc(g.codes[o.id] || '')}" maxlength="300" autocomplete="off" placeholder="Pega aquí el código" aria-label="Código de la tarjeta">`}
     <div class="row wrap2"><button type="button" class="btn" data-a="gc-deliver" data-v="${o.id}" ${g.aBusy ? 'disabled' : ''}>✅ Pago verificado</button>
     <button type="button" class="btn3 danger" data-a="gc-reject" data-v="${o.id}" ${g.aBusy ? 'disabled' : ''}>Rechazar</button></div></div>`;
 }
@@ -192,7 +201,7 @@ function prodForm(p) {
     <label>Monto o paquete<input name="label" maxlength="40" required value="${esc(p.label || '')}" placeholder="$15 · 520 diamantes"></label></div>
     <div class="grid2"><label>Región<select name="region">${[['USA', '🇺🇸 Estados Unidos (USA)'], ['Venezuela', '🇻🇪 Venezuela']].map(([k, n]) => `<option value="${k}" ${(p.region || 'USA') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Cupo por semana<input name="week_limit" type="number" min="0" max="10000" required value="${p.week_limit ?? 50}"></label></div>
-    <div class="grid2"><label>Tu costo en $ (lo que pagas)<input name="cost" type="number" min="0" step="0.01" required value="${p.cost ?? ''}"></label>
+    <div class="grid2"><label>Tu costo en $ (precio en Binance hoy)<input name="cost" type="number" min="0" step="0.01" required value="${p.cost ?? ''}"></label>
     <label>Precio fijo en $ (opcional)<input name="price" type="number" min="0.01" step="0.01" value="${p.price ?? ''}" placeholder="vacío = costo + comisión"></label></div>
     <label>Foto real de la tarjeta (recomendado)<input id="gcimg" type="file" accept="image/*"></label>
     ${g.imgUrl || p.image_url ? `<img src="${esc(g.imgUrl || p.image_url)}" alt="" style="max-width:180px;border-radius:12px;margin:4px 0">` : ''}
@@ -251,6 +260,7 @@ panel.addEventListener('click', async e => {
     if (error) { toastErr(error); return; } g.shots[o.id] = data.signedUrl;
   } else if (a === 'gc-deliver' || a === 'gc-reject') {
     if (g.aBusy) return;
+    if (a === 'gc-deliver' && !(g.codes[v] || '').trim()) { const o = g.a.orders.find(x => x.id === +v), pr = o && g.a.products.find(p => p.id === o.product_id); if (!pr || !pr.codes) { toast('Pega el código que compraste en Binance.'); return; } }
     const note = a === 'gc-reject' ? prompt('Motivo del rechazo (lo verá el cliente):', 'No encontramos el pago. Revisa la referencia.') : null;
     if (a === 'gc-reject' && note === null) return;
     g.aBusy = true;
