@@ -39,3 +39,6 @@ MachiGo: Machiques se mueve contigo… y ahora también juega contigo. El enlace
 - Solo se nombran en el video las marcas que estén VISIBLES en el catálogo el día que se publique.
 - Sin precios en la voz; en pantalla solo los reales del catálogo.
 - Pago de EJEMPLO en las capturas.
+
+## Música
+Beat urbano original (dembow/afro suave, sin samples de terceros), a bajo volumen debajo de la voz.
