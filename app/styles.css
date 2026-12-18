@@ -1056,3 +1056,5 @@ p.warn{color:light-dark(#92400E,#FBBF24);margin:2px 0}
 .gccode-n{font:900 24px/1.2 ui-monospace,Menlo,monospace;letter-spacing:2px;word-break:break-all;margin:10px 0;padding:12px;border-radius:12px;background:rgba(0,0,0,.55);border:1px dashed #22d3ee;color:#fff;text-align:center}
 .gcwarn{font-size:13px;padding:8px 10px;border-radius:10px;background:rgba(244,63,94,.18);border:1px solid #f43f5e;color:#fecdd3!important;margin:0 0 10px}
 .gccode .copy{background:#22d3ee;color:#0b0820;font-weight:800}
+
+.gcul-wrap{max-height:52vh;overflow:auto;padding-right:6px}.gcterms-box .gcul-wrap{max-height:none}.gcsec{margin:10px 0 2px;font-weight:800;font-size:13px;color:#e9d5ff}

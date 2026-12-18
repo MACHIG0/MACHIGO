@@ -15,7 +15,7 @@ const bs = n => 'Bs ' + Number(n || 0).toLocaleString('es-VE', { minimumFraction
 const h12 = t => { if (!t) return ''; const [hh, mm] = t.split(':').map(Number); return `${(hh % 12) || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'a. m.' : 'p. m.'}`; };
 const dShort = iso => new Date(iso).toLocaleString('es-VE', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const STATUS = { pendiente: ['⏳', 'Verificando tu pago'], entregado: ['✅', 'Entregada'], rechazado: ['❌', 'Rechazado'] };
-const TERMS_KEY = 'mg_gc_terms_v1';
+const TERMS_KEY = 'mg_gc_terms_v2';
 const termsOk = () => { try { return localStorage.getItem(TERMS_KEY) === '1'; } catch (e) { return false; } };
 const regionTxt = r => r === 'Venezuela' ? '🇻🇪 Venezuela' : '🇺🇸 USA';
 const SNOW = Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;animation-delay:${-((i * 0.73) % 6).toFixed(2)}s;animation-duration:${5 + (i % 4)}s"></i>`).join('');
@@ -72,18 +72,35 @@ function html() {
 function gateHTML(cat) {
   return `<form class="gcpanel" id="fgcterms"><h3>▶ Antes de entrar</h3>
     <p class="small">Lee y acepta las condiciones para ver las tarjetas:</p>${termsList(cat)}
-    <label class="gcterms"><input type="checkbox" name="ok" required><span class="small">Leí y acepto los términos y condiciones de las gift cards. Entiendo que las tarjetas son de región <b>Estados Unidos (USA)</b> (o Venezuela si lo dice) y que un código entregado no tiene devolución.</span></label>
+    <label class="gcterms"><input type="checkbox" name="ok" required><span class="small">Leí y acepto los términos y condiciones de las gift cards. Entiendo que las tarjetas son de región <b>Estados Unidos (USA)</b> (o Venezuela si lo dice), que revisar mi cuenta es mi responsabilidad y que un código entregado no tiene devolución.</span></label>
     <button class="gcbtn">Acepto · continuar</button></form>`;
 }
 function termsList(cat) {
-  return `<ul class="gcul">
-    <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela. Una tarjeta de una región no sirve en cuentas de otra región.</li>
-    <li>Verificamos cada pago y te entregamos el código en ${esc((cat && cat.eta) || '15 a 20 minutos')}, en horario de ${h12((cat && cat.opens) || '08:00')} a ${h12((cat && cat.closes) || '20:00')}; si pagas cerca del cierre, puede llegar al abrir.</li>
-    <li>El precio en bolívares sigue la tasa del día y se actualiza solo. Paga el monto exacto que ves al comprar.</li>
-    <li>Un código entregado no tiene cambio ni devolución. Si un código no funciona, escríbenos con tu número de pedido y lo revisamos con el proveedor.</li>
-    <li>Hay un límite de tarjetas por persona cada semana.</li>
-    <li>Si el pago no aparece o los datos no coinciden, el pedido se rechaza y te avisamos aquí.</li>
-    <li>MachiGo revende tarjetas originales compradas en Binance. Las imágenes son de referencia; las marcas son de sus dueños.</li></ul>`;
+  const eta = esc((cat && cat.eta) || '15 a 20 minutos'), op = h12((cat && cat.opens) || '08:00'), cl = h12((cat && cat.closes) || '20:00');
+  return `<div class="gcul-wrap"><p class="gcsec">1. Qué vendemos</p><ul class="gcul">
+    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix, Disney ni Apple</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
+    <li>Cada plataforma tiene sus propias reglas y puede cambiar precios, planes o condiciones. MachiGo no responde por esos cambios ni por cuentas suspendidas o bloqueadas por la plataforma.</li></ul>
+    <p class="gcsec">2. Región</p><ul class="gcul">
+    <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela. Solo funcionan en cuentas de esa región.</li>
+    <li>Revisar que tu cuenta sea compatible <b>es tu responsabilidad antes de pagar</b>. Un código que no puedas canjear por ser de otra región no tiene devolución.</li></ul>
+    <p class="gcsec">3. Cómo usar cada tarjeta</p><ul class="gcul">
+    <li><b>Free Fire:</b> los diamantes se canjean con tu ID de jugador en la página oficial de canje de Garena. Revisa bien tu ID: si canjeas en otra cuenta, no se puede revertir.</li>
+    <li><b>Netflix, Disney+ y App Store:</b> el código agrega saldo a tu cuenta; no es una suscripción por sí solo. Si tu plan cuesta más que el saldo, la plataforma cobra la diferencia a tu método de pago.</li></ul>
+    <p class="gcsec">4. Pago y precio</p><ul class="gcul">
+    <li>El precio en bolívares sigue la tasa del día y se actualiza solo. Paga el monto exacto que ves al comprar, desde una cuenta tuya o de alguien que te autorizó.</li>
+    <li>Si el pago no llega, está incompleto o los datos no coinciden, el pedido se rechaza. Lo que sí haya llegado se devuelve a la misma cuenta de origen.</li>
+    <li>Pagos falsos, reversados o con datos de otra persona sin permiso anulan el pedido y pueden bloquear tu cuenta de MachiGo. Podemos pedirte verificar tu identidad.</li></ul>
+    <p class="gcsec">5. Entrega</p><ul class="gcul">
+    <li>Verificamos cada pago a mano y te entregamos el código aquí en la app en ${eta}, de ${op} a ${cl}. Si pagas cerca del cierre, llega al abrir.</li>
+    <li>Puede tardar más por fallas del banco, de Binance o de internet. Si no conseguimos tu tarjeta, <b>te devolvemos el 100&nbsp;% de lo que pagaste</b>.</li></ul>
+    <p class="gcsec">6. Tu código</p><ul class="gcul">
+    <li>Cuando te entregamos el código, la venta es final: <b>no tiene cambio ni devolución</b>.</li>
+    <li>Guárdalo y no lo compartas. <b>MachiGo nunca te pedirá tu código.</b> No respondemos por códigos que compartas, pierdas o te quiten con engaños.</li>
+    <li>Si un código no funciona, avísanos <b>en las 24 horas</b> siguientes con tu número de pedido y una captura del error. Lo revisamos con el proveedor; si confirma la falla, te damos otro código o te devolvemos el dinero. Un código que ya fue canjeado no se repone.</li></ul>
+    <p class="gcsec">7. Otras condiciones</p><ul class="gcul">
+    <li>Hay un límite de tarjetas por persona cada semana. Podemos rechazar pedidos sospechosos.</li>
+    <li>Si eres menor de edad, compra con permiso de tu representante.</li>
+    <li>Podemos cambiar estos términos; los nuevos se te muestran para aceptarlos antes de tu próxima compra.</li></ul></div>`;
 }
 function termsHTML(cat) {
   return `<details class="gcterms-box"><summary>📜 Términos de las gift cards</summary>${termsList(cat)}</details>`;
@@ -110,7 +127,7 @@ function buyHTML(cat) {
            : '<label>Nombre del titular del Zelle<input name="holder" maxlength="80" required placeholder="Como aparece en Zelle" autocomplete="off"></label>'}
       <label><span>Captura del pago <b class="bad">*</b></span><input id="gcfile" type="file" accept="image/*" required></label>
       ${g.proofUrl ? `<img src="${g.proofUrl}" alt="Captura del pago" style="max-width:160px;border-radius:12px;margin-top:6px">` : ''}
-      <label class="gcterms"><input type="checkbox" name="terms" required><span class="small">Revisé la región y acepto los términos: el código entregado no tiene devolución.</span></label>
+      <label class="gcterms"><input type="checkbox" name="terms" required><span class="small">Revisé que mi cuenta sea de la región correcta y acepto los términos: el código entregado no tiene devolución.</span></label>
       <button class="gcbtn" ${g.busy || !open ? 'disabled' : ''}>${g.busy ? 'Enviando…' : open ? '▶ Enviar para verificar' : 'Tienda cerrada'}</button></form>${termsHTML(cat)}`;
 }
 function codeCard(o) {
