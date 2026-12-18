@@ -78,14 +78,15 @@ function gateHTML(cat) {
 function termsList(cat) {
   const eta = esc((cat && cat.eta) || '15 a 20 minutos'), op = h12((cat && cat.opens) || '08:00'), cl = h12((cat && cat.closes) || '20:00');
   return `<div class="gcul-wrap"><p class="gcsec">1. Qué vendemos</p><ul class="gcul">
-    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix ni Disney</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
+    <li>MachiGo revende tarjetas de regalo (gift cards) originales que compramos en Binance. <b>No somos Garena, Netflix ni Roblox</b>, ni tenemos relación con ellos. Las marcas e imágenes son de sus dueños y se usan solo como referencia.</li>
     <li>Cada plataforma tiene sus propias reglas y puede cambiar precios, planes o condiciones. MachiGo no responde por esos cambios ni por cuentas suspendidas o bloqueadas por la plataforma.</li></ul>
     <p class="gcsec">2. Región</p><ul class="gcul">
-    <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela. Solo funcionan en cuentas de esa región.</li>
+    <li>Las tarjetas son de región <b>Estados Unidos (USA)</b>, salvo las marcadas 🇻🇪 Venezuela o 🌎 Global (sirven en cualquier país). Las de región USA solo funcionan en cuentas de esa región.</li>
     <li>Revisar que tu cuenta sea compatible <b>es tu responsabilidad antes de pagar</b>. Un código que no puedas canjear por ser de otra región no tiene devolución.</li></ul>
     <p class="gcsec">3. Cómo usar cada tarjeta</p><ul class="gcul">
     <li><b>Free Fire:</b> los diamantes se canjean con tu ID de jugador en la página oficial de canje de Garena. Revisa bien tu ID: si canjeas en otra cuenta, no se puede revertir.</li>
-    <li><b>Netflix y Disney+:</b> el código agrega saldo a tu cuenta; no es una suscripción por sí solo. Si tu plan cuesta más que el saldo, la plataforma cobra la diferencia a tu método de pago.</li></ul>
+    <li><b>Netflix:</b> el código agrega saldo a tu cuenta; no es una suscripción por sí solo. Si tu plan cuesta más que el saldo, la plataforma cobra la diferencia a tu método de pago.</li>
+    <li><b>Roblox:</b> el código se canjea en roblox.com/redeem y suma Robux o saldo a la cuenta que tenga la sesión abierta. Revisa que sea la cuenta correcta: lo canjeado no se puede pasar a otra cuenta.</li></ul>
     <p class="gcsec">4. Pago y precio</p><ul class="gcul">
     <li>El precio en bolívares sigue la tasa del día y se actualiza solo. Paga el monto exacto que ves al comprar, desde una cuenta tuya o de alguien que te autorizó.</li>
     <li>Si el pago no llega, está incompleto o los datos no coinciden, el pedido se rechaza. Lo que sí haya llegado se devuelve a la misma cuenta de origen.</li>
@@ -144,6 +145,11 @@ function howTo(brand) {
     `Entra a ${lnk('https://www.disneyplus.com/redeem', 'disneyplus.com/redeem')} desde el navegador e inicia sesión (o crea tu cuenta).`,
     `Pega el código en <b>Enter Code</b> y sigue los pasos para activar tu plan.`],
     n: `Si tu código trae número y PIN de seguridad, canjéalo en ${lnk('https://www.disneyplus.com/gift', 'disneyplus.com/gift')}. Tu cuenta debe ser de Estados Unidos.` };
+  if (b.includes('roblox')) return { t: 'Cómo usar tu Roblox', s: [
+    `Copia tu código con el botón de arriba.`,
+    `Entra a ${lnk('https://www.roblox.com/redeem', 'roblox.com/redeem')} desde el navegador (no desde la app) e inicia sesión con la cuenta del jugador.`,
+    `Pega el código y toca <b>Canjear</b>. Luego puedes usar el saldo para comprar Robux.`],
+    n: 'Fíjate en qué cuenta tienes la sesión abierta: lo canjeado no se puede pasar a otra cuenta.' };
   if (b.includes('free fire')) return { t: 'Cómo cargar tus diamantes', s: [
     `Copia tu código (PIN) con el botón de arriba.`,
     `Entra a ${lnk('https://shop2game.com', 'shop2game.com')} desde el navegador y elige <b>Free Fire</b>.`,
@@ -319,7 +325,7 @@ panel.addEventListener('click', async e => {
     const s = st(); if (!s.gc_on) { toast('Primero abre las gift cards al público.'); return; }
     const img = new URL('img/gc-flyer.jpg', location.href).href;
     const { error } = await sb.from('app_settings').update({ promo_active: true, promo_id: (s.promo_id || 0) + 1, promo_title: '¡Llegaron las Gift Cards! 🎮',
-      promo_text: 'Free Fire, Netflix y Disney+. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: img, promo_cta: '¡Ver gift cards!', promo_action: 'giftcards', promo_url: null, promo_freq: 'daily' }).eq('id', 1);
+      promo_text: 'Free Fire, Netflix y Roblox. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: img, promo_cta: '¡Ver gift cards!', promo_action: 'giftcards', promo_url: null, promo_freq: 'daily' }).eq('id', 1);
     if (error) { toastErr(error); return; } toast('Flyer de gift cards activado al entrar.', 'ok'); await loadAdmin();
   }
   M.render();
@@ -352,7 +358,7 @@ panel.addEventListener('submit', async e => {
     const opening = row.gc_on && !st().gc_on;
     // Al abrir la tienda al público, sale solo el flyer de anuncio a todos al entrar
     if (opening) Object.assign(row, { promo_active: true, promo_id: (st().promo_id || 0) + 1, promo_title: '¡Llegaron las Gift Cards! 🎮',
-      promo_text: 'Free Fire, Netflix y Disney+. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: new URL('img/gc-flyer.jpg', location.href).href,
+      promo_text: 'Free Fire, Netflix y Roblox. Pagas en bolívares y tu código llega en 15 a 20 minutos.', promo_image: new URL('img/gc-flyer.jpg', location.href).href,
       promo_cta: '¡Ver gift cards!', promo_action: 'giftcards', promo_url: null, promo_freq: 'daily' });
     const { error } = await sb.from('app_settings').update(row).eq('id', 1);
     if (error) { toastErr(error); return; }
