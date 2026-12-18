@@ -220,7 +220,7 @@ function adminHTML() {
 function prodRow(p, rate) {
   return `<div class="it"><div class="row between"><span class="row" style="gap:10px">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none">` : `<span aria-hidden="true" style="flex:none;width:52px;height:52px;border-radius:12px;display:grid;place-items:center;font-size:26px;background:${esc(p.color || '#111827')}">${esc(p.emoji || '🎁')}</span>`}
       <span><b>${esc(p.brand)} ${esc(p.label)}</b><br><span class="small mut">${esc(p.region)} · ${p.active ? 'Visible' : 'Oculta'}</span></span></span>
-      <span style="text-align:right">${p.eff_price == null ? '<b class="bad">Falta tu costo</b><br><span class="small mut">toca Editar</span>' : `<b>${fx(p.eff_price)}</b>`}${p.eff_price == null ? '' : `<br><span class="small mut">${bs(p.eff_price * (rate || 0))}</span><br><span class="small mut">costo ${p.cost != null ? fx(p.cost) : '—'} · ganas ${p.cost != null ? fx(p.eff_price - p.cost) : '—'}</span>`}</span></div>
+      <span style="text-align:right">${p.eff_price == null ? '<b class="bad">Falta tu costo</b><br><span class="small mut">toca Editar</span>' : `<b>${fx(p.eff_price)}</b>`}${p.eff_price == null ? '' : `<br><span class="small ${p.fixed_bs != null ? '' : 'mut'}">${bs(p.eff_bs != null ? p.eff_bs : p.eff_price * (rate || 0))}${p.fixed_bs != null ? (+p.eff_bs === +p.fixed_bs ? ' · fijo' : ' · <b class="bad">fijo pausado (bajo tu costo)</b>') : ''}</span><br><span class="small mut">costo ${p.cost != null ? fx(p.cost) : '—'} · ganas ${p.cost != null ? fx(p.eff_price - p.cost) : '—'}</span>`}</span></div>
     <p class="small">🔑 Códigos listos: <b class="${p.codes < 3 ? 'bad' : ''}">${p.codes}</b> · vendidas esta semana: ${p.sold} de ${p.week_limit} · a la venta ahora: ${p.left_now}</p>
     <label class="small">Cargar códigos (uno por línea)<textarea data-gccodes="${p.id}" rows="2" placeholder="XXXX-XXXX-XXXX">${esc(g.codes['p' + p.id] || '')}</textarea></label>
     <div class="row wrap2"><button type="button" class="btn3" data-a="gc-addcodes" data-v="${p.id}">➕ Guardar códigos</button><button type="button" class="btn3" data-a="gc-edit" data-v="${p.id}">Editar</button><button type="button" class="btn3" data-a="gc-tog" data-v="${p.id}">${p.active ? 'Ocultar' : 'Mostrar'}</button>
@@ -247,6 +247,8 @@ function prodForm(p) {
     <label>Cupo por semana<input name="week_limit" type="number" min="0" max="10000" required value="${p.week_limit ?? 50}"></label></div>
     <div class="grid2"><label>Tu costo en $ (precio en Binance hoy)<input name="cost" type="number" min="0" step="0.01" required value="${p.cost ?? ''}"></label>
     <label>Precio fijo en $ (opcional)<input name="price" type="number" min="0.01" step="0.01" value="${p.price ?? ''}" placeholder="vacío = costo + comisión"></label></div>
+    <label>Precio fijo en Bs (opcional)<input name="fixed_bs" type="number" min="1" step="0.01" value="${p.fixed_bs ?? ''}" placeholder="vacío = sigue la tasa del día"></label>
+    <p class="mut small">Si pones un precio en Bs, se cobra ese monto exacto. Si la tasa sube tanto que queda por debajo de tu costo, la app vuelve sola al precio con la tasa para que no pierdas.</p>
     <label>Foto real de la tarjeta (recomendado)<input id="gcimg" type="file" accept="image/*"></label>
     ${g.imgUrl || p.image_url ? `<img src="${esc(g.imgUrl || p.image_url)}" alt="" style="max-width:180px;border-radius:12px;margin:4px 0">` : ''}
     <div class="grid2"><label>Emoji (si no hay foto)<input name="emoji" maxlength="8" value="${esc(p.emoji || '🎁')}"></label>
@@ -358,7 +360,7 @@ panel.addEventListener('submit', async e => {
     toast(opening ? '¡Gift cards abiertas! Y el flyer ya sale a todos al entrar.' : 'Guardado.', 'ok'); await loadAdmin(); g.loaded = 0; M.render();
   } else {
     const num = k => f.get(k) === '' || f.get(k) == null ? null : Number(f.get(k));
-    const row = { brand: String(f.get('brand')).trim(), label: String(f.get('label')).trim(), region: String(f.get('region')).trim(), price: num('price'), cost: num('cost'),
+    const row = { brand: String(f.get('brand')).trim(), label: String(f.get('label')).trim(), region: String(f.get('region')).trim(), price: num('price'), cost: num('cost'), fixed_bs: num('fixed_bs'),
       week_limit: Math.round(num('week_limit') ?? 0), emoji: String(f.get('emoji') || '').trim() || null, color: f.get('color') || '#111827', note: String(f.get('note') || '').trim() || null, sort: Math.round(num('sort') ?? 0) };
     if (row.cost === null || !(row.cost >= 0)) { toast('Pon tu costo en $.'); return; }
     if (g.img) {

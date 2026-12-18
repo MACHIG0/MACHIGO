@@ -1,0 +1,1 @@
+-- admin_gc devuelve eff_bs (precio real en Bs, fijo o con tasa). Aplicada como admin_gc_eff_bs.
