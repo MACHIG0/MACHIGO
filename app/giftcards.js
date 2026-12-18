@@ -38,7 +38,7 @@ async function load(force) {
 /* ---------- Cliente ---------- */
 function cardArt(p, big) {
   return `<div class="gcart${big ? ' big' : ''}${p.image_url ? ' photo' : ''}" style="--gc:${esc(p.color || '#111827')}">
-    ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.brand)} ${esc(p.label)}" loading="lazy"><span class="gcreal">📸 Foto real</span>` : `<span class="gce" aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}
+    ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.brand)} ${esc(p.label)}" loading="lazy">` : `<span class="gce" aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}
     <span class="gctx"><b>${esc(p.brand)}</b><i>${esc(p.label)}</i><small>${regionTxt(p.region)}</small></span></div>`;
 }
 function head(cat) {
@@ -83,7 +83,7 @@ function termsList(cat) {
     <li>Un código entregado no tiene cambio ni devolución. Si un código no funciona, escríbenos con tu número de pedido y lo revisamos con el proveedor.</li>
     <li>Hay un límite de tarjetas por persona cada semana.</li>
     <li>Si el pago no aparece o los datos no coinciden, el pedido se rechaza y te avisamos aquí.</li>
-    <li>MachiGo revende tarjetas originales; las marcas son de sus dueños. Las fotos son de tarjetas reales de ejemplo.</li></ul>`;
+    <li>MachiGo revende tarjetas originales compradas en Binance. Las imágenes son de referencia; las marcas son de sus dueños.</li></ul>`;
 }
 function termsHTML(cat) {
   return `<details class="gcterms-box"><summary>📜 Términos de las gift cards</summary>${termsList(cat)}</details>`;
@@ -167,7 +167,7 @@ function adminHTML() {
 function prodRow(p, rate) {
   return `<div class="it"><div class="row between"><span class="row" style="gap:10px">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none">` : `<span aria-hidden="true" style="flex:none;width:52px;height:52px;border-radius:12px;display:grid;place-items:center;font-size:26px;background:${esc(p.color || '#111827')}">${esc(p.emoji || '🎁')}</span>`}
       <span><b>${esc(p.brand)} ${esc(p.label)}</b><br><span class="small mut">${esc(p.region)} · ${p.active ? 'Visible' : 'Oculta'}</span></span></span>
-      <span style="text-align:right"><b>${fx(p.eff_price)}</b><br><span class="small mut">${bs(p.eff_price * (rate || 0))}</span><br><span class="small mut">costo ${p.cost != null ? fx(p.cost) : '—'} · ganas ${p.cost != null ? fx(p.eff_price - p.cost) : '—'}</span></span></div>
+      <span style="text-align:right">${p.eff_price == null ? '<b class="bad">Falta tu costo</b><br><span class="small mut">toca Editar</span>' : `<b>${fx(p.eff_price)}</b>`}${p.eff_price == null ? '' : `<br><span class="small mut">${bs(p.eff_price * (rate || 0))}</span><br><span class="small mut">costo ${p.cost != null ? fx(p.cost) : '—'} · ganas ${p.cost != null ? fx(p.eff_price - p.cost) : '—'}</span>`}</span></div>
     <p class="small">🔑 Códigos listos: <b class="${p.codes < 3 ? 'bad' : ''}">${p.codes}</b> · vendidas esta semana: ${p.sold} de ${p.week_limit} · a la venta ahora: ${p.left_now}</p>
     <label class="small">Cargar códigos (uno por línea)<textarea data-gccodes="${p.id}" rows="2" placeholder="XXXX-XXXX-XXXX">${esc(g.codes['p' + p.id] || '')}</textarea></label>
     <div class="row wrap2"><button type="button" class="btn3" data-a="gc-addcodes" data-v="${p.id}">➕ Guardar códigos</button><button type="button" class="btn3" data-a="gc-edit" data-v="${p.id}">Editar</button><button type="button" class="btn3" data-a="gc-tog" data-v="${p.id}">${p.active ? 'Ocultar' : 'Mostrar'}</button>
@@ -231,7 +231,8 @@ panel.addEventListener('click', async e => {
   else if (a === 'gc-show') { g.show[v] = true; }
   else if (a === 'gc-edit') { g.edit = v === 'new' ? 'new' : v ? +v : null; g.confirm = null; g.img = null; g.imgUrl = null; }
   else if (a === 'gc-tog') {
-    const p = g.a.products.find(x => x.id === +v); const { error } = await sb.from('gc_products').update({ active: !p.active }).eq('id', p.id);
+    const p = g.a.products.find(x => x.id === +v); if (!p.active && p.eff_price == null) { toast('Primero pon tu costo (toca Editar).'); return; }
+    const { error } = await sb.from('gc_products').update({ active: !p.active }).eq('id', p.id);
     if (error) { toastErr(error); return; } await loadAdmin();
   } else if (a === 'gc-del') {
     if (g.confirm !== +v) { g.confirm = +v; M.render(); return; }
