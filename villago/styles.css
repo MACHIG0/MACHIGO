@@ -911,3 +911,10 @@ h2.steph .stepn{width:32px;height:32px;font-size:16px}
 @keyframes xmspin{0%{transform:perspective(120px) rotateY(0) rotateX(10deg)}100%{transform:perspective(120px) rotateY(360deg) rotateX(10deg)}}
 @keyframes xmstar{0%,100%{transform:translateX(-50%) perspective(200px) rotateY(-25deg) scale(1)}50%{transform:translateX(-50%) perspective(200px) rotateY(25deg) scale(1.12)}}
 @keyframes xmfall{from{transform:translate(0,0)}to{transform:translate(30px,60vh)}}
+/* Influencers */
+.infl{border:1.5px solid #FF8A1F;background:linear-gradient(135deg,rgba(255,138,31,.10),rgba(11,74,139,.06))}
+.icode{font-size:26px;letter-spacing:2px;color:#0B4A8B}
+.istats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.istats div{background:rgba(127,127,127,.08);border-radius:12px;padding:10px 6px;text-align:center}
+.istats b{display:block;font-size:18px}.istats small{font-size:12px;opacity:.75}
+.istats .hl{background:rgba(255,138,31,.16)}.istats .hl b{color:#c25e00}
