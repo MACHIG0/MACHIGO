@@ -18,10 +18,10 @@ const km = (n: number) => Number(n || 0).toFixed(1).replace('.', ',') + ' km';
 
 type Sub = { id: number; endpoint: string; p256dh: string; auth: string };
 
-async function send(subs: Sub[], msg: Record<string, unknown>) {
+async function send(subs: Sub[], msg: Record<string, unknown>, ttl = 300) {
   const dead: number[] = [];
   const res = await Promise.allSettled(subs.map(s =>
-    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 300, urgency: 'high' })
+    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: ttl, urgency: 'high' })
       .catch((e: { statusCode?: number }) => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.id); throw e; })));
   if (dead.length) await db.from('push_subscriptions').delete().in('id', dead);
   return { sent: res.filter(r => r.status === 'fulfilled').length, failed: res.filter(r => r.status === 'rejected').length, removed: dead.length };
@@ -62,6 +62,33 @@ Deno.serve(async (req) => {
   }
   if (!cfg.vapid_private) return json({ error: 'sin claves' }, 500);
   webpush.setVapidDetails('https://machig0.github.io/MACHIGO/', cfg.vapid_public, cfg.vapid_private);
+
+  // Gift cards
+  if (body.event === 'gc_new' || body.event === 'gc_status') {
+    const { data: o } = await db.from('gc_orders').select('id, ref, user_id, brand, label, amount_bs, method, status').eq('id', body.gc).single();
+    if (!o) return json({ error: 'gift card' }, 404);
+    const bsTxt = 'Bs ' + Number(o.amount_bs || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (body.event === 'gc_new') {
+      if (o.status !== 'pendiente') return json({ ok: true, skipped: 'estado' });
+      const { data: admins } = await db.from('profiles').select('id').eq('role', 'admin');
+      const ids = (admins ?? []).map(a => a.id);
+      if (!ids.length) return json({ ok: true, sent: 0 });
+      const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids);
+      return json(await send(subs ?? [], {
+        title: `🎁 Gift card por entregar · ${o.ref}`,
+        body: `${o.brand} ${o.label} · ${bsTxt} por ${o.method === 'zelle' ? 'Zelle' : 'Pago Móvil'}. Verifica el pago, compra en Binance y pega el código.`,
+        tag: 'gc-' + o.id, url: './?v=agc', kind: 'new_trip'
+      }, 3600));
+    }
+    const text: Record<string, [string, string]> = {
+      entregado: [`🎁 ¡Tu gift card ${o.brand} llegó!`, `${o.label} · Abre MachiGo para ver tu código. No lo compartas con nadie.`],
+      rechazado: [`Tu pedido ${o.ref} no se pudo completar`, 'Abre MachiGo para ver el motivo.']
+    };
+    const m = text[o.status];
+    if (!m) return json({ ok: true, skipped: 'sin mensaje' });
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', o.user_id);
+    return json(await send(subs ?? [], { title: m[0], body: m[1], tag: 'gc-' + o.id, url: './?v=gc', kind: 'status' }, 86400));
+  }
 
   // Pedidos de la Vitrina
   if (body.event === 'order_new' || body.event === 'order_status') {

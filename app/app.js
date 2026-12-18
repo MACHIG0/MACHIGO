@@ -817,7 +817,8 @@ async function loadAll() {
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
   if (qv === 'a' && adm) S.aTab = 'live';
-  S.view = S.pickD && !qv ? 'p' : qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
+  if (qv === 'agc' && GC && S.profile && S.profile.role === 'admin') S.aTab = 'gc';
+  S.view = S.pickD && !qv ? 'p' : (qv === 'a' || (qv === 'agc' && S.aTab === 'gc')) && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
   if (G) G.checkin();
   await enterView();
   if (G) setTimeout(() => G.promo(), 600);
@@ -2886,6 +2887,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     const v = new URL(e.data.url).searchParams.get('v');
     if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v === 'agc' && GC && S.profile && S.profile.role === 'admin') { S.view = 'a'; S.aTab = 'gc'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'a' && isStaff()) { S.view = 'a'; S.aTab = 'live'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
     enterView();
