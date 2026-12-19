@@ -942,3 +942,35 @@ h2.steph .stepn{width:32px;height:32px;font-size:16px}
 .vpay [aria-disabled=true]{opacity:.5}
 .vimgov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 .vimgov img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:10px}
+/* Ficha grande del producto */
+button.vp-img{border:0;padding:0;cursor:zoom-in;position:relative;font:inherit;color:inherit}
+.vp-mb{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font:700 11px Inter,sans-serif;padding:2px 6px;border-radius:8px}
+button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.25 Inter,sans-serif;color:var(--ink);cursor:pointer}
+.vp-more{border:0;background:none;padding:0;text-align:left;color:var(--prit);font:600 13px Inter,sans-serif;cursor:pointer;align-self:flex-start}
+.vpov{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.vpov-box{position:relative;width:100%;max-width:560px;max-height:94vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;display:flex;flex-direction:column;gap:10px;padding-bottom:12px;animation:vpUp .22s ease-out}
+@keyframes vpUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.vpov-x{position:absolute;top:10px;right:10px;z-index:3;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:20px;cursor:pointer}
+.vpov-gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:#000;flex:none;scrollbar-width:none}
+.vpov-gal::-webkit-scrollbar{display:none}
+.vpov-sl{flex:0 0 100%;scroll-snap-align:center;aspect-ratio:1/1;display:grid;place-items:center}
+.vpov-sl img,.vpov-sl video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.vpov-sl.emp{background:var(--soft);font-size:90px}
+.vpov-dots{display:flex;justify-content:center;gap:8px;padding:0 12px}
+.vpov-dots button{width:12px;height:12px;border-radius:50%;border:0;background:var(--line);padding:0;font-size:8px;color:#fff;cursor:pointer}
+.vpov-dots button.on{background:var(--pri);width:26px;border-radius:8px}
+.vpov-tx{padding:0 18px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.vpov-tx .vprice b{font-size:26px;color:var(--prit);font-family:'Space Grotesk',Inter,sans-serif}
+.vpov-d{white-space:pre-line;margin:0;font-size:16px;line-height:1.5}
+.vpov-f{position:sticky;bottom:0;background:var(--card);padding:10px 18px 4px;display:flex;gap:10px;align-items:center;border-top:1px solid var(--line)}
+.vpov-f .btn{flex:1}
+.vqty.big button{width:48px;height:48px;font-size:24px}.vqty.big b{font-size:20px;min-width:28px;text-align:center}
+@media (min-width:700px){.vpov{align-items:center}.vpov-box{border-radius:22px}}
+/* Más fotos y videos del producto */
+.vpm{display:flex;flex-direction:column;gap:10px;padding:12px;border:2px dashed var(--line);border-radius:14px}
+.vpm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.vpm-g:empty{display:none}
+.vpm-it{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#000}
+.vpm-it img,.vpm-it video{width:100%;height:100%;object-fit:cover;display:block}
+.vpm-x{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:14px;cursor:pointer}
+.vpm-tag{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.7);color:#fff;font:700 11px Inter,sans-serif;padding:2px 6px;border-radius:8px}

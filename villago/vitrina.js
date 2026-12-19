@@ -404,12 +404,62 @@ function focusProd() {
 }
 
 /* ---------- Ficha del negocio ---------- */
+const pMedia = p => [...(p.photo_url ? [{ t: 'img', u: p.photo_url }] : []), ...(Array.isArray(p.media) ? p.media : [])];
+function mediaBadge(p) {
+  const m = Array.isArray(p.media) ? p.media : [], nv = m.filter(x => x.t === 'vid').length, ni = pMedia(p).length - nv;
+  return nv || ni > 1 ? `<span class="vp-mb">${ni > 1 ? '📷 ' + ni : ''}${nv ? ' 🎬' + (nv > 1 ? ' ' + nv : '') : ''}</span>` : '';
+}
+// Ficha grande del producto: galería de fotos y videos, descripción y botón para agregar
+function openProd(id) {
+  const p = st.products.find(x => x.id === id), b = st.biz; if (!p || !b) return;
+  const M_ = pMedia(p), off = p.old_price && +p.old_price > +p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
+  const ov = document.createElement('div'); ov.className = 'vpov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', p.name);
+  const qtyHTML = () => { const q = cart.biz === b.id ? cart.items[p.id] || 0 : 0;
+    return !p.available ? '<span class="badge x">Agotado</span>' : q ? `<div class="vqty big"><button type="button" data-o="minus" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-o="plus" aria-label="Agregar uno">+</button></div><button type="button" class="btn" data-o="cart">🛒 Ver mi pedido</button>`
+      : `<button type="button" class="btn vbig" data-o="plus">+ Agregar al pedido · ${fx(p.price)}</button>`; };
+  ov.innerHTML = `<div class="vpov-box"><button type="button" class="vpov-x" data-o="x" aria-label="Cerrar">✕</button>
+    <div class="vpov-gal">${M_.length ? M_.map((m, i) => m.t === 'vid' ? `<div class="vpov-sl"><video src="${esc(m.u)}" muted loop playsinline controls preload="metadata"${i === 0 ? ' autoplay' : ''}></video></div>` : `<div class="vpov-sl"><img src="${esc(m.u)}" alt="${esc(p.name)} · foto ${i + 1}" ${i ? 'loading="lazy"' : ''}></div>`).join('') : `<div class="vpov-sl emp"><span>${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span></div>`}</div>
+    ${M_.length > 1 ? `<div class="vpov-dots">${M_.map((m, i) => `<button type="button" data-o="go" data-i="${i}" aria-label="Ver ${m.t === 'vid' ? 'video' : 'foto'} ${i + 1}"${i ? '' : ' class="on"'}>${m.t === 'vid' ? '▶' : ''}</button>`).join('')}</div><p class="mut small" style="text-align:center;margin:0">Desliza para ver más ${M_.some(m => m.t === 'vid') ? 'fotos y videos' : 'fotos'} 👉</p>` : ''}
+    <div class="vpov-tx"><h2>${esc(p.name)}</h2>${p.section ? `<span class="badge">${esc(p.section)}</span>` : ''}
+      <p class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''} <span class="mut small">${bsf(p.price, rate())}</span></p>
+      ${p.description ? `<p class="vpov-d">${esc(p.description)}</p>` : '<p class="mut small">La tienda no puso descripción de este producto.</p>'}
+      <p class="mut small">De ${esc(b.name)}</p></div>
+    <div class="vpov-f">${qtyHTML()}</div></div>`;
+  const gal = ov.querySelector('.vpov-gal'), dots = [...ov.querySelectorAll('.vpov-dots button')];
+  const cur = () => Math.round(gal.scrollLeft / Math.max(1, gal.clientWidth));
+  gal.addEventListener('scroll', () => { const i = cur(); dots.forEach((d, j) => d.classList.toggle('on', i === j));
+    gal.querySelectorAll('video').forEach((v, j) => { const sl = v.closest('.vpov-sl'), k = [...gal.children].indexOf(sl); if (k === i) v.play().catch(() => {}); else v.pause(); }); }, { passive: true });
+  const close = () => { gal.querySelectorAll('video').forEach(v => v.pause()); ov.remove(); document.removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', key);
+  ov.addEventListener('click', e => {
+    if (e.target === ov) { close(); return; }
+    const k = e.target.closest('[data-o]'); if (!k) return; const o = k.dataset.o;
+    if (o === 'x') close();
+    else if (o === 'go') gal.scrollTo({ left: +k.dataset.i * gal.clientWidth, behavior: 'smooth' });
+    else if (o === 'plus' || o === 'minus') { addToCart(p.id, o === 'plus' ? 1 : -1); ov.querySelector('.vpov-f').innerHTML = qtyHTML(); if (o === 'plus') toast('Agregado a tu pedido 🛒', 'ok'); }
+    else if (o === 'cart') { close(); const c = document.querySelector('[data-a=vcheckout]'); if (c) c.click(); else { st.checkout = true; st.coStep = 'cart'; rr(); } }
+  });
+  document.body.appendChild(ov);
+}
+// Fotos y videos extra en el formulario del producto
+const VMAX = 7.4;
+const vidLen = file => new Promise(res => { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+  const u = URL.createObjectURL(file); v.onloadedmetadata = () => { const d = v.duration; URL.revokeObjectURL(u); res(isFinite(d) ? d : 999); }; v.onerror = () => { URL.revokeObjectURL(u); res(-1); }; v.src = u; });
+function pmHTML() {
+  const L = st.pm || [], ni = L.filter(m => m.t === 'img').length, nv = L.filter(m => m.t === 'vid').length;
+  return `<div class="vpm" id="vpm"><b>📸 Más fotos y videos <small class="mut">(opcional)</small></b>
+    <div class="vpm-g">${L.map((m, i) => `<div class="vpm-it">${m.t === 'vid' ? `<video src="${esc(m.prev || m.u)}" muted playsinline preload="metadata"></video><span class="vpm-tag">🎬 ${m.d ? Math.round(m.d) + ' s' : 'video'}</span>` : `<img src="${esc(m.prev || m.u)}" alt="">`}<button type="button" class="vpm-x" data-a="vpmrm" data-v="${i}" aria-label="Quitar">✕</button></div>`).join('')}</div>
+    <div class="row wrap2">${ni < 5 ? '<label class="btn3 file">📷 Agregar fotos<input type="file" accept="image/*" multiple data-vpm="img"></label>' : ''}${nv < 2 ? '<label class="btn3 file">🎬 Agregar video<input type="file" accept="video/*" data-vpm="vid"></label>' : ''}</div>
+    <p class="note small">🎬 Puedes añadir <b>hasta 2 videos de máximo 7 segundos</b> cada uno, y hasta 5 fotos más. Graba el producto de cerca y con buena luz.</p></div>`;
+}
+const pmRedraw = () => { const x = $('#vpm'); if (x) x.outerHTML = pmHTML(); };
 function prodCard(p, own) {
   const q = cart.biz === st.biz.id ? cart.items[p.id] || 0 : 0;
   const off = p.old_price && +p.old_price > +p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
   const hide = st.bq.trim() && !norm(p.name + ' ' + (p.description || '') + ' ' + (p.section || '')).includes(norm(st.bq).trim());
-  return `<div class="vprod2${p.available ? '' : ' off'}" id="vp-${p.id}" data-n="${esc(norm(p.name + ' ' + (p.description || '') + ' ' + (p.section || '')))}"${hide ? ' hidden' : ''}><span class="vp-img">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[st.biz.category] ? CAT[st.biz.category][0] : '🛍️'}</span>`}</span>
-    <div class="vptx"><b class="vp-n">${esc(p.name)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}
+  return `<div class="vprod2${p.available ? '' : ' off'}" id="vp-${p.id}" data-n="${esc(norm(p.name + ' ' + (p.description || '') + ' ' + (p.section || '')))}"${hide ? ' hidden' : ''}><button type="button" class="vp-img" data-a="vpview" data-v="${p.id}" aria-label="Ver ${esc(p.name)}">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[st.biz.category] ? CAT[st.biz.category][0] : '🛍️'}</span>`}${mediaBadge(p)}</button>
+    <div class="vptx"><button type="button" class="vp-n linkish" data-a="vpview" data-v="${p.id}">${esc(p.name)}</button>${p.description ? `<small>${esc(p.description)}</small>` : ''}
+    <button type="button" class="vp-more" data-a="vpview" data-v="${p.id}">Ver fotos y detalles ›</button>
     <div class="vp-row"><span class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''}<span class="mut small">${bsf(p.price, rate())}</span></span>
     ${own ? '' : !p.available ? '<span class="badge x">Agotado</span>' : q ? `<div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div>` : `<button type="button" class="vadd2" data-a="vplus" data-v="${p.id}">+ Agregar</button>`}</div></div></div>`;
 }
@@ -787,6 +837,7 @@ function prodFormHTML() {
     <form id="vprod" class="card list vpform"><h2>${isNew ? 'Nuevo producto' : 'Editar producto'}</h2>
     <label class="vphoto${p.photo_url ? ' has' : ''}"><input name="photo" type="file" accept="image/*"><img id="vphprev" src="${esc(p.photo_url || '')}" alt=""${p.photo_url ? '' : ' hidden'}>
       <span class="vph-ph"><b aria-hidden="true">📷</b>Toca aquí para tomar o elegir la foto</span><span class="vph-ch">📷 Cambiar foto</span></label>
+    ${pmHTML()}
     <label>Nombre del producto<input name="name" required minlength="2" maxlength="80" value="${esc(p.name)}" placeholder="Ej. Hamburguesa doble"></label>
     <label>Precio<span class="vprin"><b aria-hidden="true">$</b><input name="price" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${p.price ?? ''}" placeholder="0.00"></span><small class="mut" id="vpbs">${p.price ? '≈ ' + bsf(p.price, rate()) : 'En dólares. Te mostramos cuánto es en bolívares.'}</small></label>
     <details class="vmore"${more ? ' open' : ''}><summary>Más opciones <small>(oferta, sección, descripción)</small></summary>
@@ -991,6 +1042,27 @@ panel.addEventListener('change', async e => {
     } catch (err) { toastErr(err); }
     return;
   }
+  if (el.dataset.vpm) {
+    const files = [...(el.files || [])]; el.value = ''; if (!files.length) return;
+    st.pm = st.pm || [];
+    if (el.dataset.vpm === 'img') {
+      for (const f of files) {
+        if (st.pm.filter(m => m.t === 'img').length >= 5) { toast('Máximo 5 fotos extra.'); break; }
+        if (!/^image\//.test(f.type)) { toast('Eso no es una foto.', 'err'); continue; }
+        const blob = await toJpeg(f, 1400, false); st.pm.push({ t: 'img', blob, prev: URL.createObjectURL(blob) });
+      }
+    } else {
+      const f = files[0];
+      if (st.pm.filter(m => m.t === 'vid').length >= 2) { toast('Máximo 2 videos.'); return; }
+      if (!/^video\//.test(f.type)) { toast('Elige un video.', 'err'); return; }
+      const d = await vidLen(f);
+      if (d < 0) { toast('No pudimos leer ese video. Prueba con otro.', 'err'); return; }
+      if (d > VMAX) { toast(`El video dura ${Math.round(d)} segundos. El máximo es 7 segundos: recórtalo y vuelve a subirlo.`, 'err'); return; }
+      if (f.size > 20 * 1048576) { toast('El video pesa mucho (máx. 20 MB). Grábalo en menor calidad.', 'err'); return; }
+      st.pm.push({ t: 'vid', blob: f, d, prev: URL.createObjectURL(f) });
+    }
+    sfx('tap'); pmRedraw(); return;
+  }
   if (el.name === 'photo' && el.closest('#vprod')) {
     const file = el.files && el.files[0], img = $('#vphprev'); if (!file || !img) return;
     if (!/^image\//.test(file.type)) { toast('Elige una foto (JPG, PNG o WebP).', 'err'); el.value = ''; return; }
@@ -1121,8 +1193,11 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { sfx('ok'); toast(s === 'listo' || s === 'en_camino' ? (st.mOrders.find(o => o.id === +id) || {}).fulfillment === 'delivery' ? 'Listo. Avisamos a los conductores VillaGo.' : 'Le avisamos al cliente.' : 'Pedido actualizado.', 'ok'); }
     await loadMineTab(); rr();
   }
-  else if (a === 'vpedit') { st.editP = v ? +v : null; st.confirm = null; rr.fresh = true; goTop(); rr(); }
-  else if (a === 'vpnew') { const was = st.mTab; st.mTab = 'products'; st.editP = 'new'; st.tab = 'mine'; rr.fresh = true; goTop(); rr(); if (was !== 'products' && was !== 'home') { await loadMineTab(); rr(); } }
+  else if (a === 'vpview') { openProd(+v); }
+  else if (a === 'vpmrm') { const m = (st.pm || [])[+v]; if (m) { if (m.prev) URL.revokeObjectURL(m.prev); st.pm.splice(+v, 1); pmRedraw(); } }
+  else if (a === 'vpedit') { const ep = v && v !== 'new' ? st.mProducts.find(x => x.id === +v) : null; st.pm = ep && Array.isArray(ep.media) ? ep.media.map(m => ({ ...m })) : [];
+    st.editP = v ? (v === 'new' ? 'new' : +v) : null; st.confirm = null; rr.fresh = true; goTop(); rr(); }
+  else if (a === 'vpnew') { const was = st.mTab; st.mTab = 'products'; st.editP = 'new'; st.pm = []; st.tab = 'mine'; rr.fresh = true; goTop(); rr(); if (was !== 'products' && was !== 'home') { await loadMineTab(); rr(); } }
   else if (a === 'vpsec') { const i = panel.querySelector('#vprod [name=section]'); if (i) i.value = v; }
   else if (a === 'vmgo') {
     const [t, id] = v.split('|'); st.mTab = t; st.editP = null; rr(); await loadMineTab(); rr();
@@ -1238,11 +1313,23 @@ panel.addEventListener('submit', async e => {
       lock(true); toast(file && file.size ? 'Subiendo foto…' : 'Guardando…');
       let photo = prev ? prev.photo_url : null;
       if (file && file.size) photo = await upMedia(file, 900, true, 'p');
-      const row = { name: val('name'), price, old_price: old || null, section: val('section') || null, description: val('description') || null, photo_url: photo, available: !!F.get('available') };
+      const media = [], upNew = [];
+      for (const m of st.pm || []) {
+        if (m.u && !m.blob) { media.push({ t: m.t, u: m.u }); continue; }
+        toast(m.t === 'vid' ? 'Subiendo video…' : 'Subiendo fotos…');
+        const ext = m.t === 'vid' ? ((m.blob.type.split('/')[1] || 'mp4').replace('quicktime', 'mov')) : 'jpg';
+        const path = `${st.mine.id}/${m.t === 'vid' ? 'v' : 'g'}-${Date.now()}-${Math.round(Math.random() * 1e4)}.${ext}`;
+        const up = await sb.storage.from(MEDIA).upload(path, m.blob, { contentType: m.t === 'vid' ? (m.blob.type || 'video/mp4') : 'image/jpeg', cacheControl: '31536000' });
+        if (up.error) { lock(false); upNew.forEach(rmMedia); throw up.error; }
+        const u = sb.storage.from(MEDIA).getPublicUrl(path).data.publicUrl; upNew.push(u); media.push({ t: m.t, u });
+      }
+      const row = { name: val('name'), price, old_price: old || null, section: val('section') || null, description: val('description') || null, photo_url: photo, available: !!F.get('available'), media };
       const r = prev ? await sb.from('products').update(row).eq('id', prev.id) : await sb.from('products').insert({ ...row, business_id: st.mine.id, sort: st.mProducts.length });
       lock(false);
-      if (r.error) { if (photo && (!prev || photo !== prev.photo_url)) rmMedia(photo); throw r.error; }
+      if (r.error) { if (photo && (!prev || photo !== prev.photo_url)) rmMedia(photo); upNew.forEach(rmMedia); throw r.error; }
       if (prev && photo !== prev.photo_url) rmMedia(prev.photo_url);
+      if (prev && Array.isArray(prev.media)) prev.media.filter(m => !media.some(x => x.u === m.u)).forEach(m => rmMedia(m.u));
+      (st.pm || []).forEach(m => m.prev && URL.revokeObjectURL(m.prev)); st.pm = [];
       sfx('ok'); toast(prev ? 'Producto actualizado.' : again ? '✓ Guardado. Ahora el siguiente.' : '✓ Producto agregado a tu catálogo.', 'ok');
       st.editP = again ? 'new' : null;
       await loadMineTab(); rr.fresh = true; goTop(); rr();
