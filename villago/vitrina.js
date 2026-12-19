@@ -530,9 +530,12 @@ function checkoutHTML() {
   const store = `<div class="costore"><span class="vlogo">${logoIn(b)}</span><div><small>Tu pedido en</small><b>${esc(b.name)}</b></div></div>`;
   const summary = `<div class="cosum"><div><span>Productos (${n})</span><b>${fx(sub)}</b></div>
     ${st.ful === 'delivery' ? `<div><span>Delivery${q && +q.discount ? ' <small class="ok">con cupón</small>' : ''}</span><b>${dTot != null ? fx(dTot) : step === 'cart' ? '<small class="mut">Se calcula en el paso 2</small>' : '<small class="mut">Ubica la entrega</small>'}</b></div>` : '<div><span>Retiro en tienda</span><b>Gratis</b></div>'}
-    <div class="tot"><span>Total</span><b>${fx(sub + (dTot || 0))}</b></div>
-    <div class="mut"><span>En bolívares</span><span>${bsf(sub + (dTot || 0), rate())}</span></div>
-    ${st.ful === 'delivery' && dTot != null ? `<div class="mut small"><span>🏪 A la tienda (productos)</span><span>${fx(sub)}</span></div><div class="mut small"><span>🏍️ Al conductor (delivery)</span><span>${fx(dTot)}</span></div>` : ''}</div>`;
+    ${st.ful === 'delivery' && dTot != null ? `<div class="tot"><span>🏪 Le pagas a la tienda</span><b>${fx(sub)}</b></div>
+    <div class="mut"><span>En bolívares</span><span>${bsf(sub, rate())}</span></div>
+    <div class="tot"><span>🏍️ Le pagas al conductor al recibir</span><b>${fx(dTot)}</b></div>
+    <p class="note small">⚠️ Son dos pagos separados. A la tienda solo le pagas los productos; el delivery se lo pagas al conductor cuando te entregue.</p>`
+    : `<div class="tot"><span>Total</span><b>${fx(sub + (dTot || 0))}</b></div>
+    <div class="mut"><span>En bolívares</span><span>${bsf(sub + (dTot || 0), rate())}</span></div>`}</div>`;
   if (step === 'cart') {
     return `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button>${stepper}
       <div class="cohead"><h2>Tu carrito</h2><button type="button" class="linkbtn" data-a="vempty" style="color:var(--bad)">Vaciar</button></div>${store}
@@ -566,7 +569,7 @@ function checkoutHTML() {
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
     ${summary}
-    <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido · ${fx(sub + (dTot || 0))}</button>
+    <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>
     <p class="mut small">El negocio confirma tu pedido. ${st.ful === 'delivery' ? 'Cuando esté listo, un conductor VillaGo lo recoge y te lo lleva.' : 'Te avisamos cuando esté listo.'}</p>`;
   return h;
 }
@@ -675,7 +678,7 @@ function payHTML(o, b) {
   return `<div class="vpay"><h3>💸 Paga en 3 pasitos</h3>
     ${o.pay_status === 'rechazado' ? `<p class="bad small">❌ ${shop} no encontró tu pago: ${esc(o.pay_note || 'revisa la captura')}. Envíalo otra vez.</p>` : ''}
     ${o.status === 'nuevo' ? '<p class="mut small">💡 Puedes pagar ya, o esperar a que la tienda confirme que tiene tu pedido.</p>' : ''}
-    <div class="vstep"><span class="vn">1</span><div><b>Paga ${fx(o.subtotal)}${zelle ? '' : ' (' + bsf(o.subtotal, o.bs_rate) + ')'}</b><p class="mut small">Toca los datos para copiarlos y paga desde tu banco.</p>
+    <div class="vstep"><span class="vn">1</span><div><b>Paga ${fx(o.subtotal)}${zelle ? '' : ' (' + bsf(o.subtotal, o.bs_rate) + ')'}</b><p class="mut small">Toca los datos para copiarlos y paga desde tu banco.</p>${o.fulfillment === 'delivery' ? '<p class="note small">⚠️ Paga <b>solo los productos</b>. El delivery <b>no</b> va aquí: se lo pagas al conductor cuando te entregue.</p>' : ''}
       ${pm ? pmBox(`Pago Móvil de ${shop}`, pm, o.subtotal, o.bs_rate) : zelleBox(`Zelle de ${shop}`, zl, o.subtotal)}</div></div>
     <div class="vstep"><span class="vn">2</span><div><b>Toma una captura del pago</b><p class="mut small">La foto de la pantalla donde dice que el pago salió bien.</p>
       ${pr ? `<button type="button" class="vproofp" data-a="vproofl" data-v="${o.id}"><img src="${pr.url}" alt="Tu captura"></button>` : ''}
@@ -705,7 +708,7 @@ function bizPayHTML(o) {
   if (o.pay_status === 'reportado') return `<div class="vpay hot"><b>💸 El cliente dice que ya te pagó ${fx(o.subtotal)}</b>
     <p class="small">Por ${how}${o.pay_ref ? ` · Ref <b>${esc(o.pay_ref)}</b>` : ''}${o.pay_holder ? ` · Titular <b>${esc(o.pay_holder)}</b>` : ''}</p>
     <button type="button" class="btn3 vbig" data-a="vproofv" data-v="${o.id}">🖼️ Ver la captura</button>
-    <p class="mut small">Revisa en tu banco que el pago llegó y toca un botón:</p>
+    <p class="mut small">Revisa en tu banco que el pago llegó y toca un botón:</p>${o.fulfillment === 'delivery' ? `<p class="note small">El cliente solo debía pagarte los productos (${fx(o.subtotal)}). Si te pagó también el delivery, entrégale esa diferencia al conductor cuando venga por el pedido y dile que el cliente ya lo pagó.</p>` : ''}
     <div class="row wrap2"><button type="button" class="btn" data-a="vpayok" data-v="${o.id}">✅ Sí, me llegó</button><button type="button" class="btn3 danger" data-a="vpayno" data-v="${o.id}">${st.confirm === 'pn' + o.id ? '¿Seguro? No llegó' : '❌ No me llegó'}</button></div></div>`;
   return OPEN.includes(o.status) ? `<p class="mut small">⏳ Esperando que el cliente pague por ${how} y mande la captura. Te avisamos.</p>` : '';
 }
