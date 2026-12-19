@@ -50,6 +50,7 @@ function sfx(kind) {
     if (kind === 'tap') note(620, 0, 0.06, 0.035, 'sine', 480);
     else if (kind === 'ok') { note(784, 0, 0.16, 0.05, 'triangle'); note(1175, 0.09, 0.26, 0.045, 'triangle'); }
     else if (kind === 'err') { note(330, 0, 0.12, 0.05, 'sine', 300); note(247, 0.12, 0.2, 0.05, 'sine', 220); }
+    else if (kind === 'horn') { for (const at of [0, 0.5]) { note(392, at, 0.38, 0.06, 'sawtooth'); note(494, at, 0.38, 0.045, 'sawtooth'); } }
     else if (kind === 'alert') { note(880, 0, 0.12, 0.06, 'triangle'); note(1109, 0.15, 0.12, 0.06, 'triangle'); note(1319, 0.3, 0.28, 0.05, 'triangle'); }
   } catch (e) { /* sin audio */ }
 }
@@ -910,6 +911,12 @@ async function onHonk(h) {
   toast(`${s.emoji} ${who} te mandó: ${s.name}`);
   const c = $('#drvcard'); if (c) { c.classList.remove('honked'); void c.offsetWidth; c.classList.add('honked'); }
 }
+// Claxon: mientras haya alguien esperando conductor más de 1 minuto, suena cada minuto (conductor conectado y libre)
+setInterval(() => {
+  if (document.hidden || S.view !== 'd' || !S.driver || !S.driver.online || S.dTrip) return;
+  if (!(S.open || []).some(t => Date.now() - new Date(t.created_at).getTime() > 55e3)) return;
+  sfx('horn'); try { navigator.vibrate && navigator.vibrate([400, 150, 400]); } catch (e) { /* sin vibración */ }
+}, 60000);
 function buzz() { sfx('alert'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ } }
 async function loadTripDriver() {
   unsub('tdrv');
