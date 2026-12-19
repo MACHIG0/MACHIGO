@@ -12,7 +12,7 @@ Son las 8 de la noche, tienes un hambre que no ves, y no sabes quién está abie
 Y del otro lado, hay alguien con las arepas, los perros y las hamburguesas listos… esperando un cliente que no sabe que existe.
 
 **[20–30 s · GANCHO 3: "Aquí viene lo bueno"]**
-Aquí viene lo bueno: abre MachiGo y en el mapa te salen todos los sitios de comida con su 🍔. Tocas uno y ves el menú con fotos, precios en dólares y en bolívares, y si está abierto ahora.
+Aquí viene lo bueno: abre MachiGo y en el mapa te salen todos los sitios de comida con su 🍔. Tocas uno y ves el menú con fotos, sus precios y si está abierto ahora.
 
 **[30–40 s · GANCHO 4: el dueño no pierde pedidos]**
 Y si tú vendes: te suena el teléfono, "¡Pedido nuevo!". Lo aceptas, y cuando está listo, un conductor de MachiGo pasa buscándolo. Tú no tienes que buscar delivery.
@@ -28,7 +28,7 @@ Así que, si vendes comida en Machiques, monta tu menú hoy… porque son las 8 
 |---|---|---|
 | 0–10 | Reloj 8:00 PM, estómago sonando (efecto), calle de noche, buscador "comida abierta Machiques" → nada | ¿QUIÉN ESTÁ ABIERTO? 😩 |
 | 10–20 | Cocina con arepas y hamburguesas listas, teléfono del vendedor sin mensajes, grillo de fondo (efecto) | ESPERANDO CLIENTES… 🦗 |
-| 20–30 | Teléfono: mapa de MachiGo con los 🍔 de los sitios de comida → menú de una tienda con fotos, $ y Bs, "Abierto ahora" | TODO EN EL MAPA 🍔 |
+| 20–30 | Teléfono: mapa de MachiGo con los 🍔 de los sitios de comida → menú de una tienda con fotos, precios en $, "Abierto ahora" | TODO EN EL MAPA 🍔 |
 | 30–40 | Notificación "🛍️ Pedido nuevo · conductor asegurado" (ding) → Aceptar → Listo → moto llega | ¡PEDIDO NUEVO! 🔔 |
 | 40–50 | Píldoras: "💵 Te pagan directo a ti" · "0% comisión" · "1er mes GRATIS" (caja registradora) | 0% COMISIÓN · 1er MES GRATIS |
 | 50–60 | Logo MachiGo + "Vitrina MachiGo: Machiques compra contigo" → vuelve al reloj 8:00 PM del inicio | MONTA TU MENÚ HOY |
@@ -47,7 +47,7 @@ Son las 8 de la noche y alguien en Machiques tiene hambre… ¿te va a encontrar
 
 Monta tu menú en la Vitrina MachiGo:
 🍔 Tu negocio sale en el mapa con su emoji
-📸 Menú con fotos y precios en $ y Bs, y si estás abierto ahora
+📸 Menú con fotos y precios, y si estás abierto ahora
 🔔 Te llega cada pedido con notificación
 🛵 Delivery MachiGo: un conductor pasa a buscar el pedido (sujeto a disponibilidad de conductores)
 💵 El cliente te paga directo a ti. 0% comisión por tus ventas
