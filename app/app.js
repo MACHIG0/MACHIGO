@@ -462,7 +462,9 @@ function estPrice(v, km) {
   const f = S.fares.find(x => x.vehicle_type === v), st = S.settings || {};
   // envío en moto: tarifa propia por km, sin recargo nocturno
   if (v === 'moto' && S.svc === 'envio' && st.envio_moto_per_km != null) return Math.max(+st.envio_moto_min || 0, +st.envio_moto_base + +st.envio_moto_per_km * km);
-  return f ? Math.max(+f.minimum, +f.base + +f.per_km * km) * (1 + nightPct() / 100) : null;
+  if (!f) return null;
+  const far = f.far_km != null && f.far_per_km != null && km > +f.far_km;
+  return Math.max(+f.minimum, far ? +f.base + +f.per_km * +f.far_km + +f.far_per_km * (km - +f.far_km) : +f.base + +f.per_km * km) * (1 + nightPct() / 100);
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
@@ -2349,7 +2351,9 @@ function aHTML() {
     h += `<form id="ffare" class="card"><h2>Tarifas</h2>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
       <div class="grid3"><label>Base $<input name="${f.vehicle_type}_base" type="number" step="0.05" min="0" value="${f.base}"></label>
       <label>Por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.05" min="0" value="${f.per_km}"></label>
-      <label>Mínimo $<input name="${f.vehicle_type}_minimum" type="number" step="0.05" min="0" value="${f.minimum}"></label></div>`).join('')}
+      <label>Mínimo $<input name="${f.vehicle_type}_minimum" type="number" step="0.05" min="0" value="${f.minimum}"></label></div>
+      <div class="grid2"><label>Viaje largo desde (km)<input name="${f.vehicle_type}_far_km" type="number" step="0.5" min="0" placeholder="No aplica" value="${f.far_km ?? ''}"></label>
+      <label>Por km después $<input name="${f.vehicle_type}_far_per_km" type="number" step="0.05" min="0" placeholder="No aplica" value="${f.far_per_km ?? ''}"></label></div>`).join('')}
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión MachiGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
       <p style="font-weight:700">Uniforme oficial MachiGo</p>
@@ -3005,7 +3009,7 @@ panel.addEventListener('submit', async e => {
     lock(true);
     const n = k => Math.max(0, parseFloat(F.get(k)) || 0);
     const results = await Promise.all([
-      ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
+      ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), far_km: parseFloat(F.get(x.vehicle_type + '_far_km')) > 0 ? parseFloat(F.get(x.vehicle_type + '_far_km')) : null, far_per_km: F.get(x.vehicle_type + '_far_per_km') !== '' && parseFloat(F.get(x.vehicle_type + '_far_per_km')) >= 0 ? parseFloat(F.get(x.vehicle_type + '_far_per_km')) : null, updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
         night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
