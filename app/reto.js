@@ -48,6 +48,7 @@ function card(kind) {
     ${m.dq ? '<p class="small reto-dq">Tu cuenta no participa en este reto. Si crees que es un error, escríbele a MachiGo.</p>' : `
     <div class="reto-bar" role="progressbar" aria-label="Tu avance" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(p.n, goal)}"><i style="width:${pct}%"></i></div>
     <div class="reto-f"><span><b>${p.n}</b> de ${goal} ${unit}${p.rev ? ` · ${p.rev} en revisión` : ''}</span><span>${p.pos ? `Vas <b>${p.pos}.º</b> de ${p.players}` : pre ? '¡Prepárate!' : 'Aún sin viajes válidos'}</span></div>`}
+    ${!fin && !m.dq && M.pushAsk ? M.pushAsk('Activa los avisos y cada día te contamos cómo vas en el ranking.') : ''}
     ${fin ? '<p class="small">El reto terminó. MachiGo está revisando los viajes y pronto anuncia al ganador.</p>' : ''}
     ${open ? detail(i, kind) : `<button type="button" class="reto-more" data-a="rt-open" data-v="${kind}">Ver ranking y reglas ›</button>`}
   </section>`;

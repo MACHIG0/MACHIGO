@@ -361,6 +361,25 @@ const pushRow = () => `<div class="row between"><div><p style="font-weight:600">
 const pushCard = () => `<div class="card pushcard"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
   <div><h3>Activa las notificaciones</h3><p class="mut small">Te avisamos de cada pedido nuevo aunque tengas el teléfono bloqueado o la app cerrada.${isIOS && !standalone() ? ' En iPhone, primero agrega MachiGo a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : ''}</p></div></div>
   <button type="button" class="btn" data-a="push">Activar notificaciones</button></div>`;
+// Tarjeta suave para pedir los avisos o instalar la app (inicio, ruleta y reto)
+let instEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (S.view === 'h') renderPanel(); });
+addEventListener('appinstalled', () => { instEv = null; localStorage.setItem('mg_installed', '1'); if (S.view === 'h') renderPanel(); });
+const snoozed = k => Number(localStorage.getItem('mg_snz_' + k) || 0) > Date.now();
+const pushAskable = () => !!S.session && !S.pushOn && pushOk() && Notification.permission === 'default';
+const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="small">🔔 ${txt}</p><button type="button" class="btn2" data-a="push">Activar notificaciones</button></div>` : '';
+const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+function nudgeCard() {
+  const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos', 'Te avisamos cuando llegue tu conductor, cuando tengas tu giro gratis de la ruleta y cómo vas en el Reto MachiGo.',
+    '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
+  if (standalone() || snoozed('inst') || localStorage.getItem('mg_installed')) return '';
+  if (instEv) return card('📲', 'Instala MachiGo', 'Queda como una app en tu teléfono: la abres de un toque, sin buscarla en el navegador. Casi no ocupa espacio.',
+    '<button type="button" class="btn" data-a="install" style="flex:1.4">Instalar</button><button type="button" class="btn3" data-a="snz" data-v="inst">Ahora no</button>');
+  if (isIOS) return card('📲', 'Pon MachiGo en tu iPhone', `Toca ${SHARE_IOS} <b>Compartir</b> abajo y luego <b>«Agregar a inicio»</b>. Así se abre como una app y te pueden llegar los avisos.`,
+    '<button type="button" class="btn3" data-a="snz" data-v="inst">Listo</button>');
+  return '';
+}
 // Atención al cliente por Telegram (el usuario se configura en Admin → Negocios)
 const TG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.2z"/></svg>';
 const tgUrl = () => S.settings && S.settings.mg_telegram ? 'https://t.me/' + S.settings.mg_telegram : null;
@@ -1387,6 +1406,7 @@ function homeHTML() {
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
+    ${nudgeCard()}
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     <div class="hcard go">
       <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
@@ -2667,6 +2687,13 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'push') enablePush('ask');
+  else if (a === 'snz') { localStorage.setItem('mg_snz_' + v, String(Date.now() + (v === 'push' ? 3 : 7) * 864e5)); renderPanel(); }
+  else if (a === 'install') {
+    if (!instEv) return;
+    instEv.prompt(); const r = await instEv.userChoice.catch(() => null); instEv = null;
+    if (r && r.outcome === 'accepted') { localStorage.setItem('mg_installed', '1'); toast('¡Listo! Busca el ícono de MachiGo en tu pantalla de inicio.', 'ok'); }
+    renderPanel();
+  }
   else if (a === 'delask' || a === 'delno') { S.delAsk = a === 'delask'; renderAccount(); }
   else if (a === 'delok') {
     if (String(($('#delw') || {}).value || '').trim().toUpperCase() !== 'ELIMINAR') { toast('Escribe ELIMINAR para confirmar.', 'err'); return; }
@@ -3142,8 +3169,8 @@ setNet();
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC }) : null;
-const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote }) : null;
-const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render }) : null;
+const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
+const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();

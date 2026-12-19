@@ -149,7 +149,7 @@ function html() {
       ${list.length ? `<div class="wheel"><div class="wptr" aria-hidden="true"></div><div class="wrot" id="grot" style="transform:rotate(${g.rot}deg)">${wheelSVG(list)}</div>
       <button type="button" class="whub" data-a="mgspin" ${canSpin() && !g.spinning ? '' : 'disabled'} aria-label="Girar la ruleta"><img src="icons/icon.svg" alt=""></button></div>
       <p class="sr">Premios posibles: ${list.map(p => esc(p.label)).join(', ')}.</p>${spinState}` : '<p class="mut">La ruleta vuelve pronto.</p>'}
-      <div id="gres" aria-live="polite">${resHTML()}</div></section>
+      <div id="gres" aria-live="polite">${resHTML()}</div>${M.pushAsk ? M.pushAsk('¿Te avisamos cuando tengas tu próximo giro gratis? Así no pierdes tu racha.') : ''}</section>
     <section class="card" id="gpts" aria-labelledby="gpt"><div class="row between"><h3 id="gpt">⭐ MachiPuntos</h3><b class="gbig">${pts(r.points)}</b></div>
       ${top ? `<div class="prog"><div class="row between small"><span>${next ? `Te faltan <b>${pts(next.cost - r.points)} puntos</b> para <b>${esc(next.title)}</b>` : '¡Ya puedes canjear cualquier premio!'}</span><span class="mut">${pts(r.points)}/${pts(top.cost)}</span></div><i style="--p:${pct}%"></i></div>` : ''}
       <div class="streak${r.streak_active ? ' on' : ''}"><div><b>${r.streak_active ? '🔥 ¡Racha activa!' : '🔥 Activa tu racha'}</b>
