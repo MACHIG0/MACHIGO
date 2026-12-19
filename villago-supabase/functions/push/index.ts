@@ -144,7 +144,8 @@ Deno.serve(async (req) => {
     // Claxon (cada minuto mientras sigue esperando): a todos los conductores libres; de noche (10 pm a 6 am) solo a los conectados
     const hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Caracas', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     const q = db.from('drivers').select('id').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
-    const { data: drivers } = await (body.again && hr >= 6 && hr < 22 ? q : q.eq('online', true));
+    // Si el pasajero eligió a un conductor por su QR, solo se le avisa a él (aunque esté desconectado)
+    const { data: drivers } = await (t.requested_driver ? q.eq('id', t.requested_driver) : body.again && hr >= 6 && hr < 22 ? q : q.eq('online', true));
     let ids = (drivers ?? []).map(d => d.id);
     if (body.again && ids.length) {
       const { data: busy } = await db.from('trips').select('driver_id').in('status', ['aceptado', 'llego', 'en_viaje']).in('driver_id', ids);
@@ -162,7 +163,7 @@ Deno.serve(async (req) => {
       }, 60));
     }
     return json(await send(subs ?? [], {
-      title: env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
+      title: t.requested_driver ? '🎯 Un pasajero te eligió por tu QR' : env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
       body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
       tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip'
     }));

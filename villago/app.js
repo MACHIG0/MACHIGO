@@ -473,6 +473,8 @@ function estPrice(v, km, out) {
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
 /* ================= Estado ================= */
+// QR del conductor: ?c=<id> elige a ese conductor (se guarda para después del inicio de sesión)
+try { const c = new URLSearchParams(location.search).get('c'); if (/^[0-9a-f-]{36}$/i.test(c || '')) localStorage.setItem('vg_pickdrv', c); } catch (e) { /* sin almacenamiento */ }
 const S = {
   session: null, recovery: false, authMode: 'login', busy: false,
   profile: null, driver: null, fares: [], settings: null, view: 'h',
@@ -818,10 +820,12 @@ async function loadAll() {
   sb.rpc('my_influencer').then(({ data }) => { S.infl = data || null; if (S.view === 'u' || S.view === 'h') render(); });
   sb.rpc('my_influencer_app').then(({ data }) => { S.inflApp = data || null; if (S.view === 'u' || S.view === 'h') render(); });
   enablePush('silent');
+  const pk = localStorage.getItem('vg_pickdrv');
+  if (pk) { const r = await sb.rpc('driver_card', { p_driver: pk }); if (r.data && r.data.id !== uid()) { S.pickD = r.data; S.veh = r.data.vehicle_type; S.svc = 'viaje'; } else localStorage.removeItem('vg_pickdrv'); }
   const qv = new URLSearchParams(location.search).get('v');
   const adm = isStaff();
   if (qv === 'a' && adm) S.aTab = 'live';
-  S.view = qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
+  S.view = S.pickD && !qv ? 'p' : qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
   if (G) G.checkin();
   await enterView();
   if (G) setTimeout(() => G.promo(), 600);
@@ -1150,11 +1154,13 @@ async function pedir() {
     p_service: S.svc, p_pkg_kind: env ? S.pkgKind : null, p_pkg_desc: env ? S.pkgDesc.trim() : null,
     p_recipient_name: env ? S.rcpName.trim() || null : null, p_recipient_phone: env ? S.rcpPhone.trim() || null : null,
     p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null,
-    p_origin_note: (S.onote || '').trim() || null, p_dest_note: (S.dnote || '').trim() || null
+    p_origin_note: (S.onote || '').trim() || null, p_dest_note: (S.dnote || '').trim() || null,
+    p_driver: pickOn() ? S.pickD.id : null
   });
   S.busy = false;
   if (error) { toastErr(error); const cs = await sb.rpc('my_cancel_status'); if (cs.data) S.cst = cs.data; renderPanel(); return; }
   sfx('ok');
+  if (data.requested_driver) S.pickWait = S.pickD; S.pickD = null; try { localStorage.removeItem('vg_pickdrv'); } catch (e) { /* nada */ }
   S.skew = Date.now() - Date.parse(data.created_at); S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
   rememberNote(S.origin, S.onote); rememberNote(S.dest, S.dnote);
   S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = ''; S.onote = ''; S.dnote = ''; S._onote = ''; S._dnote = '';
@@ -1250,6 +1256,11 @@ function pHTML() {
     const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
     let h = `<div class="pad trkpad"><div class="live" role="status">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : '<span class="livedot" aria-hidden="true"></span>'}<div><b>${t.status === 'buscando' ? head[0] : 'Seguimiento en vivo'}</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${t.status === 'buscando' ? head[1] : head[0]}</small></div></div>
       <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`;
+    if (t.status === 'buscando' && t.requested_driver) {
+      const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
+      h += `<div class="pickd wait">${w ? `<span class="av" aria-hidden="true">${avatarIn(w)}</span>` : ''}<div><small>🎯 Elegiste a este conductor por su QR</small><b>Esperando a que ${esc(w ? first(w.full_name) : 'tu conductor')} acepte…</b><span>Si no responde, pásale el viaje a todos los conductores.</span></div></div>
+        <button type="button" class="btn3" data-a="release" data-v="${t.id}">Pedir a cualquier conductor</button>`;
+    }
     if (d && p) {
       h += `<div class="dcard2" id="drvcard"><span class="av" aria-hidden="true">${avatarIn(p)}</span>
         <div class="dc-t"><b class="dc-n">${esc(p.full_name)}</b><p class="dc-s">${isEnv(t) ? 'Repartidor' : 'Conductor'} · ${esc(d.vehicle_desc)}</p>
@@ -1305,6 +1316,7 @@ function pHTML() {
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
     <details class="pmore"${S.notes ? ' open' : ''}><summary>📝 Nota para el ${env ? 'repartidor' : 'conductor'} <small>(opcional)</small></summary><label class="sr">Nota<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label></details>
+    ${S.pickD && S.svc === 'viaje' ? pickHTML() : ''}
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, outV) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
@@ -1708,6 +1720,53 @@ function uniCard(d) {
     <div class="prog"><div class="row between small"><span>Calificación</span><b>${u.rated ? '★ ' + u.rating.toFixed(2).replace('.', ',') : 'Sin calificaciones'} / ${String(u.minR).replace('.', ',')}</b></div><i style="--p:${pr}%"></i></div></div>`;
 }
 const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
+// ---- QR del conductor ----
+const pickOn = () => !!(S.pickD && S.svc === 'viaje' && S.veh === S.pickD.vehicle_type);
+function pickClear() { S.pickD = null; try { localStorage.removeItem('vg_pickdrv'); } catch (e) { /* nada */ } }
+function pickHTML() {
+  const d = S.pickD;
+  return `<div class="pickd"><span class="av" aria-hidden="true">${avatarIn(d)}</span><div><small>🎯 Conductor elegido por QR</small><b>${esc(d.full_name || 'Conductor')}</b>
+    <span>${VEH[d.vehicle_type] || ''} · ${esc(d.vehicle_desc || '')} · Placa ${esc(d.plate || '')}</span>${d.online ? '' : '<span class="bad">Ahora está desconectado; igual le avisamos.</span>'}</div>
+    <button type="button" class="linkbtn" data-a="pickx">Quitar</button></div>`;
+}
+let qrJs = null;
+const loadQRjs = () => qrJs || (qrJs = new Promise((ok, ko) => { if (window.qrcode) return ok(window.qrcode); const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => ok(window.qrcode); s.onerror = () => { qrJs = null; ko(new Error('qr')); }; document.head.appendChild(s); }));
+const imgLoad = src => new Promise(ok => { if (!src) return ok(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+const drvLink = id => `https://machig0.github.io/MACHIGO/villago/?c=${id}&ref=qr-conductor`;
+async function drvShare(id) {
+  const url = drvLink(id), text = 'Pídeme tu viaje directo en VillaGo 🏍️🚗';
+  if (navigator.share) { try { await navigator.share({ title: 'VillaGo', text, url }); } catch (e) { /* cancelado */ } return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Enlace copiado. Pégalo en WhatsApp o en tus redes.', 'ok'); }
+  catch (e) { prompt('Copia tu enlace:', url); }
+}
+async function drvPoster(id) {
+  const { data: d, error } = await sb.rpc('driver_card', { p_driver: id }); if (error || !d) throw new Error('conductor');
+  const qr = await loadQRjs(); const q = qr(0, 'H'); q.addData(drvLink(d.id)); q.make();
+  const W = 1240, H = 1748, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const sans = 'Inter, "Segoe UI", Roboto, system-ui, sans-serif';
+  const g = x.createRadialGradient(W / 2, H * .4, 80, W / 2, H * .45, 1100); g.addColorStop(0, '#1366B8'); g.addColorStop(.55, '#0B4A8B'); g.addColorStop(1, '#062A52');
+  x.fillStyle = g; x.fillRect(0, 0, W, H); x.textAlign = 'center';
+  x.fillStyle = '#FF8A1F'; x.font = `900 96px ${sans}`; x.fillText('¿Necesitas un viaje?', W / 2, 150);
+  x.fillStyle = '#EAF3FF'; x.font = `600 50px ${sans}`; x.fillText('Escanéame y pídemelo desde VillaGo', W / 2, 230);
+  // foto + nombre
+  const av = await imgLoad(d.avatar_url), R = 120, cy = 400;
+  x.save(); x.beginPath(); x.arc(W / 2, cy, R + 10, 0, 7); x.fillStyle = '#FF8A1F'; x.fill(); x.beginPath(); x.arc(W / 2, cy, R, 0, 7); x.fillStyle = '#062A52'; x.fill(); x.clip();
+  if (av) { const s = Math.max(2 * R / av.width, 2 * R / av.height); x.drawImage(av, W / 2 - av.width * s / 2, cy - av.height * s / 2, av.width * s, av.height * s); }
+  else { x.fillStyle = '#fff'; x.font = `800 96px ${sans}`; x.textBaseline = 'middle'; x.fillText(initials(d.full_name), W / 2, cy + 4); x.textBaseline = 'alphabetic'; }
+  x.restore();
+  x.fillStyle = '#fff'; x.font = `800 70px ${sans}`; x.fillText(d.full_name || 'Conductor', W / 2, cy + R + 100);
+  x.fillStyle = '#BFDBFE'; x.font = `600 44px ${sans}`; x.fillText(`${VEH[d.vehicle_type] || ''} · ${d.vehicle_desc || ''} · Placa ${d.plate || ''}`, W / 2, cy + R + 165);
+  // QR
+  const n = q.getModuleCount(), box = 720, top = 760, bx = (W - box) / 2;
+  x.fillStyle = '#FF8A1F'; x.beginPath(); x.roundRect(bx - 22, top - 22, box + 44, box + 44, 56); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.roundRect(bx, top, box, box, 40); x.fill();
+  const pad = 46, cell = (box - pad * 2) / n; x.fillStyle = '#062A52';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(bx + pad + k * cell, top + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+  x.fillStyle = '#EAF3FF'; x.font = `700 46px ${sans}`; x.fillText("Abre la cámara · escanea · pide tu viaje", W / 2, top + box + 96);
+  x.fillStyle = '#FF8A1F'; x.font = `900 62px ${sans}`; x.fillText('VillaGo', W / 2, H - 70);
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `qr-${(first(d.full_name) || 'conductor').toLowerCase()}-${(d.plate || '').toLowerCase()}.png`; a.click();
+  toast(d.vehicle_type === 'moto' ? 'QR descargado. Imprímelo y pégalo en tu moto o tu casco.' : 'QR descargado. Imprímelo y pégalo en el carro.', 'ok');
+}
 function dHTML() {
   const d = S.driver;
   if (!d) return `<div class="pad"><div><h2>Maneja con VillaGo</h2><p class="mut">Regístrate como conductor o repartidor. Revisamos tus datos y te avisamos cuando estés aprobado.</p></div>
@@ -1736,7 +1795,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += actCard() + profileCard(d) + debtCard(d) + uniCard(d);
+  if (!S.dTrip) h += actCard() + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -1760,11 +1819,12 @@ function dHTML() {
     h += `<h3>Solicitudes esperando (${S.open.length})</h3>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
-      return `<div class="it"><div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
+      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? '<p class="pickme">🎯 Este pasajero te eligió por tu QR</p>' : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
         ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y VillaGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
-        <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button></div>`; }).join('')}</div>`
+        <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button>
+        ${t.requested_driver === uid() ? `<button type="button" class="btn3" data-a="release" data-v="${t.id}">No puedo, pásalo a otros conductores</button>` : ''}</div>`; }).join('')}</div>`
       : '<div class="card row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div>';
   }
   h += helpCard();
@@ -2146,6 +2206,7 @@ function aHTML() {
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
         ${(adm || d.id !== uid()) && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
+        ${d.status === 'aprobado' ? `<button type="button" class="btn3" data-a="drvqr" data-v="${d.id}">📲 Descargar QR</button>` : ''}
         ${d.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
   } else if (S.aTab === 'places') {
     const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Esquina', 'Punto de referencia', 'Lugar'];
@@ -2429,7 +2490,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'theme') { setTheme(v); renderAccount(); }
   else if (a === 'gps') useGps(true);
   else if (a === 'pick') { S.pick = v; renderPanel(); }
-  else if (a === 'veh') { if (v === 'moto' && !motoOk(S.origin, S.dest)) { toast(NOMOTO); return; } S.veh = v; renderPanel(); requote(); }
+  else if (a === 'veh') { if (v === 'moto' && !motoOk(S.origin, S.dest)) { toast(NOMOTO); return; } if (S.pickD && v !== S.pickD.vehicle_type) { toast('Cambiaste de vehículo: el viaje irá a cualquier conductor.'); pickClear(); } S.veh = v; renderPanel(); requote(); }
   else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); requote(); }
   else if (a === 'qclear') {
     if (v === 'o') { S.oref = ''; S.oauto = false; } else { S.dref = ''; S.dauto = false; S.dest = null; S.quote = null; S.pick = 'dest'; if (map) setMarker('d', null); }
@@ -2564,6 +2625,15 @@ panel.addEventListener('click', async e => {
   // conductor
   else if (a === 'online') toggleOnline();
   else if (a === 'dreload') loadDriverView();
+  else if (a === 'pickx') { pickClear(); toast('Listo: el viaje irá a cualquier conductor.'); renderPanel(); }
+  else if (a === 'release') {
+    b.disabled = true; const { error } = await sb.rpc('release_trip', { p_trip: +v });
+    if (error) { toastErr(error); b.disabled = false; return; }
+    toast(S.view === 'd' ? 'Listo, se lo pasamos a otros conductores.' : 'Listo: ahora lo ven todos los conductores.', 'ok');
+    if (S.trip && S.trip.id === +v) { S.trip.requested_driver = null; render(); } else { S.open = S.open.filter(x => x.id !== +v); render(); }
+  }
+  else if (a === 'drvshare') drvShare(v);
+  else if (a === 'drvqr') { b.disabled = true; try { await drvPoster(v); } catch (err) { toast('No se pudo crear el QR. Intenta de nuevo.', 'err'); } b.disabled = false; }
   else if (a === 'accept') {
     S.busy = true; render();
     const { data, error } = await sb.rpc('accept_trip', { p_trip: +v });
