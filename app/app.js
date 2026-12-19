@@ -561,9 +561,9 @@ const BASES = {
   calles: streetLayer,
   sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, crossOrigin: true, attribution: '&copy; Esri, Maxar · &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' })
 };
-let baseLayer = null, mapStyle = localStorage.getItem(LS_MAP) === 'sat' ? 'sat' : 'calles', showRefs = localStorage.getItem(LS_MAP + '-ref') !== '0';
+let baseLayer = null, mapStyle = 'calles', showRefs = localStorage.getItem(LS_MAP + '-ref') !== '0';
 function setBase(st) {
-  mapStyle = st; localStorage.setItem(LS_MAP, st);
+  mapStyle = st;
   if (baseLayer) map.removeLayer(baseLayer);
   baseLayer = BASES[st]().addTo(map); if (baseLayer.bringToBack) baseLayer.bringToBack();
   baseLayer.isVec = st === 'calles' && vecReady();
@@ -622,8 +622,46 @@ function clipSeg(x0, y0, x1, y1, xa, ya, xb, yb) {
 }
 /* Puntos de referencia y esquinas: se tocan para usarlos como recogida o destino */
 let refLayer = null, refKey = '';
+/* Negocios de la Vitrina en el mapa (logo y nombre): tocar abre la tienda o lleva hasta ahí */
+let bizList = null, bizLayer = null, bizKey = '';
+const BIZ_EMO = { comida: ['🍔', 'Comida'], ropa: ['👕', 'Ropa'], calzado: ['👟', 'Calzado'], farmacia: ['💊', 'Farmacia'], supermercado: ['🛒', 'Mercado'],
+  tecnologia: ['📱', 'Tecnología'], belleza: ['💅', 'Belleza'], hogar: ['🏠', 'Hogar'], motos: ['🏍️', 'Motos'], servicios: ['🛠️', 'Servicios'],
+  otros: ['🛍️', 'Tienda'], centro_comercial: ['🏬', 'Centro comercial'] };
+const bizCat = x => BIZ_EMO[x.category] || BIZ_EMO.otros;
+async function loadBiz() {
+  if (bizList) return; bizList = [];
+  const { data } = await sb.from('businesses').select('id, name, lat, lng, category').eq('status', 'activo').not('lat', 'is', null).limit(500);
+  bizList = (data || []).filter(b => b.lat != null && b.lng != null); drawBiz(true);
+}
+function drawBiz(force) {
+  if (!map) return;
+  const on = S.view === 'p' && !S.trip && !S.done, z = map.getZoom();
+  if (on && !bizList) { loadBiz(); return; }
+  const key = on + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + (bizList || []).length;
+  if (!force && key === bizKey) return; bizKey = key;
+  if (bizLayer) { map.removeLayer(bizLayer); bizLayer = null; }
+  if (!on || z < 15) return;
+  const b = map.getBounds().pad(0.05), out = bizList.filter(x => b.contains([x.lat, x.lng])).slice(0, 60);
+  bizLayer = L.layerGroup(out.map(x => {
+    const m = L.marker([x.lat, x.lng], { keyboard: false, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+      html: `<div class="bmk${z >= 16 ? ' lbl' : ''}"><span>${bizCat(x)[0]}</span><b>${esc(x.name)}</b></div>` }) });
+    m.on('click', () => bizPopup(x)); return m;
+  })).addTo(map);
+}
+function bizPopup(x) {
+  const pop = L.popup({ closeButton: true, autoPan: true, offset: [0, -10] }).setLatLng([x.lat, x.lng]).setContent(`<div class="refpop"><b>${esc(x.name)}</b><small>${bizCat(x)[0]} ${esc(bizCat(x)[1])} · en la Vitrina</small>
+    <div class="row"><button type="button" class="btn3" data-r="v">🛍️ Ver tienda</button><button type="button" class="btn" data-r="d">Ir aquí</button></div></div>`).openOn(map);
+  const el = pop.getElement(); if (!el) return;
+  el.addEventListener('click', e => {
+    const r = e.target.closest('[data-r]'); if (!r) return;
+    map.closePopup();
+    if (r.dataset.r === 'v') { if (V && V.route('n' + x.id)) goView('v'); return; }
+    S.dest = [x.lat, x.lng]; S.dref = x.name; S.dauto = false; S.pick = 'none'; renderPanel(); requote();
+  });
+}
 function drawRefs(force) {
   if (!map) return;
+  drawBiz(force);
   const on = showRefs && S.view === 'p' && !S.trip && !S.done, z = map.getZoom();
   const key = on + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + (S.places || []).length + '|' + myPts().length;
   if (!force && key === refKey) return; refKey = key;

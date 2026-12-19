@@ -1000,3 +1000,9 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .pbar{height:12px;border-radius:999px;background:var(--soft);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
 .pbar i{display:block;height:100%;min-width:6px;border-radius:inherit;background:linear-gradient(90deg,var(--pri),#10B981)}
 .vpush{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+
+.bmk{position:relative;width:30px;height:30px}
+.bmk span{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #E8710A;box-shadow:0 1px 5px rgba(0,0,0,.35);overflow:hidden;font-size:17px;line-height:1}
+.bmk img{width:100%;height:100%;object-fit:cover}
+.bmk b{display:none;position:absolute;left:34px;top:6px;white-space:nowrap;color:#B3530A;font-size:12px;font-weight:800;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.bmk.lbl b{display:block}
