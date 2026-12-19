@@ -63,6 +63,13 @@ Deno.serve(async (req) => {
   if (!cfg.vapid_private) return json({ error: 'sin claves' }, 500);
   webpush.setVapidDetails('https://machig0.github.io/MACHIGO/villago/', cfg.vapid_public, cfg.vapid_private);
 
+  // Actividad de conductores (avisos, bajas y «¡Conéctate hoy!»): el texto lo arma la base de datos
+  if (body.event === 'drv_activity') {
+    if (!body.user || !body.title) return json({ error: 'datos' }, 400);
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', body.user);
+    return json(await send(subs ?? [], { title: String(body.title).slice(0, 120), body: String(body.body ?? '').slice(0, 300), tag: String(body.tag ?? 'act'), url: './?v=d', kind: 'status' }, 43200));
+  }
+
   // Pedidos de la Vitrina
   if (['order_new', 'order_status', 'order_late', 'order_paid', 'order_pay', 'order_ready'].includes(body.event)) {
     const { data: o } = await db.from('orders').select('*, businesses(name, owner_id)').eq('id', body.order).single();
@@ -134,12 +141,26 @@ Deno.serve(async (req) => {
 
   if (body.event === 'new_trip') {
     if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
-    const { data: drivers } = await db.from('drivers').select('id').eq('online', true).eq('status', 'aprobado')
-      .eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
-    const ids = (drivers ?? []).map(d => d.id);
+    // Claxon (cada minuto mientras sigue esperando): a todos los conductores libres; de noche (10 pm a 6 am) solo a los conectados
+    const hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Caracas', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    const q = db.from('drivers').select('id').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
+    const { data: drivers } = await (body.again && hr >= 6 && hr < 22 ? q : q.eq('online', true));
+    let ids = (drivers ?? []).map(d => d.id);
+    if (body.again && ids.length) {
+      const { data: busy } = await db.from('trips').select('driver_id').in('status', ['aceptado', 'llego', 'en_viaje']).in('driver_id', ids);
+      const b = new Set((busy ?? []).map(x => x.driver_id)); ids = ids.filter(id => !b.has(id));
+    }
     if (!ids.length) return json({ ok: true, sent: 0 });
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids);
     const gain = Number(t.total) - Number(t.commission);
+    if (body.again) {
+      const mins = Math.max(1, Math.round((Date.now() - new Date(t.created_at).getTime()) / 60000));
+      return json(await send(subs ?? [], {
+        title: env ? '📯 ¡Un envío sigue esperando conductor!' : '📯 ¡Un pasajero sigue esperando!',
+        body: `Lleva ${mins} min esperando · ${VEH[t.vehicle_type]} · ${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+        tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip', horn: true
+      }, 60));
+    }
     return json(await send(subs ?? [], {
       title: env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
       body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
