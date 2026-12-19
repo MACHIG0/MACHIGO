@@ -769,7 +769,7 @@ function infoHTML() {
     <div class="chips"><button type="button" class="chip" data-a="vhpre" data-v="0123456">Todos los días</button><button type="button" class="chip" data-a="vhpre" data-v="123456">Lunes a sábado</button><button type="button" class="chip" data-a="vhpre" data-v="12345">Lunes a viernes</button></div>
     <div class="chips">${DAYS.map((d, i) => `<label class="chip vday"><input type="checkbox" name="d${i}" ${days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
     <div class="grid2"><label>Abre<input name="o" type="time" value="${esc(h.o || '08:00')}"></label><label>Cierra<input name="c" type="time" value="${esc(h.c || '18:00')}"></label></div>
-    <label class="chk"><input type="checkbox" name="delivery" ${b.delivery ? 'checked' : ''}> Ofrezco delivery con VillaGo</label>
+    <p class="small">🏍️ El delivery siempre lo hacen los conductores de VillaGo. Los negocios no hacen delivery propio.</p>
     <label class="chk"><input type="checkbox" name="pickup" ${b.pickup ? 'checked' : ''}> El cliente puede retirar en la tienda</label>
     <button class="btn">Guardar horario</button></form></div>
     <div id="vs-pay"><form id="vinfo3" class="card list"><h3>💳 Cómo te pagan</h3>
@@ -1134,9 +1134,8 @@ panel.addEventListener('submit', async e => {
     } else if (f.id === 'vinfo2') {
       const d = [0, 1, 2, 3, 4, 5, 6].filter(i => F.get('d' + i));
       if (d.length && val('o') === val('c')) throw new Error('La hora de abrir y de cerrar no pueden ser iguales.');
-      if (!F.get('delivery') && !F.get('pickup')) throw new Error('Marca al menos una: delivery o retiro en la tienda.');
       lock(true);
-      const ok = await bizUpdate({ hours: d.length ? { d, o: val('o'), c: val('c') } : {}, delivery: !!F.get('delivery'), pickup: !!F.get('pickup') }, 'Horario guardado.');
+      const ok = await bizUpdate({ hours: d.length ? { d, o: val('o'), c: val('c') } : {}, delivery: true, pickup: !!F.get('pickup') }, 'Horario guardado.');
       lock(false);
       if (ok && st.mine.delivery && st.mine.lat == null) toast('Ojo: falta marcar tu ubicación para que funcione el delivery.', 'err');
     } else if (f.id === 'vinfo3') {
