@@ -583,7 +583,8 @@ function checkoutHTML() {
   const summary = `<div class="cosum"><div><span>Productos (${n})</span><b>${fx(sub)}</b></div>
     ${st.ful === 'delivery' ? `<div><span>Delivery${q && +q.discount ? ' <small class="ok">con cupón</small>' : ''}</span><b>${dTot != null ? fx(dTot) : step === 'cart' ? '<small class="mut">Se calcula en el paso 2</small>' : '<small class="mut">Ubica la entrega</small>'}</b></div>` : '<div><span>Retiro en tienda</span><b>Gratis</b></div>'}
     <div class="tot"><span>Total</span><b>${fx(sub + (dTot || 0))}</b></div>
-    <div class="mut"><span>En bolívares</span><span>${bsf(sub + (dTot || 0), rate())}</span></div></div>`;
+    <div class="mut"><span>En bolívares</span><span>${bsf(sub + (dTot || 0), rate())}</span></div>
+    ${st.ful === 'delivery' && dTot != null ? `<div class="mut small"><span>🏪 A la tienda (productos)</span><span>${fx(sub)}</span></div><div class="mut small"><span>🏍️ Al conductor (delivery)</span><span>${fx(dTot)}</span></div>` : ''}</div>`;
   if (step === 'cart') {
     return `<button type="button" class="linkbtn" data-a="vnocheck">← Seguir comprando</button>${stepper}
       <div class="cohead"><h2>Tu carrito</h2><button type="button" class="linkbtn" data-a="vempty" style="color:var(--bad)">Vaciar</button></div>${store}
@@ -867,7 +868,7 @@ function inboxHTML() {
     if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'aceptado' && del) btns = `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|listo">🏍️ Está listo · pedir MachiGo</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? 'Está listo · pedir MachiGo' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
-    else if (o.status === 'listo') btns = del ? `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|en_camino">🏍️ Pedir conductor MachiGo</button>` : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`;
+    else if (o.status === 'listo') btns = del ? `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|en_camino">🏍️ Pedir conductor MachiGo</button><p class="mut small">El delivery lo paga el cliente al conductor. Tú no pagas nada del envío.</p>` : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`;
     else if (o.status === 'en_camino') { const w = st.waitD[o.id]; btns = w && w.until > Date.now() ? `<p class="small">⏳ Esperando que <b>${esc(w.name)}</b> acepte… si no, pasa a todas las motos.</p><button type="button" class="btn3" data-a="vrel" data-v="${o.id}">Avisar a todos ya</button>` : '<p class="ok small">Le avisamos a los conductores MachiGo. Cuando uno acepte va por el pedido; se marca entregado solo.</p>'; }
     if (st.pickO === o.id) btns = drvPickHTML(o);
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
