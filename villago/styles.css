@@ -996,3 +996,7 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .it.mine{border:2px solid var(--acc);box-shadow:var(--sh-acc)}
 .pickme{font-weight:800;color:light-dark(#92400E,#FBBF24);margin-bottom:6px}
 .qrcard{display:flex;flex-direction:column;gap:10px}
+.vpush-n{font-size:15px;margin:4px 0 8px}.vpush-n b{font-size:28px;color:var(--pri)}
+.pbar{height:12px;border-radius:999px;background:var(--soft);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
+.pbar i{display:block;height:100%;min-width:6px;border-radius:inherit;background:linear-gradient(90deg,var(--pri),#10B981)}
+.vpush{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}

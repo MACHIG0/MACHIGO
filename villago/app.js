@@ -350,6 +350,7 @@ async function enablePush(mode) {
     if (error) throw error;
     const was = S.pushOn; S.pushOn = true;
     if (mode === 'ask') toast('¡Notificaciones activadas!', 'ok');
+    sb.rpc('push_bonus').then(({ data }) => { if (data > 0) { toast(`🎉 ¡Ganaste ${data} VillaPuntos por activar los avisos!`, 'ok'); if (G) G.load(); } }, () => {});
     if (!was && S.session) renderPanel();
     return true;
   } catch (e) { console.warn('push', e); if (mode === 'ask') toast('No pudimos activar las notificaciones. Intenta de nuevo.', 'err'); return false; }
@@ -361,6 +362,30 @@ const pushRow = () => `<div class="row between"><div><p style="font-weight:600">
 const pushCard = () => `<div class="card pushcard"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
   <div><h3>Activa las notificaciones</h3><p class="mut small">Te avisamos de cada pedido nuevo aunque tengas el teléfono bloqueado o la app cerrada.${isIOS && !standalone() ? ' En iPhone, primero agrega VillaGo a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : ''}</p></div></div>
   <button type="button" class="btn" data-a="push">Activar notificaciones</button></div>`;
+// Tarjeta suave para pedir los avisos o instalar la app (inicio y ruleta)
+let instEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (S.view === 'h') renderPanel(); });
+addEventListener('appinstalled', () => { instEv = null; localStorage.setItem('vg_installed', '1'); if (S.view === 'h') renderPanel(); });
+if (new URLSearchParams(location.search).get('ref') === 'avisos') ['push', 'pushd'].forEach(k => localStorage.removeItem('vg_snz_' + k));
+const snoozed = k => Number(localStorage.getItem('vg_snz_' + k) || 0) > Date.now();
+const pushAskable = () => !!S.session && !S.pushOn && pushOk() && Notification.permission === 'default';
+const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="small">🔔 ${txt} <b>Al activarlos ganas 20 VillaPuntos.</b></p><button type="button" class="btn2" data-a="push">Activar y ganar 20 puntos</button></div>` : '';
+const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+function nudgeCard() {
+  const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 VillaPuntos', 'Te avisamos cuando llegue tu conductor, cuando llegue tu pedido y cuando tengas tu giro gratis de la ruleta. Los puntos te llegan apenas los actives.',
+    '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
+  if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
+    ? 'Para activarlos: mantén presionado el ícono de VillaGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 VillaPuntos.'
+    : 'Para activarlos: toca el <b>candado 🔒</b> (o ⓘ) al lado de la dirección, arriba → <b>Permisos</b> o <b>Configuración del sitio</b> → <b>Notificaciones</b> → <b>Permitir</b>. Luego toca «Ya lo hice». Al activarlos ganas 20 VillaPuntos.',
+    '<button type="button" class="btn" data-a="pushfix" style="flex:1.4">Ya lo hice</button><button type="button" class="btn3" data-a="snz" data-v="pushd">Ahora no</button>');
+  if (standalone() || snoozed('inst') || localStorage.getItem('vg_installed')) return '';
+  if (instEv) return card('📲', 'Instala VillaGo', 'Queda como una app en tu teléfono: la abres de un toque, sin buscarla en el navegador. Casi no ocupa espacio.',
+    '<button type="button" class="btn" data-a="install" style="flex:1.4">Instalar</button><button type="button" class="btn3" data-a="snz" data-v="inst">Ahora no</button>');
+  if (isIOS) return card('📲', 'Pon VillaGo en tu iPhone', `Toca ${SHARE_IOS} <b>Compartir</b> abajo y luego <b>«Agregar a inicio»</b>. Así se abre como una app y te pueden llegar los avisos.`,
+    '<button type="button" class="btn3" data-a="snz" data-v="inst">Listo</button>');
+  return '';
+}
 // Atención al cliente por Telegram (el usuario se configura en Admin → Negocios)
 const TG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.2z"/></svg>';
 const tgUrl = () => S.settings && S.settings.mg_telegram ? 'https://t.me/' + S.settings.mg_telegram : null;
@@ -443,11 +468,11 @@ function distKm(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.25;
 }
-// Zona de moto: fuera de estos círculos (Villa del Rosario) solo hay carro
+// Zonas de la Villa: fuera de ellas el viaje se cobra por kilómetro (motos y carros pueden salir)
 const ZONES_DEF = [{ name: 'Villa del Rosario', lat: 10.3225, lng: -72.316, km: 4 }];
 const zones = () => { const z = S.settings && S.settings.moto_zones; return Array.isArray(z) ? z : ZONES_DEF; };
 const inMotoZone = ll => !ll || !zones().length || zones().some(z => distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
-const motoOk = (a, b) => inMotoZone(a) && inMotoZone(b);
+const motoOk = () => true; // las motos ya pueden salir de la Villa
 // Zonas con fuera:true dejan entrar motos pero se cobran por kilómetro
 const inVilla = ll => !ll || !zones().length || zones().some(z => !z.fuera && distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
 const NOMOTO = 'Fuera de la Villa, Puentecito y Arimpia solo hay servicio en carro.';
@@ -1387,6 +1412,7 @@ function homeHTML() {
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
+    ${nudgeCard()}
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>Paga la mitad en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     <div class="hcard go">
       <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Villa del Rosario</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
@@ -2088,6 +2114,9 @@ function visitsHTML() {
     <div class="card"><h3>¿De dónde llegan?</h3><p class="mut small">Últimos 30 días. Para saber qué publicación funciona mejor, comparte el enlace con <b>?ref=</b> al final, por ejemplo <b>…/villago/?ref=facebook</b>.</p>
       ${(v.sources || []).length ? `<div class="vsrc">${v.sources.map(s => `<div><span>${esc(s.source)}</span><i style="--w:${s.visitors / srcMax * 100}%"></i><b>${n(s.visitors)}</b></div>`).join('')}</div>` : '<p class="mut">Todavía no hay visitas.</p>'}
       <p class="small">📲 ${n(v.installed)} la abrieron como app instalada · 👤 ${n(v.logged)} entraron con su cuenta (30 días)</p></div>
+    ${v.push ? `<div class="card"><h3>🔔 Personas con avisos activados</h3><p class="vpush-n"><b>${n(v.push.users)}</b> de ${n(v.push.accounts)} cuentas${v.push.today ? ` · <span class="ok">+${n(v.push.today)} hoy</span>` : ''}</p>
+      <div class="pbar" role="progressbar" aria-label="Cuentas con avisos" aria-valuemin="0" aria-valuemax="${v.push.accounts}" aria-valuenow="${v.push.users}"><i style="width:${v.push.accounts ? Math.min(100, v.push.users / v.push.accounts * 100) : 0}%"></i></div>
+      <p class="mut small">Solo a estas personas les llegan los avisos de la ruleta, sus viajes y pedidos. Comparte <b>…/villago/?ref=avisos</b>: abre VillaGo con la invitación a activarlos (y ganan 20 VillaPuntos).</p></div>` : ''}
     <div class="card"><h3>🛟 Copia de seguridad</h3><p class="mut small">Descarga en tu teléfono un archivo con todos los datos de VillaGo (usuarios, conductores, viajes, negocios, productos, pedidos y cobros). Si algún día pasa algo con el servidor, con ese archivo se puede recuperar todo. Hazlo una vez por semana y guárdalo en tu Drive o correo.</p>
       <p class="small">${localStorage.getItem('villago-respaldo') ? 'Última copia: <b>' + esc(new Date(+localStorage.getItem('villago-respaldo')).toLocaleDateString('es-VE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</b>' : '<b>Todavía no has descargado ninguna copia.</b>'}</p>
       <button type="button" class="btn2" data-a="backup">⬇️ Descargar copia de seguridad</button></div>
@@ -2346,9 +2375,9 @@ function aHTML() {
       <label>Desde<input name="night_from" type="time" value="${String(s.night_from || '23:30').slice(0, 5)}"></label>
       <label>Hasta<input name="night_to" type="time" value="${String(s.night_to || '05:00').slice(0, 5)}"></label></div>
       <p class="mut small">Pon 0 % para desactivarla. Hora de Venezuela.</p>
-      <p style="font-weight:700">🛵 Zona de moto</p>
+      <p style="font-weight:700">🏘️ Zona de la Villa</p>
       <div class="grid2">${zones().map((z, i) => `<label>Radio ${esc(z.name)} (km)<input name="zone_km_${i}" type="number" step="0.5" min="0.5" max="50" value="${z.km}"></label>`).join('')}</div>
-      <p class="mut small">Fuera de estos radios solo se puede pedir carro (viajes, envíos y delivery) y se cobra la tarifa de “Fuera de la Villa”.</p>
+      <p class="mut small">Fuera de estos radios se cobra la tarifa de “Fuera de la Villa” (por kilómetro). Motos y carros pueden salir.</p>
       <p style="font-weight:700">Cobro de comisiones</p>
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de VillaGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
@@ -2590,6 +2619,14 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'push') enablePush('ask');
+  else if (a === 'pushfix') { if (Notification.permission === 'granted') enablePush('ask'); else location.reload(); }
+  else if (a === 'snz') { localStorage.setItem('vg_snz_' + v, String(Date.now() + (v === 'push' ? 3 : 7) * 864e5)); renderPanel(); }
+  else if (a === 'install') {
+    if (!instEv) return;
+    instEv.prompt(); const r = await instEv.userChoice.catch(() => null); instEv = null;
+    if (r && r.outcome === 'accepted') { localStorage.setItem('vg_installed', '1'); toast('¡Listo! Busca el ícono de VillaGo en tu pantalla de inicio.', 'ok'); }
+    renderPanel();
+  }
   else if (a === 'delask' || a === 'delno') { S.delAsk = a === 'delask'; renderAccount(); }
   else if (a === 'delok') {
     if (String(($('#delw') || {}).value || '').trim().toUpperCase() !== 'ELIMINAR') { toast('Escribe ELIMINAR para confirmar.', 'err'); return; }
@@ -3052,6 +3089,6 @@ setNet();
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn }) : null;
-const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote }) : null;
+const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();

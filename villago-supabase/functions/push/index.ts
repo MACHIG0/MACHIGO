@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   if (body.event === 'drv_activity') {
     if (!body.user || !body.title) return json({ error: 'datos' }, 400);
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', body.user);
-    return json(await send(subs ?? [], { title: String(body.title).slice(0, 120), body: String(body.body ?? '').slice(0, 300), tag: String(body.tag ?? 'act'), url: ['./?v=a', './?v=biz'].includes(body.url) ? body.url : './?v=d', kind: 'status' }, 43200));
+    return json(await send(subs ?? [], { title: String(body.title).slice(0, 120), body: String(body.body ?? '').slice(0, 300), tag: String(body.tag ?? 'act'), url: ['./?v=a', './?v=g', './?v=biz'].includes(body.url) ? body.url : './?v=d', kind: 'status' }, 43200));
   }
 
   // Pedidos de la Vitrina
