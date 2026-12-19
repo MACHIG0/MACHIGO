@@ -2003,6 +2003,12 @@ async function liveLoad() {
   L.drivers = {};
   for (const x of d.data || []) { L.drivers[x.id] = x; if (x.profiles) L.avatars[x.id] = x.profiles.avatar_url || ''; if (x.profiles) { L.names[x.id] = x.profiles.full_name || ''; L.phones[x.id] = x.profiles.phone || ''; } }
   L.trips = Object.fromEntries((t.data || []).map(x => [x.id, x]));
+  // Pedidos de tiendas atrasados (más de 15 min sin aceptar o sin estar listos)
+  if (isAdm()) {
+    const lo = await sb.from('orders').select('id, status, fulfillment, customer_name, subtotal, updated_at, businesses(name, phone)').in('status', ['nuevo', 'aceptado']).gt('items_count', 0)
+      .lt('updated_at', new Date(Date.now() - 15 * 60000).toISOString()).gt('created_at', new Date(Date.now() - 864e5).toISOString()).order('updated_at');
+    L.late = lo.data || [];
+  } else L.late = [];
   const today = td.data || [];
   await lvNames([...Object.values(L.trips), ...today].flatMap(x => [x.passenger_id, x.driver_id]));
   const done = today.filter(x => x.status === 'completado');
@@ -2099,6 +2105,11 @@ function liveHTML() {
   let h = `<div class="row between"><h2>En vivo <span class="livedot" aria-hidden="true"></span></h2><button type="button" class="btn3" data-a="atab" data-v="live" style="flex:none">Actualizar</button></div>
     <div class="stats s4"><div><b>${on.length}</b><span>Conectados · ${cnt('moto')} moto · ${cnt('carro')} carro</span></div><div><b${nb ? ' class="warnn"' : ''}>${nb}</b><span>Buscando conductor</span></div><div><b>${trips.length - nb}</b><span>En curso</span></div><div><b>${L.done}</b><span>Completados hoy${isAdm() ? ` · ${fx(L.earn)} comisión` : ''}</span></div></div>`;
   if (!S.pushOn && isAdm()) h += `<div class="card">${pushRow()}<p class="mut small">Actívalas en este teléfono para que te llegue un aviso cada vez que un conductor acepte un viaje.</p></div>`;
+  if ((L.late || []).length) h += `<div class="card" style="border:2px solid #F59E0B"><h3>⚠️ Pedidos atrasados</h3><p class="mut small">Llevan más de 15 minutos sin que la tienda los acepte o los marque listos. Llama a la tienda.</p><div class="list">${L.late.map(o => {
+    const b = o.businesses || {}, min = Math.round((Date.now() - Date.parse(o.updated_at)) / 60000);
+    return `<div class="it"><div class="row between"><b>#${o.id} · ${esc(b.name || 'Tienda')}</b><span class="badge w">${o.status === 'nuevo' ? 'sin aceptar' : 'sin estar listo'} · ${min} min</span></div>
+      <p class="small">🙋 ${esc(o.customer_name || 'Cliente')} · ${fx(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retiro'}${b.phone ? ` · <a href="tel:${esc(b.phone)}">📞 Llamar a la tienda</a>` : ''}</p></div>`;
+  }).join('')}</div></div>`;
   h += `<div class="card"><h3>Viajes activos</h3>${trips.length ? `<div class="list">${trips.map(t => {
     const ph = L.phones[t.passenger_id], dph = t.driver_id && L.phones[t.driver_id];
     return `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'buscando' ? 'w' : ''}">${ST[t.status]}</span></div>

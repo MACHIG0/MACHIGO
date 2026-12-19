@@ -18,10 +18,10 @@ const km = (n: number) => Number(n || 0).toFixed(1).replace('.', ',') + ' km';
 
 type Sub = { id: number; endpoint: string; p256dh: string; auth: string };
 
-async function send(subs: Sub[], msg: Record<string, unknown>) {
+async function send(subs: Sub[], msg: Record<string, unknown>, ttl = 300) {
   const dead: number[] = [];
   const res = await Promise.allSettled(subs.map(s =>
-    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 300, urgency: 'high' })
+    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: ttl, urgency: 'high' })
       .catch((e: { statusCode?: number }) => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.id); throw e; })));
   if (dead.length) await db.from('push_subscriptions').delete().in('id', dead);
   return { sent: res.filter(r => r.status === 'fulfilled').length, failed: res.filter(r => r.status === 'rejected').length, removed: dead.length };
@@ -64,18 +64,46 @@ Deno.serve(async (req) => {
   webpush.setVapidDetails('https://machig0.github.io/MACHIGO/villago/', cfg.vapid_public, cfg.vapid_private);
 
   // Pedidos de la Vitrina
-  if (body.event === 'order_new' || body.event === 'order_status') {
+  if (['order_new', 'order_status', 'order_late', 'order_paid', 'order_pay'].includes(body.event)) {
     const { data: o } = await db.from('orders').select('*, businesses(name, owner_id)').eq('id', body.order).single();
     if (!o) return json({ error: 'pedido' }, 404);
     const b = o.businesses as unknown as { name: string; owner_id: string | null } | null;
+    const subsOf = async (ids: string[]) => ids.length ? ((await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids)).data ?? []) : [];
+    const adminIds = async () => ((await db.from('profiles').select('id').eq('role', 'admin')).data ?? []).map(a => a.id).filter(id => id !== b?.owner_id);
+    const what = `${o.customer_name ?? 'Un cliente'} · ${o.items_count} producto${o.items_count === 1 ? '' : 's'} · ${money(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retira en tienda'}`;
     if (body.event === 'order_new') {
-      if (!b?.owner_id || o.status !== 'nuevo') return json({ ok: true, skipped: 'estado' });
-      const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', b.owner_id);
-      return json(await send(subs ?? [], {
-        title: `🛍️ Pedido nuevo #${o.id}`,
-        body: `${o.customer_name ?? 'Un cliente'} · ${o.items_count} producto${o.items_count === 1 ? '' : 's'} · ${money(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retira en tienda'}`,
-        tag: 'order-' + o.id, url: './?v=biz', kind: 'status'
-      }));
+      if (o.status !== 'nuevo') return json({ ok: true, skipped: 'estado' });
+      const [own, adm] = await Promise.all([
+        b?.owner_id ? send(await subsOf([b.owner_id]), { title: `🛍️ Pedido nuevo #${o.id}`, body: what, tag: 'order-' + o.id, url: './?v=biz', kind: 'status' }) : null,
+        send(await subsOf(await adminIds()), { title: `🛍️ Pedido en ${b?.name ?? 'una tienda'} · #${o.id}`, body: what, tag: 'adm-order-' + o.id, url: './?v=a', kind: 'status' })
+      ]);
+      return json({ owner: own, admin: adm });
+    }
+    if (body.event === 'order_late') {
+      if (!['nuevo', 'aceptado'].includes(o.status)) return json({ ok: true, skipped: 'estado' });
+      const nuevo = o.status === 'nuevo';
+      const [own, adm] = await Promise.all([
+        b?.owner_id ? send(await subsOf([b.owner_id]), nuevo
+          ? { title: `⏰ El pedido #${o.id} espera por ti`, body: `${o.customer_name ?? 'Un cliente'} pidió hace 15 minutos. Toca para aceptarlo.`, tag: 'order-' + o.id, url: './?v=biz', kind: 'new_trip' }
+          : { title: `⏰ ¿Ya está listo el pedido #${o.id}?`, body: o.fulfillment === 'delivery' ? 'Toca "Está listo · pedir VillaGo" para que un conductor lo busque.' : 'Márcalo como listo para avisarle al cliente.', tag: 'order-' + o.id, url: './?v=biz', kind: 'new_trip' }, 1800) : null,
+        send(await subsOf(await adminIds()), { title: `⚠️ Pedido atrasado en ${b?.name ?? 'una tienda'} · #${o.id}`, body: `${nuevo ? 'Lleva 15 min sin aceptar' : 'Lleva 15 min sin estar listo'} · ${what}`, tag: 'adm-order-' + o.id, url: './?v=a', kind: 'status' }, 1800)
+      ]);
+      return json({ owner: own, admin: adm });
+    }
+    if (body.event === 'order_paid') {
+      if (o.pay_status !== 'reportado' || !b?.owner_id) return json({ ok: true, skipped: 'estado' });
+      return json(await send(await subsOf([b.owner_id]), {
+        title: `💸 Te pagaron el pedido #${o.id}`,
+        body: `${o.customer_name ?? 'El cliente'} dice que pagó ${money(o.subtotal)} por ${o.pay_method === 'zelle' ? 'Zelle' : 'Pago Móvil'}${o.pay_ref ? ' · Ref ' + o.pay_ref : ''}. Revisa tu banco y confírmalo.`,
+        tag: 'pay-' + o.id, url: './?v=biz', kind: 'new_trip'
+      }, 3600));
+    }
+    if (body.event === 'order_pay') {
+      const ok = o.pay_status === 'confirmado';
+      if (!ok && o.pay_status !== 'rechazado') return json({ ok: true, skipped: 'estado' });
+      return json(await send(await subsOf([o.customer_id]), ok
+        ? { title: `✅ ${b?.name ?? 'El negocio'} recibió tu pago`, body: `Pedido #${o.id}. ¡Gracias!`, tag: 'pay-' + o.id, url: './?v=orders', kind: 'status' }
+        : { title: `❌ ${b?.name ?? 'El negocio'} no encontró tu pago`, body: `${o.pay_note ?? 'Revisa la captura.'} Abre VillaGo para enviarlo otra vez.`, tag: 'pay-' + o.id, url: './?v=orders', kind: 'status' }, 3600));
     }
     const name = b?.name ?? 'El negocio';
     const text: Record<string, [string, string]> = {

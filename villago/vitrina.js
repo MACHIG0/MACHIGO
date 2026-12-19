@@ -59,6 +59,7 @@ const st = {
   list: [], loaded: false, orders: [], ordersLoaded: false,
   mine: null, mineLoaded: false, mTab: 'home', pq: '', bq: '', newP: [], newAt: 0, promoP: [], promoAt: 0, focusP: null, mOrders: [], mProducts: [], mPays: [], mStats: null, editP: null, confirm: null,
   regLL: null, infoLL: null, months: 1, busy: false, rateFor: {},
+  proof: {}, payRef: {}, payHolder: {},
   ful: 'delivery', veh: 'moto', dest: null, destLabel: '', phone: '', pay: 'efectivo_usd', dpay: 'efectivo_usd', notes: '', quote: null,
   aBiz: [], aPays: [], asAdmin: null, aFilter: 'todos', aOwner: null, aConfirm: null, aEdit: null
 };
@@ -593,13 +594,11 @@ function ordersHTML() {
       listo: o.fulfillment === 'retiro' ? 'Ya puedes retirarlo en la tienda.' : 'Listo. Buscando un conductor VillaGo…',
       en_camino: 'Un conductor VillaGo lo lleva a tu casa.', entregado: '', cancelado: '', rechazado: o.reject_reason ? 'Motivo: ' + o.reject_reason : ''
     }[o.status];
-    const pm = o.pay_method === 'pago_movil' && OPEN.includes(o.status) && o.status !== 'nuevo' ? pmOf(b) : null;
-    const zl = o.pay_method === 'zelle' && OPEN.includes(o.status) && o.status !== 'nuevo' ? zelleOf(b) : null;
     const r = st.rateFor[o.id] || 0;
     return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
       ${msg ? `<p class="small">${esc(msg)}</p>` : ''}${itemsHTML(o)}
       <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
-      ${pm ? pmBox('Págale al negocio por Pago Móvil', pm, o.subtotal, o.bs_rate) : ''}${zl ? zelleBox('Págale al negocio por Zelle', zl, o.subtotal) : ''}
+      ${payHTML(o, b)}
       <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
       ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina VillaGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
       ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
@@ -607,6 +606,55 @@ function ordersHTML() {
       ${o.status === 'entregado' && !o.rating ? `<div class="vrate"><span class="small">¿Qué tal ${esc(b.name || 'el negocio')}?</span><div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === r}" class="${n <= r ? 'on' : ''}" data-a="vstar" data-v="${o.id}|${n}" aria-label="${n} estrellas">★</button>`).join('')}</div>${r ? `<button type="button" class="btn3" data-a="vrate" data-v="${o.id}">Enviar</button>` : ''}</div>` : o.rating ? `<p class="mut small">Calificaste ${'★'.repeat(o.rating)}</p>` : ''}
     </div>`;
   }).join('') + '</div>';
+}
+
+// Pago al negocio con captura: 3 pasos muy simples
+function payHTML(o, b) {
+  if (o.pay_method !== 'pago_movil' && o.pay_method !== 'zelle') return '';
+  const zelle = o.pay_method === 'zelle', shop = esc(b.name || 'la tienda');
+  if (o.pay_status === 'confirmado') return `<div class="vpay ok"><b>✅ ¡Pago recibido!</b><p class="small">${shop} confirmó que le llegó tu pago.</p></div>`;
+  if (!OPEN.includes(o.status)) return '';
+  if (o.pay_status === 'reportado') return `<div class="vpay wait"><b>⏳ Le avisamos a ${shop}</b><p class="small">Está revisando que le llegó tu pago. Te avisamos apenas lo confirme.</p>
+    <button type="button" class="btn3" data-a="vproofv" data-v="${o.id}">🖼️ Ver mi captura</button></div>`;
+  const pm = zelle ? null : pmOf(b), zl = zelle ? zelleOf(b) : null;
+  if (!pm && !zl) return `<p class="note small">Escríbele a la tienda para que te pase sus datos de ${zelle ? 'Zelle' : 'Pago Móvil'}.</p>`;
+  const pr = st.proof[o.id];
+  return `<div class="vpay"><h3>💸 Paga en 3 pasitos</h3>
+    ${o.pay_status === 'rechazado' ? `<p class="bad small">❌ ${shop} no encontró tu pago: ${esc(o.pay_note || 'revisa la captura')}. Envíalo otra vez.</p>` : ''}
+    ${o.status === 'nuevo' ? '<p class="mut small">💡 Puedes pagar ya, o esperar a que la tienda confirme que tiene tu pedido.</p>' : ''}
+    <div class="vstep"><span class="vn">1</span><div><b>Paga ${fx(o.subtotal)}${zelle ? '' : ' (' + bsf(o.subtotal, o.bs_rate) + ')'}</b><p class="mut small">Toca los datos para copiarlos y paga desde tu banco.</p>
+      ${pm ? pmBox(`Pago Móvil de ${shop}`, pm, o.subtotal, o.bs_rate) : zelleBox(`Zelle de ${shop}`, zl, o.subtotal)}</div></div>
+    <div class="vstep"><span class="vn">2</span><div><b>Toma una captura del pago</b><p class="mut small">La foto de la pantalla donde dice que el pago salió bien.</p>
+      ${pr ? `<button type="button" class="vproofp" data-a="vproofl" data-v="${o.id}"><img src="${pr.url}" alt="Tu captura"></button>` : ''}
+      <label class="btn${pr ? '3' : '2'} file vbig">📷 ${pr ? 'Cambiar la captura' : 'Elegir la captura'}<input type="file" accept="image/*" data-vproof="${o.id}"></label></div></div>
+    <div class="vstep"><span class="vn">3</span><div><b>Avísale a la tienda</b>
+      ${zelle ? `<label>Nombre de quien pagó por Zelle<input data-vholder="${o.id}" value="${esc(st.payHolder[o.id] || '')}" maxlength="80" autocomplete="name" placeholder="Como sale en tu cuenta Zelle"></label>`
+        : `<label>Número de referencia <small class="mut">(si lo tienes)</small><input data-vref="${o.id}" value="${esc(st.payRef[o.id] || '')}" maxlength="40" inputmode="numeric" placeholder="Ej: 1234"></label>`}
+      <button type="button" class="btn vbig" data-a="vpaid" data-v="${o.id}"${pr ? '' : ' aria-disabled="true"'}>✅ Ya pagué · avisar a la tienda</button>
+      ${pr ? '' : '<p class="mut small">Primero elige la captura (paso 2).</p>'}</div></div></div>`;
+}
+// Captura a pantalla completa
+function showImg(url) {
+  const ov = document.createElement('div'); ov.className = 'vimgov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Captura del pago');
+  ov.innerHTML = `<img src="${esc(url)}" alt="Captura del pago"><div class="row"><a class="btn3" href="${esc(url)}" target="_blank" rel="noopener">Abrir aparte</a><button type="button" class="btn">Cerrar</button></div>`;
+  ov.addEventListener('click', e => { if (!e.target.closest('a')) ov.remove(); }); document.body.appendChild(ov);
+}
+async function openProof(o) {
+  if (!o || !o.pay_proof) { toast('No hay captura.'); return; }
+  const { data, error } = await sb.storage.from('order-proofs').createSignedUrl(o.pay_proof, 900);
+  if (error) { toastErr(error); return; } showImg(data.signedUrl);
+}
+function bizPayHTML(o) {
+  if (o.pay_method !== 'pago_movil' && o.pay_method !== 'zelle') return '';
+  const how = o.pay_method === 'zelle' ? 'Zelle' : 'Pago Móvil';
+  if (o.pay_status === 'confirmado') return `<p class="ok small">✅ Pago recibido por ${how}.</p>`;
+  if (o.pay_status === 'rechazado') return `<p class="small">❌ Le dijiste que no te llegó. Esperando que lo envíe otra vez.</p>`;
+  if (o.pay_status === 'reportado') return `<div class="vpay hot"><b>💸 El cliente dice que ya te pagó ${fx(o.subtotal)}</b>
+    <p class="small">Por ${how}${o.pay_ref ? ` · Ref <b>${esc(o.pay_ref)}</b>` : ''}${o.pay_holder ? ` · Titular <b>${esc(o.pay_holder)}</b>` : ''}</p>
+    <button type="button" class="btn3 vbig" data-a="vproofv" data-v="${o.id}">🖼️ Ver la captura</button>
+    <p class="mut small">Revisa en tu banco que el pago llegó y toca un botón:</p>
+    <div class="row wrap2"><button type="button" class="btn" data-a="vpayok" data-v="${o.id}">✅ Sí, me llegó</button><button type="button" class="btn3 danger" data-a="vpayno" data-v="${o.id}">${st.confirm === 'pn' + o.id ? '¿Seguro? No llegó' : '❌ No me llegó'}</button></div></div>`;
+  return OPEN.includes(o.status) ? `<p class="mut small">⏳ Esperando que el cliente pague por ${how} y mande la captura. Te avisamos.</p>` : '';
 }
 
 /* ---------- Mi negocio ---------- */
@@ -701,6 +749,7 @@ function inboxHTML() {
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
       <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery VillaGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de VillaGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
       ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
+      ${bizPayHTML(o)}
       ${del && o.dest_label ? `<p class="small">📍 ${esc(o.dest_label)}</p>` : ''}${o.notes ? `<p class="note small">${esc(o.notes)}</p>` : ''}
       ${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
@@ -911,11 +960,20 @@ panel.addEventListener('input', e => {
   if (el.id === 'vpq') { st.pq = el.value; const g = $('#vmgrid'); if (g) g.innerHTML = mGridHTML(); return; }
   if (el.id === 'vbq') { st.bq = el.value; bqApply(); return; }
   if (el.name === 'price' && el.closest('#vprod')) { const x = $('#vpbs'); if (x) x.textContent = +el.value > 0 ? '≈ ' + bsf(+el.value, rate()) : 'En dólares. Te mostramos cuánto es en bolívares.'; return; }
+  if (el.dataset.vref) { st.payRef[el.dataset.vref] = el.value; return; }
+  if (el.dataset.vholder) { st.payHolder[el.dataset.vholder] = el.value; return; }
   if (el.dataset.vf) st[el.dataset.vf] = el.value;
 });
 panel.addEventListener('change', async e => {
   if (S.view !== 'v' && S.view !== 'a') return;
   const el = e.target;
+  if (el.dataset.vproof) {
+    const id = +el.dataset.vproof, file = el.files && el.files[0]; el.value = ''; if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('Elige una foto de la captura.', 'err'); return; }
+    try { const blob = await toJpeg(file, 1400, false); if (st.proof[id]) URL.revokeObjectURL(st.proof[id].url); st.proof[id] = { blob, url: URL.createObjectURL(blob) }; sfx('tap'); rr(); toast('¡Captura lista! Ahora toca el botón verde.', 'ok'); }
+    catch (err) { toastErr(err); }
+    return;
+  }
   if (el.id === 'vopen') { st.openNow = el.checked; const l = $('#vlist'); if (l) l.innerHTML = listHTML(); return; }
   if (el.dataset.vf) { st[el.dataset.vf] = el.value; if (el.dataset.vf === 'months') rr(); return; }
   const ak = el.dataset.vaup;
@@ -1003,6 +1061,31 @@ panel.addEventListener('click', async e => {
   else if (a === 'vrate') {
     const { error } = await sb.rpc('rate_order', { p_order: +v, p_stars: st.rateFor[v] });
     if (error) toastErr(error); else { toast('¡Gracias por calificar!', 'ok'); sfx('ok'); } await loadOrders(); rr();
+  }
+  else if (a === 'vproofl') { const pr = st.proof[+v]; if (pr) showImg(pr.url); }
+  else if (a === 'vproofv') { await openProof(st.orders.find(x => x.id === +v) || st.mOrders.find(x => x.id === +v)); }
+  else if (a === 'vpaid') {
+    const id = +v, pr = st.proof[id], o = st.orders.find(x => x.id === id); if (!o) return;
+    if (!pr) { toast('Primero elige la captura del pago (paso 2).'); return; }
+    if (o.pay_method === 'zelle' && (st.payHolder[id] || '').trim().length < 3) { toast('Escribe el nombre de quien pagó por Zelle.'); const i = $(`[data-vholder="${id}"]`); if (i) i.focus(); return; }
+    if (b.disabled) return; b.disabled = true; b.textContent = 'Enviando…';
+    try {
+      const path = `${id}/${Date.now()}.jpg`;
+      const up = await sb.storage.from('order-proofs').upload(path, pr.blob, { contentType: 'image/jpeg' });
+      if (up.error) throw up.error;
+      const { error } = await sb.rpc('order_report_payment', { p_order: id, p_proof: path, p_ref: st.payRef[id] || null, p_holder: st.payHolder[id] || null });
+      if (error) throw error;
+      URL.revokeObjectURL(pr.url); delete st.proof[id]; sfx('ok'); buzz && buzz(60);
+      toast('¡Listo! Le avisamos a la tienda que pagaste.', 'ok');
+    } catch (err) { toastErr(err); }
+    await loadOrders(); rr();
+  }
+  else if (a === 'vpayok' || a === 'vpayno') {
+    if (a === 'vpayno' && st.confirm !== 'pn' + v) { st.confirm = 'pn' + v; rr(); return; }
+    st.confirm = null; b.disabled = true;
+    const { error } = await sb.rpc('biz_payment_review', { p_order: +v, p_ok: a === 'vpayok', p_note: null });
+    if (error) toastErr(error); else { sfx('ok'); toast(a === 'vpayok' ? '¡Pago confirmado! Le avisamos al cliente.' : 'Le avisamos al cliente que no llegó.', 'ok'); }
+    await loadMineTab(); rr();
   }
   // Mi negocio
   else if (a === 'vmtab') { st.mTab = v; st.editP = null; st.confirm = null; if (st.tab !== 'mine') { st.tab = 'mine'; goTop(); } rr(); await loadMineTab(); rr(); }

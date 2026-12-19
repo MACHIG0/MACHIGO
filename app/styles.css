@@ -1097,3 +1097,18 @@ p.warn{color:light-dark(#92400E,#FBBF24);margin:2px 0}
 .ih-st b{display:block;font-size:17px}.ih-st small{font-size:11px;opacity:.75;line-height:1.2;display:block}
 .ih-st .hl{background:rgba(251,191,36,.22)}
 .ihome p{margin-top:6px;opacity:.85}
+/* Pago al negocio con captura */
+.vpay{margin:10px 0;padding:14px;border-radius:16px;border:2px solid var(--line);background:var(--soft);display:flex;flex-direction:column;gap:10px}
+.vpay h3{margin:0}.vpay p{margin:0}
+.vpay.ok{border-color:#16A34A;background:light-dark(#DCFCE7,#052E16)}
+.vpay.wait{border-color:var(--acc);background:light-dark(#FEF9C3,#2A2405)}
+.vpay.hot{border-color:var(--acc-d);background:light-dark(#FFF7ED,#2A1A05);box-shadow:0 0 0 3px rgba(251,191,36,.25)}
+.vstep{display:flex;gap:12px;align-items:flex-start}
+.vstep>div{flex:1;display:flex;flex-direction:column;gap:8px}
+.vn{flex:none;width:36px;height:36px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font:800 18px 'Space Grotesk',Inter,sans-serif}
+.vproofp{padding:0;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:none;max-width:180px;cursor:zoom-in}
+.vproofp img{display:block;width:100%;max-height:240px;object-fit:cover}
+.vbig{min-height:52px;font-size:17px}
+.vpay [aria-disabled=true]{opacity:.5}
+.vimgov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+.vimgov img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:10px}
