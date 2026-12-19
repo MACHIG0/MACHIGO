@@ -654,7 +654,7 @@ function ordersHTML() {
     return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
       ${msg ? `<p class="small">${esc(msg)}</p>` : ''}${itemsHTML(o)}
       <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
-      ${payHTML(o, b)}
+      ${o.delivery_prepaid && OPEN.includes(o.status) ? '<p class="ok small">✅ La tienda confirmó que también le pagaste el delivery. <b>No le pagues nada al conductor.</b></p>' : ''}${payHTML(o, b)}
       <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
       ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina VillaGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
       ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
@@ -700,6 +700,11 @@ async function openProof(o) {
   const { data, error } = await sb.storage.from('order-proofs').createSignedUrl(o.pay_proof, 900);
   if (error) { toastErr(error); return; } showImg(data.signedUrl);
 }
+function prepHTML(o) {
+  if (o.fulfillment !== 'delivery' || !['pago_movil', 'zelle'].includes(o.pay_method) || !OPEN.includes(o.status)) return '';
+  if (o.delivery_prepaid) return `<div class="vpay"><p class="ok small">✅ Marcaste que el cliente <b>también te pagó el delivery</b>. Cuando el conductor venga por el pedido, <b>págale tú el delivery</b>. A él le sale en la app que no le cobre al cliente.</p><button type="button" class="linkbtn" data-a="vdprep" data-v="${o.id}|0">Deshacer</button></div>`;
+  return `<button type="button" class="btn3" data-a="vdprep" data-v="${o.id}|1">💵 El cliente también me pagó el delivery</button>`;
+}
 function bizPayHTML(o) {
   if (o.pay_method !== 'pago_movil' && o.pay_method !== 'zelle') return '';
   const how = o.pay_method === 'zelle' ? 'Zelle' : 'Pago Móvil';
@@ -708,7 +713,7 @@ function bizPayHTML(o) {
   if (o.pay_status === 'reportado') return `<div class="vpay hot"><b>💸 El cliente dice que ya te pagó ${fx(o.subtotal)}</b>
     <p class="small">Por ${how}${o.pay_ref ? ` · Ref <b>${esc(o.pay_ref)}</b>` : ''}${o.pay_holder ? ` · Titular <b>${esc(o.pay_holder)}</b>` : ''}</p>
     <button type="button" class="btn3 vbig" data-a="vproofv" data-v="${o.id}">🖼️ Ver la captura</button>
-    <p class="mut small">Revisa en tu banco que el pago llegó y toca un botón:</p>${o.fulfillment === 'delivery' ? `<p class="note small">El cliente solo debía pagarte los productos (${fx(o.subtotal)}). Si te pagó también el delivery, entrégale esa diferencia al conductor cuando venga por el pedido y dile que el cliente ya lo pagó.</p>` : ''}
+    <p class="mut small">Revisa en tu banco que el pago llegó y toca un botón:</p>${o.fulfillment === 'delivery' ? `<p class="note small">El cliente solo debía pagarte los productos (${fx(o.subtotal)}). Si te pagó también el delivery, toca abajo «El cliente también me pagó el delivery» y págaselo tú al conductor cuando venga por el pedido.</p>` : ''}
     <div class="row wrap2"><button type="button" class="btn" data-a="vpayok" data-v="${o.id}">✅ Sí, me llegó</button><button type="button" class="btn3 danger" data-a="vpayno" data-v="${o.id}">${st.confirm === 'pn' + o.id ? '¿Seguro? No llegó' : '❌ No me llegó'}</button></div></div>`;
   return OPEN.includes(o.status) ? `<p class="mut small">⏳ Esperando que el cliente pague por ${how} y mande la captura. Te avisamos.</p>` : '';
 }
@@ -805,7 +810,7 @@ function inboxHTML() {
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
       <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery VillaGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de VillaGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
       ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
-      ${bizPayHTML(o)}
+      ${bizPayHTML(o)}${o.pay_status === 'reportado' || o.pay_status === 'confirmado' ? prepHTML(o) : ''}
       ${del && o.dest_label ? `<p class="small">📍 ${esc(o.dest_label)}</p>` : ''}${o.notes ? `<p class="note small">${esc(o.notes)}</p>` : ''}
       ${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
@@ -1157,6 +1162,12 @@ panel.addEventListener('click', async e => {
       toast('¡Listo! Le avisamos a la tienda que pagaste.', 'ok');
     } catch (err) { toastErr(err); }
     await loadOrders(); rr();
+  }
+  else if (a === 'vdprep') {
+    const [id, on] = v.split('|'); b.disabled = true;
+    const { error } = await sb.rpc('biz_delivery_prepaid', { p_order: +id, p_on: on === '1' });
+    if (error) toastErr(error); else { sfx('ok'); toast(on === '1' ? 'Listo. Al conductor le sale que tú le pagas el delivery.' : 'Desmarcado: el conductor le cobrará el delivery al cliente.', 'ok'); }
+    await loadMineTab(); rr();
   }
   else if (a === 'vpayok' || a === 'vpayno') {
     if (a === 'vpayno' && st.confirm !== 'pn' + v) { st.confirm = 'pn' + v; rr(); return; }
