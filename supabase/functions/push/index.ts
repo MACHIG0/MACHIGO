@@ -90,6 +90,13 @@ Deno.serve(async (req) => {
     return json(await send(subs ?? [], { title: m[0], body: m[1], tag: 'gc-' + o.id, url: './?v=gc', kind: 'status' }, 86400));
   }
 
+  // Actividad de conductores (avisos, bajas y «¡Conéctate hoy!»): el texto lo arma la base de datos
+  if (body.event === 'drv_activity') {
+    if (!body.user || !body.title) return json({ error: 'datos' }, 400);
+    const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', body.user);
+    return json(await send(subs ?? [], { title: String(body.title).slice(0, 120), body: String(body.body ?? '').slice(0, 300), tag: String(body.tag ?? 'act'), url: './?v=d', kind: 'status' }, 43200));
+  }
+
   // Pedidos de la Vitrina
   if (['order_new', 'order_status', 'order_late', 'order_paid', 'order_pay', 'order_ready'].includes(body.event)) {
     const { data: o } = await db.from('orders').select('*, businesses(name, owner_id)').eq('id', body.order).single();

@@ -1152,3 +1152,6 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .vdrvok .nph img{width:100%;height:100%;object-fit:cover}
 .vcodrv{display:flex;flex-direction:column;gap:10px}
 .vcodrv h3{margin:0}
+.actcard{display:flex;flex-direction:column;gap:8px}
+.mtrips{height:10px;border-radius:99px;background:#E5E7EB;overflow:hidden}
+.mtrips .mtfill{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#F59E0B,#16A34A)}

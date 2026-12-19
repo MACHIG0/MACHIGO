@@ -1477,6 +1477,7 @@ async function loadDriverView() {
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
   ]);
   S.driver = d || null; if (st.data) S.settings = st.data;
+  if (S.driver) { const { data: ac } = await sb.rpc('driver_activity_me'); S.act = ac || null; }
   if (R && S.driver && S.driver.status === 'aprobado') R.load(true);
   if (S.driver && S.driver.status === 'aprobado') {
     const { data: t } = await sb.from('trips').select('*').eq('driver_id', id).in('status', ['aceptado', 'llego', 'en_viaje']).maybeSingle();
@@ -1665,6 +1666,19 @@ function pkgCard(t) {
     ${t.purchase_amount ? `<p class="small"><b>Comprar con dinero del repartidor:</b> ≈ ${fx(t.purchase_amount)} (el cliente lo paga al recibir)</p>` : ''}
     ${t.recipient_name || t.recipient_phone ? `<p class="small"><b>Recibe:</b> ${esc(t.recipient_name || '')}${t.recipient_phone ? ` · <a href="tel:${esc(t.recipient_phone)}">${esc(t.recipient_phone)}</a>` : ''}</p>` : ''}</div>`;
 }
+function actCard() {
+  const a = S.act; if (!a || !a.on) return '';
+  const day = x => new Date(x).toLocaleDateString('es-VE', { day: 'numeric', month: 'long' });
+  const left = Math.max(0, a.min - a.trips_month);
+  let h = '';
+  if (a.off_warned_at) h += `<div class="cwarn bad" role="alert"><b>⚠️ Estás en riesgo de perder tu cuenta</b><span>Llevas ${a.warn_days} días o más sin conectarte. Conéctate antes del ${day(a.off_until)} o tu cuenta de conductor será dada de baja.</span></div>`;
+  if (a.fail_prev && left) h += `<div class="cwarn bad" role="alert"><b>⚠️ Estás en riesgo de perder tu cuenta</b><span>El mes pasado hiciste menos de ${a.min} viajes. En ${a.month} llevas ${a.trips_month} de ${a.min}: te ${left === 1 ? 'falta 1' : 'faltan ' + left}. Si terminas ${a.month} con menos de ${a.min}, tu cuenta de conductor será dada de baja.</span></div>`;
+  const pct = Math.min(100, Math.round(a.trips_month / Math.max(1, a.min) * 100));
+  h += `<div class="card actcard"><div class="row between"><b>📅 Viajes de ${a.month}</b><b>${a.trips_month} de ${a.min}${left ? '' : ' ✅'}</b></div>
+    <div class="mtrips" role="progressbar" aria-valuemin="0" aria-valuemax="${a.min}" aria-valuenow="${Math.min(a.trips_month, a.min)}" aria-label="Viajes del mes"><span class="mtfill" style="width:${pct}%"></span></div>
+    <p class="mut small">Para mantener tu cuenta activa: mínimo ${a.min} viajes completados al mes y conectarte al menos una vez cada ${a.warn_days} días.</p></div>`;
+  return h;
+}
 function debtCard(d) {
   const b = S.bal || { debt: 0, pending: 0 }, debt = Number(b.debt), lim = debtLimit(), s = S.settings || {};
   const pct = lim > 0 ? Math.min(100, debt / lim * 100) : (debt > 0 ? 100 : 0);
@@ -1836,7 +1850,7 @@ function dHTML() {
       <button class="btn">Enviar registro</button>
     </form></div>`;
   if (d.status !== 'aprobado') return `<div class="pad"><div class="card"><h2>${d.status === 'pendiente' ? 'Tu registro está en revisión' : 'Tu cuenta de conductor está suspendida'}</h2>
-    <p class="mut">${d.status === 'pendiente' ? 'Te avisaremos cuando estés aprobado. Mientras tanto puedes usar MachiGo como pasajero.' : 'Comunícate con MachiGo para más información.'}</p>
+    <p class="mut">${d.status === 'pendiente' ? 'Te avisaremos cuando estés aprobado. Mientras tanto puedes usar MachiGo como pasajero.' : d.act_baja_reason ? `Tu cuenta fue dada de baja por inactividad: ${d.act_baja_reason === 'viajes' ? `pasaron dos meses seguidos con menos de ${(S.act && S.act.min) || 3} viajes completados` : `pasaste ${(S.act && S.act.baja_days) || 14} días sin conectarte`}. Si quieres volver a manejar, comunícate con MachiGo para reactivarla.` : 'Comunícate con MachiGo para más información.'}</p>
     <p>${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}</p>
     <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}${S.profile && S.profile.avatar_url ? ' · ✓ Foto' : ''}</p>
     <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div>
@@ -1847,7 +1861,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += (R ? R.card('conductor') : '') + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
+  if (!S.dTrip) h += actCard() + (R ? R.card('conductor') : '') + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -1950,6 +1964,9 @@ async function loadAdmin() {
     S.aInflApps = ap.data || []; S.aInflMin = st.data ? st.data.ref_min_followers : 1000;
   } else if (tab === 'people') {
     const all = []; let error = null; for (let o = 0; ; o += 1000) { const r = await sb.rpc('admin_people').range(o, o + 999); if (r.error) { error = r.error; break; } all.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } if (error) toastErr(error); S.aPeople = all;
+  } else if (tab === 'act') {
+    const { data, error } = await sb.rpc('admin_driver_activity');
+    if (error) toastErr(error); S.aAct = data || null;
   } else if (tab === 'staff') {
     const { data, error } = await sb.rpc('admin_list_staff');
     if (error) toastErr(error); S.aStaff = data || [];
@@ -2205,8 +2222,40 @@ function peopleCSV() {
   const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `personas-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+function actAdminHTML() {
+  const A = S.aAct; if (!A) return '<div class="card"><p class="mut">Cargando…</p></div>';
+  const c = A.settings, now = Date.now(), days = x => Math.floor((now - new Date(x)) / 864e5);
+  const late = A.day >= 20;
+  const L = A.drivers || [];
+  const baja = L.filter(x => x.baja_reason && x.status === 'suspendido');
+  const warned = L.filter(x => x.status === 'aprobado' && (x.off_warned_at || (x.fail_prev && x.trips_month < c.min)));
+  const risk = L.filter(x => x.status === 'aprobado' && !warned.includes(x) && (days(x.last_online_at) >= Math.max(3, c.warn_days - 3) || (late && x.trips_month < c.min)));
+  const KIND = { aviso_viajes: '⚠️ Aviso por viajes', aviso_inactivo: '⚠️ Aviso por no conectarse', aviso_mitad: '⚠️ Recordatorio de viajes', baja_viajes: '⛔ Baja por viajes', baja_inactivo: '⛔ Baja por no conectarse', reactivado: '✅ Reactivado' };
+  const fdate = x => new Date(x).toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
+  const row = (x, kind) => {
+    const off = days(x.last_online_at);
+    const why = kind === 'baja' ? (x.baja_reason === 'viajes' ? `Dos meses con menos de ${c.min} viajes` : `${c.baja_days} días sin conectarse`) + ` · baja el ${fdate(x.baja_at)}`
+      : [x.off_warned_at ? `Avisado el ${fdate(x.off_warned_at)} por no conectarse` : '', x.fail_prev && x.trips_month < c.min ? `Avisado: el mes pasado hizo ${x.trips_prev} viajes` : ''].filter(Boolean).join(' · ');
+    return `<div class="it"><div class="row between"><b>${esc(x.name || 'Sin nombre')}</b><span class="badge ${kind === 'baja' ? 'x' : 'w'}">${VEH[x.vehicle] || ''} · ${esc(x.plate || '')}</span></div>
+      <p class="mut small">${x.online ? '🟢 Conectado ahora' : off < 1 ? 'Se conectó hoy' : `${off} ${off === 1 ? 'día' : 'días'} sin conectarse`} · ${x.trips_month} de ${c.min} viajes este mes${x.phone ? ' · ' + esc(x.phone) : ''}</p>
+      ${why ? `<p class="small">${esc(why)}</p>` : ''}
+      ${(x.log || []).length ? `<p class="mut small">${x.log.map(l => `${KIND[l.kind] || l.kind} (${fdate(l.at)})`).join(' · ')}</p>` : ''}
+      ${kind === 'baja' ? `<button type="button" class="btn3" data-a="dstat" data-v="${x.id}|aprobado">✅ Reactivar cuenta</button>` : x.phone ? `<a class="btn3" href="https://wa.me/58${esc(String(x.phone).replace(/\D/g, '').replace(/^0/, ''))}" target="_blank" rel="noopener">💬 Escribirle</a>` : ''}</div>`;
+  };
+  const sec = (t, list, kind, empty) => `<div class="card"><h3>${t} <span class="mut">(${list.length})</span></h3>${list.map(x => row(x, kind)).join('') || `<p class="mut small">${empty}</p>`}</div>`;
+  return `<form id="fact" class="card"><h2>📉 Actividad de conductores</h2>
+    <p class="mut small">Mínimo de viajes al mes: 1.er mes sin cumplir = aviso; 2.º mes seguido = baja. Sin conectarse: aviso a los días indicados, baja a los días de baja (siempre con aviso antes). Recordatorio «¡Conéctate hoy!» a las ~5 h desconectado (máx. 1 al día). Los avisos salen de 7 am a 9 pm.</p>
+    <label class="chk"><input type="checkbox" name="on" ${c.on ? 'checked' : ''}> Reglas activadas</label>
+    <div class="grid3"><label>Viajes al mes<input name="min" type="number" min="0" max="100" value="${c.min}"></label>
+    <label>Aviso (días)<input name="warn" type="number" min="1" max="60" value="${c.warn_days}"></label>
+    <label>Baja (días)<input name="baja" type="number" min="2" max="120" value="${c.baja_days}"></label></div>
+    <button class="btn2">Guardar</button></form>
+    ${sec('🟠 En riesgo', risk, 'risk', 'Nadie por ahora.')}
+    ${sec('⚠️ Avisados', warned, 'warn', 'Nadie avisado.')}
+    ${sec('⛔ Dados de baja', baja, 'baja', 'Nadie dado de baja.')}`;
+}
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
   if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['places', 'Lugares'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p>';
@@ -2338,6 +2387,8 @@ function aHTML() {
           <button class="btn2">Guardar cambios</button></form></details>
         <div class="row wrap2"><button type="button" class="btn3" data-a="itog" data-v="${x.user_id}">${x.active ? 'Pausar código' : 'Activar código'}</button>
         <button type="button" class="btn3 danger" data-a="idel" data-v="${x.user_id}">${S.confirm === 'i' + x.user_id ? (owed > 0 ? `¿Seguro? Le debes ${fx(owed)}. Eliminar` : '¿Seguro? Eliminar') : 'Eliminar influencer'}</button></div></div>`; }).join('') || '<p class="mut">Todavía no hay influencers.</p>'}</div>`;
+  } else if (S.aTab === 'act') {
+    h += actAdminHTML();
   } else if (S.aTab === 'staff') {
     h += `<form id="fstaff" class="card"><h2>Ayudantes</h2>
       <p class="mut small">Un ayudante puede ver el En vivo, cancelar viajes, aprobar conductores que tengan todos sus requisitos, agregar y editar tiendas de la Vitrina y crear cupones. No ve cobros, tarifas ni ajustes, y no puede borrar nada ni suspender a nadie.</p>
@@ -2733,7 +2784,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'dstat') {
     const [id, st] = v.split('|');
     const { error } = await sb.rpc('admin_set_driver_status', { p_driver: id, p_status: st });
-    if (error) toastErr(error); else { toast(st === 'aprobado' ? 'Conductor aprobado.' : 'Conductor suspendido.'); loadAdmin(); }
+    if (error) toastErr(error); else { toast(st === 'aprobado' ? (S.aTab === 'act' ? 'Cuenta reactivada.' : 'Conductor aprobado.') : 'Conductor suspendido.', 'ok'); loadAdmin(); }
   }
   else if (a === 'ctog') {
     const c = S.aCoupons.find(x => x.id === +v);
@@ -3003,6 +3054,11 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.rpc('admin_add_payment', { p_driver: f.dataset.id, p_amount: parseFloat(F.get('amount')), p_note: 'Pago recibido' });
     lock(false);
     if (error) toastErr(error); else { S.addPay = null; toast('Pago registrado.', 'ok'); loadAdmin(); }
+  } else if (f.id === 'fact') {
+    lock(true);
+    const { error } = await sb.rpc('admin_set_activity', { p_on: !!F.get('on'), p_min: Math.round(+F.get('min') || 0), p_warn: Math.round(+F.get('warn') || 7), p_baja: Math.round(+F.get('baja') || 14) });
+    lock(false);
+    if (error) toastErr(error); else { toast('Reglas guardadas.', 'ok'); loadAdmin(); }
   } else if (f.id === 'ffare') {
     let mg;
     try { mg = readPM(F, 'mg'); } catch (err) { toast(err.message, 'err'); return; }
