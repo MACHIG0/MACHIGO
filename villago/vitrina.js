@@ -179,6 +179,21 @@ async function loadMine() {
   st.mine = data || null; st.mineLoaded = true;
   if (st.mine) subBizOrders(); else unsub('vbiz');
 }
+// Conductor de cada pedido con delivery (cliente y tienda)
+st.od = st.od || {};
+async function loadOD(list) {
+  const L = (list || []).filter(o => o.fulfillment === 'delivery' && OPEN.includes(o.status) && o.trip_id);
+  await Promise.all(L.map(async o => { const { data } = await sb.rpc('order_driver', { p_order: o.id }); st.od[o.id] = data || null; }));
+  (list || []).forEach(o => { if (!o.trip_id) delete st.od[o.id]; });
+}
+const hasDrv = o => !!(st.od[o.id] && st.od[o.id].name && ['aceptado', 'llego', 'en_viaje', 'completado'].includes(st.od[o.id].status));
+const waitDrv = o => o.fulfillment === 'delivery' && o.status === 'nuevo' && !hasDrv(o);
+function drvBox(d, who) {
+  const tel = d.phone ? String(d.phone).replace(/\D/g, '') : '';
+  return `<div class="vdrvok"><span class="nph${d.photo ? ' ph' : ''}">${d.photo ? `<img src="${esc(d.photo)}" alt="" loading="lazy">` : d.vehicle === 'carro' ? '🚗' : '🏍️'}</span>
+    <div><b>✅ ${who === 'biz' ? 'Lo lleva' : 'Delivery asegurado con'} ${esc(d.name || 'tu conductor')}</b><small>${esc(d.desc || '')}${d.plate ? ' · Placa ' + esc(d.plate) : ''}</small>
+    ${tel ? `<div class="row wrap2"><a class="btn3" href="tel:${esc(tel)}">📞 Llamar</a><a class="btn3" href="${waLink(tel, who === 'biz' ? `Hola, es la tienda del pedido de VillaGo.` : `Hola, es por mi pedido de VillaGo.`)}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}</div></div>`;
+}
 async function loadOrders() {
   const { data, error } = await sb.from('orders').select('*, order_items(*), businesses(id, name, phone, logo_url, category, pm_bank, pm_phone, pm_id, zelle_id, zelle_name)')
     .eq('customer_id', uid()).order('created_at', { ascending: false }).limit(30);
@@ -191,7 +206,7 @@ async function loadOrders() {
     const msg = { aceptado: `${n} aceptó tu pedido`, rechazado: `${n} no pudo tomar tu pedido`, listo: o.fulfillment === 'retiro' ? 'Tu pedido está listo para retirar' : '', en_camino: 'Tu pedido va en camino con VillaGo', entregado: '¡Pedido entregado!' }[o.status];
     if (msg) { toast(msg, o.status === 'rechazado' ? 'err' : 'ok'); sfx(o.status === 'rechazado' ? 'alert' : 'ok'); }
   }
-  st.orders = data || []; st.ordersLoaded = true;
+  await loadOD(data); st.orders = data || []; st.ordersLoaded = true;
   subMyOrders();
 }
 async function loadMineTab() {
@@ -201,16 +216,17 @@ async function loadMineTab() {
       sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0).order('created_at', { ascending: false }).limit(60),
       sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name')
     ]);
-    st.mOrders = o.data || []; (o.data || []).forEach(x => seen.add(x.id)); seen.ready = true; st.mProducts = p.data || [];
+    await loadOD(o.data); st.mOrders = o.data || []; (o.data || []).forEach(x => { if (!waitDrv(x)) seen.add(x.id); }); seen.ready = true; st.mProducts = p.data || [];
   } else if (st.mTab === 'orders') {
     const { data, error } = await sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0)
       .order('created_at', { ascending: false }).limit(60);
     if (error) toastErr(error);
-    const fresh = seen.ready ? (data || []).filter(o => o.status === 'nuevo' && !seen.has(o.id)) : [];
+    await loadOD(data);
+    const fresh = seen.ready ? (data || []).filter(o => o.status === 'nuevo' && !waitDrv(o) && !seen.has(o.id)) : [];
     if (fresh.length) { buzz(); toast(`🛍️ Pedido nuevo #${fresh[0].id} · ${fx(fresh[0].subtotal)}`, 'ok'); }
     const paid = (data || []).find(o => o.pay_status === 'reportado' && (st.mOrders.find(x => x.id === o.id) || {}).pay_status !== 'reportado' && seen.has(o.id));
     if (paid && !fresh.length) { buzz(); sfx('ok'); toast(`💸 Te pagaron el pedido #${paid.id}. Revisa la captura y confírmalo.`, 'ok'); }
-    st.mOrders = data || []; (data || []).forEach(o => seen.add(o.id)); seen.ready = true;
+    st.mOrders = data || []; (data || []).forEach(o => { if (!waitDrv(o)) seen.add(o.id); }); seen.ready = true;
   } else if (st.mTab === 'products') {
     const { data, error } = await sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name');
     if (error) toastErr(error); st.mProducts = data || [];
@@ -289,7 +305,7 @@ function subBizOrders() {
   const b = st.mine; if (!b || ch.vbiz || st.asAdmin) return;
   ch.vbiz = sb.channel('vbiz-' + b.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'business_id=eq.' + b.id }, p => {
     const o = p.new || {};
-    if (o.id && o.items_count > 0 && o.status === 'nuevo' && !seen.has(o.id)) {
+    if (o.id && o.items_count > 0 && o.status === 'nuevo' && o.fulfillment !== 'delivery' && !seen.has(o.id)) {
       seen.add(o.id); buzz(); toast(`🛍️ Pedido nuevo #${o.id} · ${fx(o.subtotal)}`, 'ok');
     }
     clearTimeout(bizT); bizT = setTimeout(async () => {
@@ -569,8 +585,8 @@ function checkoutHTML() {
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
     ${summary}
-    <button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>
-    <p class="mut small">El negocio confirma tu pedido. ${st.ful === 'delivery' ? 'Cuando esté listo, un conductor VillaGo lo recoge y te lo lleva.' : 'Te avisamos cuando esté listo.'}</p>`;
+    ${st.ful === 'delivery' ? coDrvHTML(b) : `<button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>`}
+    <p class="mut small">${st.ful === 'delivery' ? 'Cuando el conductor acepte, la tienda confirma tu pedido. Al estar listo, el conductor lo recoge y te lo lleva.' : 'El negocio confirma tu pedido. Te avisamos cuando esté listo.'}</p>`;
   return h;
 }
 let quoteT = 0;
@@ -613,7 +629,27 @@ function requoteDel() {
     st.quote = data; if (st.checkout) rr();
   }, 200);
 }
-async function placeOrder() {
+function coDrvHTML(b) {
+  const ok = !!st.dest && !!st.quote, dis = st.busy || !ok ? 'disabled' : '';
+  let near = '';
+  if (false && ok && b.lat != null) {
+    const k = b.id + '|' + st.veh;
+    if (st.coNearK !== k || Date.now() - (st.coNearAt || 0) > 30000) {
+      st.coNearK = k; st.coNearAt = Date.now();
+      sb.rpc('nearby_drivers', { p_vehicle: st.veh, p_lat: b.lat, p_lng: b.lng }).then(({ data }) => { st.coNear = data || []; if (st.checkout) rr(); });
+    }
+    const L = st.coNear;
+    near = L == null ? '<p class="mut small">Buscando conductores cerca de la tienda…</p>' : L.length ? `<p class="small" style="font-weight:600">Cerca de ${esc(b.name)}:</p>` + L.slice(0, 5).map(d => `<button type="button" class="nopt" data-a="vorder" data-v="${esc(d.id)}" ${dis}>
+      <span class="nph${d.photo ? ' ph' : ''}">${d.photo ? `<img src="${esc(d.photo)}" alt="" loading="lazy" decoding="async">` : st.veh === 'carro' ? '🚗' : '🏍️'}</span>
+      <span class="nt"><b>${esc(d.name || 'Conductor')}</b><small>${esc(d.vehicle_desc || '')}</small><small>Placa ${esc(d.plate || '')} · ★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')}</small></span>
+      <em>Pedirle · a ${d.min} min</em></button>`).join('') + '<p class="mut small">Al que elijas le llega el aviso primero y tiene 90 segundos para aceptar; si no, pasa a todos.</p>' : '<p class="mut small">No hay conductores conectados cerca ahora. Toca “Pedir conductor” y le avisamos a todos.</p>';
+  }
+  return `<div class="card soft vcodrv"><h3>🏍️ Tu conductor</h3>
+    <p class="mut small">Primero aseguramos tu delivery. Cuando el conductor acepte, le pagas los productos a la tienda y ella empieza a prepararlo.</p>
+    ${!ok ? '<p class="small">Ubica la entrega arriba para ver los conductores.</p>' : near}
+    <button type="button" class="btn" data-a="vorder" data-v="" ${dis}>📣 Pedir conductor</button></div>`;
+}
+async function placeOrder(drv) {
   const b = st.biz, L = cartLines();
   const phone = normPhone(st.phone || (S.profile && S.profile.phone));
   if (phone && !/^04\d{9}$/.test(phone)) { toast('Escribe tu teléfono como 0414-1234567.', 'err'); return; }
@@ -628,9 +664,13 @@ async function placeOrder() {
     p_phone: phone || null, p_pay: st.pay, p_delivery_pay: st.ful === 'delivery' ? st.dpay : null, p_notes: st.notes || null,
     p_code: st.ful === 'delivery' && st.code ? st.code : null
   });
+  if (error) { st.busy = false; toastErr(error); rr(); return; }
+  if (st.ful === 'delivery') {
+    const r = await sb.rpc('order_find_driver', { p_order: data });
+    if (r.error) { await sb.rpc('cancel_order', { p_order: data }); st.busy = false; toastErr(r.error); rr(); return; }
+  }
   st.busy = false;
-  if (error) { toastErr(error); rr(); return; }
-  sfx('ok'); toast(`¡Pedido #${data} enviado! Te avisamos cuando ${b.name} lo confirme.`, 'ok');
+  sfx('ok'); toast(st.ful === 'delivery' ? `¡Pedido #${data} hecho! Buscando tu conductor…` : `¡Pedido #${data} enviado! Te avisamos cuando ${b.name} lo confirme.`, 'ok');
   cart = { biz: null, items: {} }; saveCart(); st.checkout = false; st.notes = '';
   if (st.code) { if (S.code === st.code) S.code = S.codeInput = ''; st.code = ''; }
   st.tab = 'orders'; goTop(); await loadOrders(); rr();
@@ -646,15 +686,15 @@ function ordersHTML() {
   return '<h2>Mis pedidos</h2><div class="list">' + st.orders.map(o => {
     const b = o.businesses || {}, [sn, sc] = OST[o.status] || [o.status, ''];
     const msg = {
-      nuevo: 'Esperando que el negocio lo confirme.', aceptado: 'El negocio lo está preparando.',
-      listo: o.fulfillment === 'retiro' ? 'Ya puedes retirarlo en la tienda.' : 'Listo. Buscando un conductor VillaGo…',
+      nuevo: o.fulfillment === 'delivery' && !hasDrv(o) ? '' : 'Esperando que el negocio lo confirme.', aceptado: 'El negocio lo está preparando.',
+      listo: o.fulfillment === 'retiro' ? 'Ya puedes retirarlo en la tienda.' : 'Listo. Tu conductor va a buscarlo.',
       en_camino: 'Un conductor VillaGo lo lleva a tu casa.', entregado: '', cancelado: '', rechazado: o.reject_reason ? 'Motivo: ' + o.reject_reason : ''
     }[o.status];
     const r = st.rateFor[o.id] || 0;
     return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
       ${msg ? `<p class="small">${esc(msg)}</p>` : ''}${itemsHTML(o)}
       <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
-      ${o.delivery_prepaid && OPEN.includes(o.status) ? '<p class="ok small">✅ La tienda confirmó que también le pagaste el delivery. <b>No le pagues nada al conductor.</b></p>' : ''}${payHTML(o, b)}
+      ${o.delivery_prepaid && OPEN.includes(o.status) ? '<p class="ok small">✅ La tienda confirmó que también le pagaste el delivery. <b>No le pagues nada al conductor.</b></p>' : ''}${custDrvHTML(o)}${o.fulfillment !== 'delivery' || hasDrv(o) || o.pay_status ? payHTML(o, b) : ''}
       <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
       ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina VillaGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
       ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
@@ -665,6 +705,16 @@ function ordersHTML() {
 }
 
 // Pago al negocio con captura: 3 pasos muy simples
+function custDrvHTML(o) {
+  if (o.fulfillment !== 'delivery' || !OPEN.includes(o.status)) return '';
+  const d = st.od[o.id];
+  if (!o.trip_id) return o.status === 'nuevo' ? '' : `<div class="vpay hot"><b>😕 Tu conductor canceló</b><p class="small">Busca otro: apenas uno acepte, la tienda sigue con tu pedido.</p><button type="button" class="btn vbig" data-a="vrefind" data-v="${o.id}">🔎 Buscar otro conductor</button></div>`;
+  if (!d) return '<p class="mut small">Cargando tu conductor…</p>';
+  if (d.status === 'buscando') return `<div class="vpay wait"><b>🔎 Buscando tu conductor…</b><p class="small">Apenas uno acepte te avisamos, y ahí le pagas a la tienda. ${d.mins >= 3 ? 'Está tardando un poco: puedes esperar o cancelar el pedido.' : ''}</p>${false ? `<button type="button" class="btn3" data-a="vrelc" data-v="${o.id}">📣 Avisar a todos los conductores</button>` : ''}</div>`;
+  if (!d.name) return '';
+  const wait = ['nuevo', 'aceptado'].includes(o.status) ? '<p class="mut small">Cuando la tienda lo tenga listo, tu conductor pasa a buscarlo y te lo trae.</p>' : '';
+  return drvBox(d, 'cust') + wait;
+}
 function payHTML(o, b) {
   if (o.pay_method !== 'pago_movil' && o.pay_method !== 'zelle') return '';
   const zelle = o.pay_method === 'zelle', shop = esc(b.name || 'la tienda');
@@ -799,24 +849,27 @@ function homeHTML() {
 function inboxHTML() {
   const b = st.mine;
   if (!isFull(b) && !st.mOrders.length) return '<p class="mut">Aquí te llegan los pedidos cuando actives el plan completo.</p>';
-  const act = st.mOrders.filter(o => OPEN.includes(o.status)), old = st.mOrders.filter(o => !OPEN.includes(o.status)).slice(0, 15);
+  const wait = st.mOrders.filter(waitDrv).length, act = st.mOrders.filter(o => OPEN.includes(o.status) && !waitDrv(o)), old = st.mOrders.filter(o => !OPEN.includes(o.status)).slice(0, 15);
   const card = o => {
     const [sn, sc] = OST[o.status] || [o.status, ''], del = o.fulfillment === 'delivery';
     let btns = '';
+    const od = st.od[o.id];
     if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
-    else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? 'Está listo · pedir VillaGo' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
-    else if (o.status === 'listo') btns = del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|en_camino">Pedir conductor VillaGo</button><p class="mut small">El delivery lo paga el cliente al conductor. Tú no pagas nada del envío.</p>` : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`;
-    else if (o.status === 'en_camino') btns = '<p class="ok small">Un conductor VillaGo va con el pedido. Se marca entregado solo.</p>';
+    else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? '📦 Está listo · avisar al conductor' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
+    else if (o.status === 'listo') btns = !del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`
+      : o.trip_id ? '<p class="ok small">⏳ Le avisamos al conductor que ya está listo. Va a buscarlo.</p>' : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|en_camino">🏍️ Pedir conductor VillaGo</button>`;
+    else if (o.status === 'en_camino') btns = '<p class="ok small">🏍️ El conductor ya lo lleva. Se marca entregado solo.</p>';
+    const dline = del && OPEN.includes(o.status) ? (od && od.name && o.trip_id ? drvBox(od, 'biz') : o.status !== 'nuevo' && !o.trip_id && o.status !== 'listo' ? '<p class="note small">⚠️ El conductor canceló. El cliente está buscando otro; te avisamos.</p>' : '') : '';
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
       <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery VillaGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de VillaGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
       ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
-      ${bizPayHTML(o)}${o.pay_status === 'reportado' || o.pay_status === 'confirmado' ? prepHTML(o) : ''}
+      ${dline}${bizPayHTML(o)}${o.pay_status === 'reportado' || o.pay_status === 'confirmado' ? prepHTML(o) : ''}
       ${del && o.dest_label ? `<p class="small">📍 ${esc(o.dest_label)}</p>` : ''}${o.notes ? `<p class="note small">${esc(o.notes)}</p>` : ''}
       ${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
   };
   return `${S.pushOn ? '' : '<p class="note small">Activa las notificaciones en Pasajero → Mi cuenta para enterarte de cada pedido aunque la app esté cerrada.</p>'}
-    ${act.length ? act.map(card).join('') : '<p class="mut">No tienes pedidos en curso.</p>'}
+    ${wait ? `<p class="mut small">🔎 ${wait === 1 ? 'Un cliente está' : wait + ' clientes están'} consiguiendo conductor para su pedido. Te avisamos cuando lo tenga: no lo prepares todavía.</p>` : ''}${act.length ? act.map(card).join('') : '<p class="mut">No tienes pedidos en curso.</p>'}
     ${old.length ? '<h3>Anteriores</h3>' + old.map(card).join('') : ''}`;
 }
 function mGridHTML() {
@@ -1127,7 +1180,15 @@ panel.addEventListener('click', async e => {
       if (!st.destLabel && M.reverseName) { const n = await M.reverseName(st.dest); if (n && !st.destLabel) { st.destLabel = n; rr(); } }
     } catch (err) { toast(err.message, 'err'); rr(); }
   }
-  else if (a === 'vorder') placeOrder();
+  else if (a === 'vorder') placeOrder(v || null);
+  else if (a === 'vrefind') {
+    b.disabled = true; const { error } = await sb.rpc('order_find_driver', { p_order: +v });
+    if (error) toastErr(error); else { sfx('ok'); toast('Buscando otro conductor…', 'ok'); } await loadOrders(); rr();
+  }
+  else if (a === 'vrelc') {
+    b.disabled = true; const { error } = await sb.rpc('release_order_driver', { p_order: +v });
+    if (error) toastErr(error); else toast('Les avisamos a todos los conductores.', 'ok');
+  }
   else if (a === 'vride' || a === 'vbuy') {
     const x = st.biz, ll = [x.lat, x.lng];
     if (a === 'vride') { S.svc = 'viaje'; S.dest = ll; S.dref = x.name; S.dauto = false; S.pick = S.origin ? 'none' : 'origin'; }
@@ -1205,7 +1266,7 @@ panel.addEventListener('click', async e => {
     if (s === 'rechazado') { reason = window.prompt('¿Por qué no puedes tomar el pedido? (opcional)', 'Se agotó un producto'); if (reason === null) return; }
     b.disabled = true;
     const { error } = await sb.rpc('biz_order_update', { p_order: +id, p_status: s, p_reason: reason });
-    if (error) toastErr(error); else { sfx('ok'); toast(s === 'listo' || s === 'en_camino' ? (st.mOrders.find(o => o.id === +id) || {}).fulfillment === 'delivery' ? 'Listo. Avisamos a los conductores VillaGo.' : 'Le avisamos al cliente.' : 'Pedido actualizado.', 'ok'); }
+    if (error) toastErr(error); else { sfx('ok'); toast(s === 'listo' || s === 'en_camino' ? (st.mOrders.find(o => o.id === +id) || {}).fulfillment === 'delivery' ? ((st.mOrders.find(o => o.id === +id) || {}).trip_id ? 'Listo. Le avisamos a tu conductor que pase a buscarlo.' : 'Listo. Avisamos a los conductores VillaGo.') : 'Le avisamos al cliente.' : 'Pedido actualizado.', 'ok'); }
     await loadMineTab(); rr();
   }
   else if (a === 'vpview') { openProd(+v); }

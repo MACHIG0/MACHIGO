@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
   }
 
   // Pedidos de la Vitrina
-  if (['order_new', 'order_status', 'order_late', 'order_paid', 'order_pay'].includes(body.event)) {
+  if (['order_new', 'order_status', 'order_late', 'order_paid', 'order_pay', 'order_ready'].includes(body.event)) {
     const { data: o } = await db.from('orders').select('*, businesses(name, owner_id)').eq('id', body.order).single();
     if (!o) return json({ error: 'pedido' }, 404);
     const b = o.businesses as unknown as { name: string; owner_id: string | null } | null;
@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
     if (body.event === 'order_new') {
       if (o.status !== 'nuevo') return json({ ok: true, skipped: 'estado' });
       const [own, adm] = await Promise.all([
-        b?.owner_id ? send(await subsOf([b.owner_id]), { title: `🛍️ Pedido nuevo #${o.id}`, body: what, tag: 'order-' + o.id, url: './?v=biz', kind: 'status' }) : null,
+        b?.owner_id ? send(await subsOf([b.owner_id]), { title: o.fulfillment === 'delivery' ? `🛍️ Pedido nuevo #${o.id} · conductor asegurado` : `🛍️ Pedido nuevo #${o.id}`, body: what, tag: 'order-' + o.id, url: './?v=biz', kind: 'status' }) : null,
         send(await subsOf(await adminIds()), { title: `🛍️ Pedido en ${b?.name ?? 'una tienda'} · #${o.id}`, body: what, tag: 'adm-order-' + o.id, url: './?v=a', kind: 'status' })
       ]);
       return json({ owner: own, admin: adm });
@@ -112,10 +112,20 @@ Deno.serve(async (req) => {
       const [own, adm] = await Promise.all([
         b?.owner_id ? send(await subsOf([b.owner_id]), nuevo
           ? { title: `⏰ El pedido #${o.id} espera por ti`, body: `${o.customer_name ?? 'Un cliente'} pidió hace 15 minutos. Toca para aceptarlo.`, tag: 'order-' + o.id, url: './?v=biz', kind: 'new_trip' }
-          : { title: `⏰ ¿Ya está listo el pedido #${o.id}?`, body: o.fulfillment === 'delivery' ? 'Toca "Está listo · pedir MachiGo" para que un conductor lo busque.' : 'Márcalo como listo para avisarle al cliente.', tag: 'order-' + o.id, url: './?v=biz', kind: 'new_trip' }, 1800) : null,
+          : { title: `⏰ ¿Ya está listo el pedido #${o.id}?`, body: o.fulfillment === 'delivery' ? 'Márcalo como listo para que el conductor pase a buscarlo.' : 'Márcalo como listo para avisarle al cliente.', tag: 'order-' + o.id, url: './?v=biz', kind: 'new_trip' }, 1800) : null,
         send(await subsOf(await adminIds()), { title: `⚠️ Pedido atrasado en ${b?.name ?? 'una tienda'} · #${o.id}`, body: `${nuevo ? 'Lleva 15 min sin aceptar' : 'Lleva 15 min sin estar listo'} · ${what}`, tag: 'adm-order-' + o.id, url: './?v=a', kind: 'status' }, 1800)
       ]);
       return json({ owner: own, admin: adm });
+    }
+    if (body.event === 'order_ready') {
+      if (o.status !== 'listo' || !o.trip_id) return json({ ok: true, skipped: 'estado' });
+      const { data: tr } = await db.from('trips').select('driver_id, status').eq('id', o.trip_id).single();
+      if (!tr?.driver_id || !['aceptado', 'llego'].includes(tr.status)) return json({ ok: true, skipped: 'sin conductor' });
+      return json(await send(await subsOf([tr.driver_id]), {
+        title: `📦 El pedido #${o.id} ya está listo`,
+        body: `Ve a ${b?.name ?? 'la tienda'} a recogerlo y llévaselo a ${o.customer_name ?? 'el cliente'}.`,
+        tag: 'ready-' + o.id, url: './?v=d', kind: 'new_trip'
+      }, 3600));
     }
     if (body.event === 'order_paid') {
       if (o.pay_status !== 'reportado' || !b?.owner_id) return json({ ok: true, skipped: 'estado' });
@@ -136,7 +146,7 @@ Deno.serve(async (req) => {
     const text: Record<string, [string, string]> = {
       aceptado: [`${name} aceptó tu pedido`, 'Lo están preparando.'],
       rechazado: [`${name} no pudo tomar tu pedido`, o.reject_reason ?? 'Abre MachiGo para ver los detalles.'],
-      listo: o.fulfillment === 'retiro' ? [`Tu pedido está listo`, `Ya puedes retirarlo en ${name}.`] : ['', ''],
+      listo: o.fulfillment === 'retiro' ? [`Tu pedido está listo`, `Ya puedes retirarlo en ${name}.`] : [`Tu pedido está listo`, `Tu conductor va a buscarlo a ${name}.`],
       entregado: o.fulfillment === 'retiro' ? [`Pedido entregado`, `¿Qué tal ${name}? Califícalo en MachiGo.`] : [`¡Tu pedido llegó!`, `¿Qué tal ${name}? Califícalo en MachiGo.`]
     };
     const m = text[o.status];
@@ -196,16 +206,22 @@ Deno.serve(async (req) => {
   }
 
   if (body.event === 'status') {
-    if (t.status === 'cancelado' && t.cancelled_by === 'pasajero') {
+    if (t.status === 'cancelado' && (t.cancelled_by === 'pasajero' || t.cancelled_by === 'negocio')) {
       // Avisar al conductor que ya había aceptado
       if (!t.driver_id) return json({ ok: true, skipped: 'propio' });
       const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.driver_id);
       return json(await send(subs ?? [], {
-        title: env ? '❌ El cliente canceló el envío' : '❌ El pasajero canceló el viaje',
+        title: t.cancelled_by === 'negocio' ? '❌ La tienda canceló el pedido' : env ? '❌ El cliente canceló el envío' : '❌ El pasajero canceló el viaje',
         body: 'Ya no tienes que ir. Quedas libre para otras solicitudes.', tag: 'trip-' + t.id, url: './?v=d', kind: 'status'
       }));
     }
-    const text: Record<string, [string, string]> = env ? {
+    const vit = env && String(t.pkg_desc ?? '').startsWith('Pedido #');
+    const text: Record<string, [string, string]> = vit ? {
+      aceptado: ['✅ Delivery asegurado', 'Un conductor aceptó llevar tu pedido. Ya puedes pagarle a la tienda.'],
+      llego: ['Tu conductor llegó a la tienda', 'Está esperando tu pedido.'],
+      en_viaje: ['Tu pedido va en camino', 'Pronto llega a tu casa.'],
+      cancelado: ['Tu conductor canceló', `Abre MachiGo para buscar otro.`]
+    } : env ? {
       aceptado: ['Un repartidor aceptó tu envío', 'Va a recoger tu pedido.'],
       llego: ['El repartidor llegó a recoger', 'Entrégale el pedido o espera que lo compre.'],
       en_viaje: ['Tu envío va en camino', 'Pronto llega a su destino.'],
@@ -220,7 +236,7 @@ Deno.serve(async (req) => {
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id);
     // Avisar también a los administradores cada vez que un conductor acepta
     const [r, a] = await Promise.all([
-      send(subs ?? [], { title: m[0], body: m[1], tag: 'mytrip-' + t.id, url: './?v=p', kind: 'status' }),
+      send(subs ?? [], { title: m[0], body: m[1], tag: 'mytrip-' + t.id, url: vit ? './?v=orders' : './?v=p', kind: 'status' }),
       t.status === 'aceptado' && t.driver_id ? notifyAdmins(t, env) : Promise.resolve(null)
     ]);
     return json(a ? { ...r, admin: a } : r);
