@@ -537,18 +537,39 @@ function initMap() {
   let ovT = 0;
   map.on('moveend zoomend', () => { clearTimeout(ovT); ovT = setTimeout(() => { drawStreets(); drawRefs(); }, 120); });
 }
-/* Vista "Calles" (OpenStreetMap con más contraste) o "Satélite" (Esri) con los nombres de las calles encima */
+/* Vista "Calles": mapa vectorial con colores tipo Google (OpenFreeMap, gratis y sin clave).
+   Se carga aparte la primera vez; mientras tanto, o si el teléfono no tiene WebGL, se ve OpenStreetMap.
+   Vista "Satélite" (Esri) con los nombres de las calles encima. */
+const OSM = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: 'tl-calles', crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
+const WEBGL = (() => { try { const c = document.createElement('canvas'); return !!(window.WebGL2RenderingContext && c.getContext('webgl2')) || !!c.getContext('webgl'); } catch (e) { return false; } })();
+const vecReady = () => WEBGL && !!window.maplibregl && !!L.maplibreGL;
+let mlP = null;
+function loadVec() {
+  if (!WEBGL) return Promise.reject(new Error('sin webgl'));
+  if (vecReady()) return Promise.resolve();
+  if (mlP) return mlP;
+  const add = (tag, at) => new Promise((ok, ko) => { const e = document.createElement(tag); Object.assign(e, at); e.onload = ok; e.onerror = ko; document.head.appendChild(e); });
+  add('link', { rel: 'stylesheet', href: 'vendor/maplibre-gl.css' }).catch(() => {});
+  mlP = add('script', { src: 'vendor/maplibre-gl.js' }).then(() => add('script', { src: 'vendor/leaflet-maplibre-gl.js' }));
+  mlP.catch(() => { mlP = null; });
+  return mlP;
+}
+const streetLayer = () => vecReady()
+  ? L.maplibreGL({ style: new URL('vendor/mapstyle.json', location.href).href, attributionControl: false, attribution: '&copy; <a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' })
+  : OSM();
 const BASES = {
-  calles: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: 'tl-calles', crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }),
+  calles: streetLayer,
   sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, crossOrigin: true, attribution: '&copy; Esri, Maxar · &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' })
 };
 let baseLayer = null, mapStyle = localStorage.getItem(LS_MAP) === 'sat' ? 'sat' : 'calles', showRefs = localStorage.getItem(LS_MAP + '-ref') !== '0';
 function setBase(st) {
   mapStyle = st; localStorage.setItem(LS_MAP, st);
   if (baseLayer) map.removeLayer(baseLayer);
-  baseLayer = BASES[st]().addTo(map); baseLayer.bringToBack();
+  baseLayer = BASES[st]().addTo(map); if (baseLayer.bringToBack) baseLayer.bringToBack();
+  baseLayer.isVec = st === 'calles' && vecReady();
   map.getContainer().classList.toggle('sat', st === 'sat');
   drawStreets(true);
+  if (st === 'calles' && !baseLayer.isVec && WEBGL) loadVec().then(() => { if (mapStyle === 'calles' && map && !(baseLayer && baseLayer.isVec)) setBase('calles'); }, () => {});
 }
 function updSw() {
   const d = map && map.getContainer().querySelector('.mapsw'); if (!d) return;
@@ -1004,6 +1025,7 @@ const warmed = new Set();
 function warmTiles(pts) {
   pts = (pts || []).filter(Boolean);
   if (!pts.length || !navigator.onLine || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+  if (mapStyle !== 'sat' && baseLayer && baseLayer.isVec) return; // el mapa vectorial guarda sus mosaicos solo
   const key = mapStyle + pts.map(p => p[0].toFixed(3) + p[1].toFixed(3)).join('|'); if (warmed.has(key)) return; warmed.add(key);
   const la = pts.map(p => p[0]), lo = pts.map(p => p[1]);
   const s0 = Math.min(...la) - .004, n0 = Math.max(...la) + .004, w0 = Math.min(...lo) - .004, e0 = Math.max(...lo) + .004;
@@ -3178,7 +3200,7 @@ setNet();
 /* ================= Vitrina (vitrina.js) ================= */
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
-  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC }) : null;
+  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;

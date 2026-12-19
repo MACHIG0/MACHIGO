@@ -18,7 +18,7 @@ function mapPick(start, title, hint) {
     document.body.appendChild(ov);
     const m = L.map(ov.querySelector('.mpick-map'), { zoomControl: true, attributionControl: true, maxZoom: 20 }).setView(start || S.origin || CENTER, start ? 18 : S.origin ? 17 : 15);
     const T = {
-      calles: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '&copy; OpenStreetMap' }),
+      calles: M.streetLayer ? M.streetLayer() : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '&copy; OpenStreetMap' }),
       sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, attribution: '&copy; Esri, Maxar' })
     };
     let lay = 'calles'; T.calles.addTo(m); setTimeout(() => m.invalidateSize(), 60);
