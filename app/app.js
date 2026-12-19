@@ -484,6 +484,19 @@ function nightPct() {
   return (a <= b ? n >= a && n < b : n >= a || n < b) ? pct : 0;
 }
 const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
+// Personas en el carro: la tarifa incluye 1; cada persona adicional de 5 años o más paga extra (niños menores de 5 no pagan)
+const paxOn = (v = S.veh) => v === 'carro' && S.svc === 'viaje';
+const paxRate = () => { const f = S.settings && S.settings.extra_pax_fee; return f != null ? +f : 1.5; };
+const paxFee = (v = S.veh) => paxOn(v) ? (S.adults - 1) * paxRate() : 0;
+const paxTxt = t => t && t.vehicle_type === 'carro' && (t.pax_adults > 1 || t.pax_kids > 0) ? `👥 ${t.pax_adults} ${t.pax_adults === 1 ? 'persona' : 'personas'}${t.pax_kids ? ` + ${t.pax_kids} ${t.pax_kids === 1 ? 'niño' : 'niños'} menor${t.pax_kids === 1 ? '' : 'es'} de 5` : ''}` : '';
+function paxHTML() {
+  if (!paxOn()) return '';
+  const step = (k, n, lbl, sub, min, max) => `<div class="pax-r"><div><b>${lbl}</b><small>${sub}</small></div><div class="pax-s"><button type="button" class="btn3" data-a="pax" data-v="${k}-" aria-label="Quitar ${lbl}" ${n <= min ? 'disabled' : ''}>−</button><output aria-live="polite">${n}</output><button type="button" class="btn3" data-a="pax" data-v="${k}+" aria-label="Agregar ${lbl}" ${n >= max ? 'disabled' : ''}>+</button></div></div>`;
+  return `<div class="card soft pax"><p style="font-weight:700">👥 ¿Cuántos van en el carro?</p>
+    ${step('a', S.adults, 'Personas', 'Contándote a ti · de 5 años o más', 1, 4)}
+    ${step('k', S.kids, 'Niños menores de 5', 'No pagan', 0, 3)}
+    <p class="small mut">${S.adults > 1 ? `Persona adicional: ${fx(paxRate())} c/u · <b>+${fx(paxFee())}</b> al precio.` : `El precio incluye 1 persona. Cada persona adicional paga ${fx(paxRate())}.`}</p></div>`;
+}
 function estPrice(v, km) {
   const f = S.fares.find(x => x.vehicle_type === v), st = S.settings || {};
   // envío en moto: tarifa propia por km, sin recargo nocturno
@@ -502,7 +515,7 @@ const S = {
   profile: null, driver: null, fares: [], settings: null, view: 'h',
   // pasajero
   origin: null, dest: null, pick: 'dest', oref: '', dref: '', onote: '', dnote: '', veh: 'moto', pay: 'efectivo_usd',
-  svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
+  adults: 1, kids: 0, svc: 'viaje', pkgKind: 'comida', pkgDesc: '', rcpName: '', rcpPhone: '', purchase: '', notes: '',
   accOpen: false, avBusy: false, regVeh: 'moto', pushOn: false, places: [], oauto: false, dauto: false,
   aPlaces: [], aPin: null, honks: [], aHonks: [], honkLeft: null, honkTrip: null, honkWait: false,
   code: '', codeInput: '', cupMsg: '', quote: null, locErr: '',
@@ -1086,7 +1099,7 @@ function requote() {
   quoteT = setTimeout(async () => {
     const { data, error } = await sb.rpc('quote_trip', {
       p_vehicle: S.veh, p_origin_lat: S.origin[0], p_origin_lng: S.origin[1],
-      p_dest_lat: S.dest[0], p_dest_lng: S.dest[1], p_code: S.code || null, p_service: S.svc === 'envio' ? 'envio' : 'viaje'
+      p_dest_lat: S.dest[0], p_dest_lng: S.dest[1], p_code: S.code || null, p_service: S.svc === 'envio' ? 'envio' : 'viaje', p_adults: paxOn() ? S.adults : 1
     });
     if (error) { toastErr(error); return; }
     S.quote = data;
@@ -1239,7 +1252,8 @@ async function pedir() {
     p_recipient_name: env ? S.rcpName.trim() || null : null, p_recipient_phone: env ? S.rcpPhone.trim() || null : null,
     p_purchase: env && parseFloat(S.purchase) > 0 ? parseFloat(S.purchase) : null, p_notes: S.notes.trim() || null,
     p_origin_note: (S.onote || '').trim() || null, p_dest_note: (S.dnote || '').trim() || null,
-    p_driver: pickOn() ? S.pickD.id : null, p_pick_secs: pickOn() && S.pickD.src === 'cerca' ? 60 : null
+    p_driver: pickOn() ? S.pickD.id : null, p_pick_secs: pickOn() && S.pickD.src === 'cerca' ? 60 : null,
+    p_adults: paxOn() ? S.adults : 1, p_kids: paxOn() ? S.kids : 0
   });
   S.busy = false;
   if (error) { toastErr(error); const cs = await sb.rpc('my_cancel_status'); if (cs.data) S.cst = cs.data; renderPanel(); return; }
@@ -1297,7 +1311,7 @@ function statsHTML() {
   else {
     if (!S.origin || !S.dest) return '';
     const q = S.quote, k = distKm(S.origin, S.dest);
-    price = q ? q.total : estPrice(S.veh, k); bs = rate() ? bsf(price, q ? q.bs_rate : rate()) : ''; km = (q && q.distance_km) || RT.km || k;
+    price = q ? q.total : estPrice(S.veh, k) + paxFee(); bs = rate() ? bsf(price, q ? q.bs_rate : rate()) : ''; km = (q && q.distance_km) || RT.km || k;
   }
   const sec = RT.sec, at = sec != null && !(t && t.status === 'buscando') ? new Date(Date.now() + sec * 1000) : null;
   return `<div class="tst" id="tstats">
@@ -1402,9 +1416,10 @@ function pHTML() {
     <details class="pmore"${S.notes ? ' open' : ''}><summary>📝 Nota para el ${env ? 'repartidor' : 'conductor'} <small>(opcional)</small></summary><label class="sr">Nota<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label></details>
     ${S.pickD && S.svc === 'viaje' && S.pickD.src !== 'cerca' ? pickHTML() : ''}
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
-    <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
+    <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) + paxFee(v) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en Machiques y La Pastora' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
+    ${paxHTML()}
     ${nearHTML()}
     ${statsHTML()}
     ${S.history.some(x => x.status === 'completado') || Date.now() >= WELCOME_UNTIL ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? 25% de descuento</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
@@ -1416,7 +1431,7 @@ function pHTML() {
     ${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}
     <div><h3 class="steph" style="margin-bottom:10px"><span class="stepn">3</span>¿Cómo pagas?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
   if (nightPct()) h += `<div class="cwarn" role="status"><b>🌙 Tarifa nocturna: +${nightPct()}%</b><span>${esc(nightTxt().replace(/^d/, "D"))} el precio sube un ${nightPct()}%. Ya está incluido en el precio que ves.</span></div>`;
-  if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price)}</span></div>${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
+  if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price - (+q.pax_fee || 0))}</span></div>${+q.pax_fee ? `<div><span>👥 ${S.adults - 1} ${S.adults === 2 ? 'persona adicional' : 'personas adicionales'}</span><span>+${fx(q.pax_fee)}</span></div>` : ''}${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
   const lock = cLock();
   if (lock) h += `<div class="cwarn bad" role="alert"><b>⏸️ Tu cuenta está en pausa</b><span>Cancelaste varios pedidos seguidos. Podrás pedir de nuevo ${esc(lock)}. Si fue un error, escríbele a MachiGo.</span></div>`;
@@ -1964,7 +1979,7 @@ function dHTML() {
     h += gpsBox(); setTimeout(gpsNet, 0); warmTiles([[t.origin_lat, t.origin_lng], [t.dest_lat, t.dest_lng]]);
     h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>
       ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
-      ${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
+      ${paxTxt(t) ? `<p><b>${paxTxt(t)}</b></p>` : ''}${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       ${t.biz_pays ? '<p class="note"><b>🏪 No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>' : ''}<div class="sum"><div><span>${t.biz_pays ? 'Te lo paga el negocio al recoger' : 'Cobrar con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
       <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
       ${p.phone ? `<a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
@@ -1980,7 +1995,7 @@ function dHTML() {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
       return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? `<p class="pickme">🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
-        ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
+        ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${paxTxt(t) ? `<p class="small"><b>${paxTxt(t)}</b></p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y MachiGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
         <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button>
         ${t.requested_driver === uid() ? `<button type="button" class="btn3" data-a="release" data-v="${t.id}">No puedo, pásalo a otros conductores</button>` : ''}</div>`; }).join('')}</div>`
@@ -2508,6 +2523,9 @@ function aHTML() {
       <label>Servicios completados<input name="uniform_min_trips" type="number" step="1" min="1" value="${s.uniform_min_trips ?? 20}"></label></div>
       <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
       <p style="font-weight:700">🌙 Tarifa nocturna</p>
+      <p style="font-weight:700">👥 Persona adicional en carro</p>
+      <label>Precio por cada persona adicional de 5 años o más ($)<input name="extra_pax_fee" type="number" step="0.1" min="0" value="${s.extra_pax_fee ?? 1.5}"></label>
+      <p class="mut small">La tarifa incluye 1 persona. Los niños menores de 5 años no pagan. El extra va completo al conductor.</p>
       <div class="grid3"><label>Aumento %<input name="night_pct" type="number" step="1" min="0" max="200" value="${s.night_pct ?? 20}"></label>
       <label>Desde<input name="night_from" type="time" value="${String(s.night_from || '23:30').slice(0, 5)}"></label>
       <label>Hasta<input name="night_to" type="time" value="${String(s.night_to || '05:00').slice(0, 5)}"></label></div>
@@ -2755,6 +2773,7 @@ panel.addEventListener('click', async e => {
     S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger();
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
+  else if (a === 'pax') { const k = v[0] === 'a' ? 'adults' : 'kids', d = v[1] === '+' ? 1 : -1; S[k] = Math.max(k === 'adults' ? 1 : 0, Math.min(k === 'adults' ? 4 : 3, S[k] + d)); renderPanel(); requote(); }
   else if (a === 'push') enablePush('ask');
   else if (a === 'pushfix') { if (Notification.permission === 'granted') enablePush('ask'); else location.reload(); }
   else if (a === 'snz') { localStorage.setItem('mg_snz_' + v, String(Date.now() + (v === 'push' ? 3 : 7) * 864e5)); renderPanel(); }
@@ -3172,7 +3191,7 @@ panel.addEventListener('submit', async e => {
       ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), far_km: parseFloat(F.get(x.vehicle_type + '_far_km')) > 0 ? parseFloat(F.get(x.vehicle_type + '_far_km')) : null, far_per_km: F.get(x.vehicle_type + '_far_per_km') !== '' && parseFloat(F.get(x.vehicle_type + '_far_per_km')) >= 0 ? parseFloat(F.get(x.vehicle_type + '_far_per_km')) : null, updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
-        night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
+        extra_pax_fee: Math.max(0, n('extra_pax_fee')), night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
         moto_zones: zones().map((z, i) => ({ ...z, km: Math.min(50, Math.max(0.5, n('zone_km_' + i) || z.km)) })),
         debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
         updated_at: new Date().toISOString() }).eq('id', 1)
