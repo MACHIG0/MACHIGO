@@ -1,6 +1,6 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) siempre se piden a internet; el mapa se guarda para verse sin señal.
-const VERSION = 'villago-v48';
+const VERSION = 'villago-v49';
 // Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
 const TILES = 'villago-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
 const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|^tiles\.openfreemap\.org$/;

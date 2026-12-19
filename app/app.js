@@ -1489,7 +1489,7 @@ function homeHTML() {
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
     ${nudgeCard()}
-    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>TERMINAL</b><small>Aparta tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
+    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>TERMINAL · PRÓXIMAMENTE</b><small>Pronto podrás apartar tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     <div class="hcard go">
       <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
@@ -1515,7 +1515,7 @@ function profileHTML() {
     ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
     ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
     ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Ruleta diaria, rachas y cupones') : ''}
-    ${T ? prow('goview', 't', '🚌', 'Terminal', 'Pasajes en buseta y carro por puesto') : ''}
+    ${T ? prow('goview', 't', '🚌', 'Terminal', 'Próximamente: pasajes en buseta y carro por puesto') : ''}
     ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de MachiGo')}
     ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
     ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}

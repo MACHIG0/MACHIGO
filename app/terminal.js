@@ -32,7 +32,7 @@ async function loadOp() {
   if (error) { toastErr(error); return; }
   t.op = data; t.opAt = Date.now();
 }
-async function enter() { await load(true); if (t.tab === 'op') await loadOp(); R(); }
+async function enter() { if (soon()) { R(); return; } await load(true); if (t.tab === 'op') await loadOp(); R(); }
 const route = q => { if (q === 't') { t.tab = 'buy'; return true; } if (q === 'tb') { t.tab = 'mine'; return true; } if (q === 'top') { t.tab = 'op'; return true; } return false; };
 
 /* ---------- Asientos ---------- */
@@ -178,7 +178,10 @@ function opHTML() {
 }
 
 /* ---------- Vista principal ---------- */
+const soon = () => !(S.profile && S.profile.role === 'admin');
 function html() {
+  if (soon()) return `<div class="pad"><div class="hero"><h2>🚌 Terminal</h2><p class="mut">Muy pronto podrás apartar tu puesto en buseta o carro por puesto desde tu casa.</p></div>
+    <div class="card" style="text-align:center"><p style="font-size:56px;margin:0">⏳</p><h3>Próximamente</h3><p class="mut">Te avisamos por notificación cuando esté listo.</p></div></div>`;
   if (!t.d) return '<div class="pad"><p class="mut">Cargando el Terminal…</p></div>';
   const nMine = (t.d.mine || []).filter(b => ['apartado', 'reportado', 'pagado'].includes(b.status)).length;
   const head = `<div class="hero" style="padding-bottom:8px"><h2>🚌 Terminal</h2><p class="mut">Aparta tu puesto en buseta o carro por puesto desde tu casa.</p></div>
