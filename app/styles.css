@@ -1155,3 +1155,4 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .actcard{display:flex;flex-direction:column;gap:8px}
 .mtrips{height:10px;border-radius:99px;background:#E5E7EB;overflow:hidden}
 .mtrips .mtfill{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#F59E0B,#16A34A)}
+.vpush-n{font-size:15px;margin:4px 0 8px}.vpush-n b{font-size:28px;color:var(--pri)}

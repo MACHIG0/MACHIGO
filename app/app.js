@@ -350,6 +350,7 @@ async function enablePush(mode) {
     if (error) throw error;
     const was = S.pushOn; S.pushOn = true;
     if (mode === 'ask') toast('¡Notificaciones activadas!', 'ok');
+    sb.rpc('push_bonus').then(({ data }) => { if (data > 0) { toast(`🎉 ¡Ganaste ${data} MachiPuntos por activar los avisos!`, 'ok'); if (G) G.load(); } }, () => {});
     if (!was && S.session) renderPanel();
     return true;
   } catch (e) { console.warn('push', e); if (mode === 'ask') toast('No pudimos activar las notificaciones. Intenta de nuevo.', 'err'); return false; }
@@ -365,14 +366,19 @@ const pushCard = () => `<div class="card pushcard"><div class="row" style="justi
 let instEv = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (S.view === 'h') renderPanel(); });
 addEventListener('appinstalled', () => { instEv = null; localStorage.setItem('mg_installed', '1'); if (S.view === 'h') renderPanel(); });
+if (new URLSearchParams(location.search).get('ref') === 'avisos') ['push', 'pushd'].forEach(k => localStorage.removeItem('mg_snz_' + k));
 const snoozed = k => Number(localStorage.getItem('mg_snz_' + k) || 0) > Date.now();
 const pushAskable = () => !!S.session && !S.pushOn && pushOk() && Notification.permission === 'default';
-const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="small">🔔 ${txt}</p><button type="button" class="btn2" data-a="push">Activar notificaciones</button></div>` : '';
+const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="small">🔔 ${txt} <b>Al activarlos ganas 20 MachiPuntos.</b></p><button type="button" class="btn2" data-a="push">Activar y ganar 20 puntos</button></div>` : '';
 const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 function nudgeCard() {
   const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
-  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos', 'Te avisamos cuando llegue tu conductor, cuando tengas tu giro gratis de la ruleta y cómo vas en el Reto MachiGo.',
-    '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 MachiPuntos', 'Te avisamos cuando llegue tu conductor, cuando tengas tu giro gratis de la ruleta y cómo vas en el Reto MachiGo. Los puntos te llegan apenas los actives.',
+    '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
+  if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
+    ? 'Para activarlos: mantén presionado el ícono de MachiGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 MachiPuntos.'
+    : 'Para activarlos: toca el <b>candado 🔒</b> (o ⓘ) al lado de la dirección, arriba → <b>Permisos</b> o <b>Configuración del sitio</b> → <b>Notificaciones</b> → <b>Permitir</b>. Luego toca «Ya lo hice». Al activarlos ganas 20 MachiPuntos.',
+    '<button type="button" class="btn" data-a="pushfix" style="flex:1.4">Ya lo hice</button><button type="button" class="btn3" data-a="snz" data-v="pushd">Ahora no</button>');
   if (standalone() || snoozed('inst') || localStorage.getItem('mg_installed')) return '';
   if (instEv) return card('📲', 'Instala MachiGo', 'Queda como una app en tu teléfono: la abres de un toque, sin buscarla en el navegador. Casi no ocupa espacio.',
     '<button type="button" class="btn" data-a="install" style="flex:1.4">Instalar</button><button type="button" class="btn3" data-a="snz" data-v="inst">Ahora no</button>');
@@ -2185,6 +2191,9 @@ function visitsHTML() {
     <div class="card"><h3>¿De dónde llegan?</h3><p class="mut small">Últimos 30 días. Para saber qué publicación funciona mejor, comparte el enlace con <b>?ref=</b> al final, por ejemplo <b>…/MACHIGO/?ref=facebook</b>.</p>
       ${(v.sources || []).length ? `<div class="vsrc">${v.sources.map(s => `<div><span>${esc(s.source)}</span><i style="--w:${s.visitors / srcMax * 100}%"></i><b>${n(s.visitors)}</b></div>`).join('')}</div>` : '<p class="mut">Todavía no hay visitas.</p>'}
       <p class="small">📲 ${n(v.installed)} la abrieron como app instalada · 👤 ${n(v.logged)} entraron con su cuenta (30 días)</p></div>
+    ${v.push ? `<div class="card"><h3>🔔 Personas con avisos activados</h3><p class="vpush-n"><b>${n(v.push.users)}</b> de ${n(v.push.accounts)} cuentas${v.push.today ? ` · <span class="ok">+${n(v.push.today)} hoy</span>` : ''}</p>
+      <div class="reto-bar" role="progressbar" aria-label="Cuentas con avisos" aria-valuemin="0" aria-valuemax="${v.push.accounts}" aria-valuenow="${v.push.users}"><i style="width:${v.push.accounts ? Math.min(100, v.push.users / v.push.accounts * 100) : 0}%"></i></div>
+      <p class="mut small">Solo a estas personas les llegan los avisos del Reto, la ruleta y sus viajes. Comparte <b>…/MACHIGO/?ref=avisos</b>: abre MachiGo con la invitación a activarlos (y ganan 20 MachiPuntos).</p></div>` : ''}
     <div class="card"><h3>🛟 Copia de seguridad</h3><p class="mut small">Descarga en tu teléfono un archivo con todos los datos de MachiGo (usuarios, conductores, viajes, negocios, productos, pedidos y cobros). Si algún día pasa algo con el servidor, con ese archivo se puede recuperar todo. Hazlo una vez por semana y guárdalo en tu Drive o correo.</p>
       <p class="small">${localStorage.getItem('machigo-respaldo') ? 'Última copia: <b>' + esc(new Date(+localStorage.getItem('machigo-respaldo')).toLocaleDateString('es-VE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</b>' : '<b>Todavía no has descargado ninguna copia.</b>'}</p>
       <button type="button" class="btn2" data-a="backup">⬇️ Descargar copia de seguridad</button></div>
@@ -2687,6 +2696,7 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'skiprate') { S.done = null; S.dest = null; S.dref = ''; lastFit = ''; await loadPassenger(); }
   else if (a === 'push') enablePush('ask');
+  else if (a === 'pushfix') { if (Notification.permission === 'granted') enablePush('ask'); else location.reload(); }
   else if (a === 'snz') { localStorage.setItem('mg_snz_' + v, String(Date.now() + (v === 'push' ? 3 : 7) * 864e5)); renderPanel(); }
   else if (a === 'install') {
     if (!instEv) return;
