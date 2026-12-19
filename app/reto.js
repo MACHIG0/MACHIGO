@@ -74,7 +74,7 @@ function bases(i) {
     <li>Gana ${who} con más ${unit} válidos al cierre, siempre que llegue a ${goal}. Si hay empate, gana quien llegó primero. Premio: <b>${esc(prize)}</b>. Hay un solo ganador.</li>
     <li>Un viaje es válido si se completó en la app, es de 1 km o más, no usó ningún cupón (tampoco de la ruleta) y el GPS del conductor confirma que pasó por donde recogió y llegó al destino.</li>
     <li>${drv ? 'Marca "Iniciar viaje" donde recoges y "Finalizar viaje" al llegar al destino, con el GPS prendido.' : 'Tu conductor debe marcar "Finalizar viaje" al llegar al destino.'} Si el GPS no lo confirma, el viaje queda en revisión y MachiGo decide.</li>
-    <li>Cuentan máximo 2 viajes al día con la misma persona. ${drv ? 'Además, máximo 8 con el mismo pasajero en todo el reto.' : 'Además, máximo 3 viajes al día.'}</li>
+    <li>Con una misma persona cuentan hasta 4 viajes al día (por ejemplo, ida y vuelta dos veces), así que las carreras fijas sí suman. ${drv ? '' : 'En total te cuentan hasta 6 viajes por día. '}Puedes hacer todos los viajes que quieras en la app: este límite es solo para el conteo del reto.</li>
     <li>No cuentan los viajes entre cuentas de la misma persona (mismo teléfono o cédula). Las trampas y las cuentas falsas descalifican.</li>
     <li>Antes de entregar el premio, MachiGo revisa los viajes, puede llamar a ${drv ? 'pasajeros' : 'conductores'} y pide la cédula, que debe coincidir con la registrada en la app.</li>
     <li>Mientras dura el reto solo funcionan los cupones de la ruleta, y los canjes de MachiPuntos están en pausa (los puntos se siguen sumando).</li>
