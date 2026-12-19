@@ -920,7 +920,7 @@ async function loadAll() {
   const adm = isStaff();
   if (qv === 'a' && adm) S.aTab = 'live';
   if (qv === 'agc' && GC && S.profile && S.profile.role === 'admin') S.aTab = 'gc';
-  S.view = S.pickD && !qv ? 'p' : (qv === 'a' || (qv === 'agc' && S.aTab === 'gc')) && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
+  S.view = S.pickD && !qv ? 'p' : (qv === 'a' || (qv === 'agc' && S.aTab === 'gc')) && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : T && T.route(qv) ? 't' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
   if (G) G.checkin();
   await enterView();
   if (G) setTimeout(() => G.promo(), 600);
@@ -932,6 +932,7 @@ async function enterView() {
   else if (S.view === 'd') await loadDriverView();
   else if (S.view === 'v') { if (V) await V.load(); }
   else if (S.view === 'g') { if (G) await G.enter(); }
+  else if (S.view === 't') { if (T) await T.enter(); }
   else await loadAdmin();
 }
 
@@ -1458,7 +1459,7 @@ function paintNav() {
   if (S.driver) t.push(['d', 'Conducir']);
   t.push(['u', 'Perfil']);
   const n = V && V.cartN ? V.cartN() : 0;
-  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && (S.view === 'a' || S.view === 'g'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
+  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && (S.view === 'a' || S.view === 'g' || S.view === 't'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
   const cn = $('#hcartn'); cn.hidden = !n; cn.textContent = n; $('#hcart').setAttribute('aria-label', n ? `Carrito: ${n} producto${n === 1 ? '' : 's'}` : 'Carrito vacío');
   $('#hav').innerHTML = avatarIn(S.profile);
 }
@@ -1488,6 +1489,7 @@ function homeHTML() {
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
     ${nudgeCard()}
+    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>TERMINAL</b><small>Aparta tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     <div class="hcard go">
       <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
@@ -1513,6 +1515,7 @@ function profileHTML() {
     ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
     ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
     ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Ruleta diaria, rachas y cupones') : ''}
+    ${T ? prow('goview', 't', '🚌', 'Terminal', 'Pasajes en buseta y carro por puesto') : ''}
     ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de MachiGo')}
     ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
     ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
@@ -2051,6 +2054,8 @@ async function loadAdmin() {
   } else if (tab === 'sounds') {
     const { data, error } = await sb.from('honk_sounds').select('*').order('sort').order('created_at');
     if (error) toastErr(error); S.aHonks = data || []; S.honks = S.aHonks.filter(x => x.active);
+  } else if (T && tab === 'term') {
+    await T.loadAdmin();
   } else if (G && G.ADMIN_TABS.some(t => t[0] === tab)) {
     await G.loadAdmin(tab);
   } else if (R && tab === 'reto') {
@@ -2366,7 +2371,7 @@ function actAdminHTML() {
     ${sec('⛔ Dados de baja', baja, 'baja', 'Nadie dado de baja.')}`;
 }
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(T ? T.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
   if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['places', 'Lugares'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p>';
@@ -2448,6 +2453,8 @@ function aHTML() {
         ${isAdm() && c.created_by && c.created_by !== uid() ? `<p class="small mut">Creado por ${esc(staffName(c.created_by))}</p>` : ''}
         ${isAdm() ? `<div class="row wrap2"><button type="button" class="btn3" data-a="ctog" data-v="${c.id}">${c.active ? 'Pausar' : 'Activar'}</button>
         <button type="button" class="btn3 danger" data-a="cdel" data-v="${c.id}">${S.confirm === 'c' + c.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div>` : ''}</div>`).join('') || '<p class="mut">No hay cupones todavía.</p>'}</div>`;
+  } else if (T && S.aTab === 'term') {
+    h += T.adminHTML();
   } else if (G && G.ADMIN_TABS.some(t => t[0] === S.aTab)) {
     h += G.adminHTML(S.aTab);
   } else if (R && S.aTab === 'reto') {
@@ -2594,6 +2601,7 @@ function render() {
   else if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
+  else if (S.view === 't') { showMap(false); setHint(''); panel.innerHTML = T ? T.html() : ''; }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
   else if (aFix(), S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); drawLive(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } }
@@ -2608,6 +2616,7 @@ function viewKey() {
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
   if (S.view === 'v') return 'v-' + (V ? V.key() : '');
   if (S.view === 'g') return 'g-' + (G ? G.key() : '');
+  if (S.view === 't') return T ? T.key() : 't';
   if (S.view === 'd') { const d = S.driver; return 'd-' + (!d ? 'reg' : d.status) + (S.dTrip ? S.dTrip.status : d && d.online ? 'on' : 'off'); }
   return 'a-' + S.aTab;
 }
@@ -3220,7 +3229,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
-    if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
+    if (v && T && T.route(v)) { S.view = 't'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'agc' && GC && S.profile && S.profile.role === 'admin') { S.view = 'a'; S.aTab = 'gc'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'a' && isStaff()) { S.view = 'a'; S.aTab = 'live'; lastFit = ''; if (map) clearMarkers(); }
@@ -3258,6 +3268,7 @@ setNet();
 function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
+const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
