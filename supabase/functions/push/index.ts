@@ -169,12 +169,14 @@ Deno.serve(async (req) => {
   if (body.event === 'new_trip') {
     if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
     // Si el pasajero eligió a un conductor (QR o lista de cercanos), solo se le avisa a él (aunque esté desconectado)
-    const q = db.from('drivers').select('id').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
+    const q = db.from('drivers').select('id, zone').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
     // Claxon (cada minuto mientras sigue esperando): a todos los conductores libres; de noche (10 pm a 6 am) solo a los conectados
     const hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Caracas', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     const all = body.again && !t.requested_driver && hr >= 6 && hr < 22;
     const { data: drivers } = await (t.requested_driver ? q.eq('id', t.requested_driver) : all ? q : q.eq('online', true));
-    let ids = (drivers ?? []).map(d => d.id);
+    // Zonas: solo los conductores que están en la zona donde recogen al pasajero (Machiques o San José · Las Piedras · Calle Larga · Los Chichíes)
+    const tz = t.zone ?? 'mq';
+    let ids = (drivers ?? []).filter(d => t.requested_driver || (d.zone ?? 'mq') === tz).map(d => d.id);
     if (body.again && ids.length) {
       const { data: busy } = await db.from('trips').select('driver_id').in('status', ['aceptado', 'llego', 'en_viaje']).in('driver_id', ids);
       const b = new Set((busy ?? []).map(x => x.driver_id)); ids = ids.filter(id => !b.has(id));

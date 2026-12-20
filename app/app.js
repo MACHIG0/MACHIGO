@@ -810,11 +810,24 @@ function showMap(on) {
   if (on) { initMap(); setTimeout(() => map.invalidateSize(), 60); }
 }
 function setHint(t) { hint.hidden = !t; hint.textContent = t || ''; }
+/* Zonas (igual que public.zone_of): 'sj' = San José · Las Piedras · Calle Larga · Los Chichíes; lo demás, Machiques */
+const ZPTS = [[10.0137, -72.3950], [10.0493, -72.4226], [9.9412, -72.4212], [10.0404, -72.4481]];
+const ZNAME = { mq: 'Machiques', sj: 'San José · Las Piedras · Calle Larga · Los Chichíes' };
+function zoneOf(lat, lng) {
+  if (lat == null || lng == null) return null;
+  const d2 = (a, b) => (lat - a) ** 2 + ((lng - b) * 0.985) ** 2, sj = Math.min(...ZPTS.map(([a, b]) => d2(a, b)));
+  return sj < d2(10.0596, -72.5463) && sj <= 0.0081 ? 'sj' : 'mq';
+}
+const myZone = () => (lastPt && zoneOf(lastPt.lat, lastPt.lng)) || (S.driver && S.driver.zone) || 'mq';
+function saveHomeZone(lat, lng) {
+  const k = 'mg-hz-' + uid(); if (!uid() || lsGet(k, 0)) return;
+  sb.rpc('set_home_zone', { p_lat: lat, p_lng: lng }).then(r => { if (!r.error && r.data) try { localStorage.setItem(k, '1'); } catch (e) { } });
+}
 function locate() {
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej(new Error('Tu teléfono no permite usar el GPS aquí.'));
     navigator.geolocation.getCurrentPosition(
-      p => res([p.coords.latitude, p.coords.longitude]),
+      p => { saveHomeZone(p.coords.latitude, p.coords.longitude); res([p.coords.latitude, p.coords.longitude]); },
       e => rej(new Error(e.code === 1 ? 'Activa el permiso de ubicación para MachiGo, o toca el mapa donde te recogen.' : 'No pudimos ubicarte. Toca el mapa donde te recogen.')),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   });
@@ -1606,7 +1619,8 @@ async function loadEarn() {
 }
 async function loadOpen() {
   const { data, error } = await sb.from('trips').select('*').eq('status', 'buscando').order('created_at', { ascending: true }).limit(20);
-  if (!error) S.open = data || [];
+  // Solo los viajes de la zona donde está el conductor (y los que lo eligieron a él)
+  if (!error) { const z = myZone(); S.open = (data || []).filter(t => t.requested_driver === uid() || (t.zone || 'mq') === z); }
 }
 let openT = 0;
 function subOpen() {
@@ -1673,7 +1687,7 @@ function startGps() {
     if (!(c.accuracy > 150)) {
       const pt = { lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), heading: c.heading == null || isNaN(c.heading) ? null : Math.round(c.heading),
         speed: c.speed == null || isNaN(c.speed) ? null : +c.speed.toFixed(1), ts: Math.round(p.timestamp || Date.now()) };
-      if (!lastPt || distKm([lastPt.lat, lastPt.lng], [pt.lat, pt.lng]) > 0.008 || pt.ts - lastPt.ts > 10000) { lastPt = pt; queuePt(pt); }
+      if (!lastPt || distKm([lastPt.lat, lastPt.lng], [pt.lat, pt.lng]) > 0.008 || pt.ts - lastPt.ts > 10000) { if (!lastPt) saveHomeZone(pt.lat, pt.lng); lastPt = pt; queuePt(pt); }
       flushGps();
     }
     if (S.view === 'd' && map) drawD();
@@ -1993,7 +2007,7 @@ function dHTML() {
       ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
     h += chatHTML(t, (p.full_name || '').split(' ')[0] || (env ? 'el cliente' : 'el pasajero'), true);
   } else if (d.online) {
-    h += `<h3>Solicitudes esperando (${S.open.length})</h3>`;
+    h += `<h3>Solicitudes esperando (${S.open.length})</h3><p class="mut small">📍 Tu zona: ${ZNAME[myZone()]}</p>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
       return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? `<p class="pickme">🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
@@ -2323,6 +2337,7 @@ function peopleHTML() {
     <div class="chips">${PKIND.map(([kk, n]) => `<button type="button" class="chip" data-a="peoplek" data-v="${kk}" aria-pressed="${k === kk}">${n} · ${cnt(kk)}</button>`).join('')}</div>
     <div class="row wrap2"><input id="pq" type="search" placeholder="Buscar nombre, teléfono, correo o cédula" aria-label="Buscar persona" style="flex:1"><button type="button" class="btn3" data-a="pcsv" style="flex:none">⬇️ Descargar lista</button></div>
     <div class="list" id="plist">${L.slice(0, 400).map(x => `<div class="it" data-s="${esc([x.full_name, x.phone, x.email, x.cedula, x.plate, x.business].join(' ').toLowerCase())}">
+      <small class="mut" style="display:block;font-weight:700">📍 ${x.zone === 'sj' ? ZNAME.sj : 'Machiques'}</small>
       <div class="row between"><b>${esc(x.full_name || 'Sin nombre')}</b><span class="row" style="gap:4px;flex:none">${x.role === 'admin' ? '<span class="badge">Admin</span>' : x.staff ? '<span class="badge">Ayudante</span>' : ''}${x.driver_status ? `<span class="badge ${x.driver_status === 'aprobado' ? '' : 'w'}">${x.vehicle === 'carro' ? '🚗' : '🛵'} ${DRVST[x.driver_status] || x.driver_status}</span>` : ''}${x.business ? '<span class="badge">🏪 Emprendedor</span>' : ''}</span></div>
       <p class="small">🪪 ${x.cedula ? esc(x.cedula) : '<span class="mut">Sin cédula</span>'}${x.phone ? ` · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ''}</p>
       <p class="mut small">${esc(x.email || '')}${x.plate ? ' · Placa ' + esc(x.plate) : ''}${x.business ? ' · ' + esc(x.business) : ''}</p>
