@@ -910,7 +910,7 @@ function cedCard() {
 async function loadAll() {
   const id = uid();
   const [p, d, f, s, pl, ced] = await Promise.all([
-    sb.from('profiles').select('*').eq('id', id).maybeSingle(),
+    sb.from('profiles').select('id, full_name, role, created_at, avatar_url, cancel_reset_at, staff, home_zone').eq('id', id).maybeSingle(),
     sb.from('drivers').select('*').eq('id', id).maybeSingle(),
     sb.from('fares').select('*'),
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
@@ -922,6 +922,7 @@ async function loadAll() {
   sb.from('honk_sounds').select('id, name, emoji, url').eq('active', true).order('sort').order('created_at')
     .then(({ data }) => { S.honks = data || []; });
   if (p.error) { toastErr(p.error); }
+  if (p.data) p.data.phone = (await phonesOf([id]))[id] || null;
   S.profile = p.data; S.driver = d.data; S.fares = f.data || []; S.settings = s.data; S.places = pl.data || [];
   S.cedula = ced.data ? ced.data.cedula : null; S.cedLoaded = !ced.error;
   sb.rpc('my_influencer').then(({ data }) => { S.infl = data || null; if (S.view === 'u' || S.view === 'h') render(); });
@@ -930,6 +931,7 @@ async function loadAll() {
   const pk = localStorage.getItem('mg_pickdrv');
   if (pk) { const r = await sb.rpc('driver_card', { p_driver: pk }); if (r.data && r.data.id !== uid()) { S.pickD = r.data; S.veh = r.data.vehicle_type; S.svc = 'viaje'; } else localStorage.removeItem('mg_pickdrv'); }
   const qv = new URLSearchParams(location.search).get('v');
+  if (new URLSearchParams(location.search).get('chat')) S.chatOpen = true;
   const adm = isStaff();
   if (qv === 'a' && adm) S.aTab = 'live';
   if (qv === 'agc' && GC && S.profile && S.profile.role === 'admin') S.aTab = 'gc';
@@ -1036,8 +1038,9 @@ async function loadTripDriver() {
   if (!did) return;
   const [d, p] = await Promise.all([
     sb.from('drivers').select('*').eq('id', did).maybeSingle(),
-    sb.from('profiles').select('full_name, phone, avatar_url').eq('id', did).maybeSingle()
+    sb.from('profiles').select('full_name, avatar_url').eq('id', did).maybeSingle()
   ]);
+  if (p.data) p.data.phone = (await phonesOf([did]))[did] || null;
   S.tDriver = d.data; S.tDriverP = p.data;
   ch.tdrv = sb.channel('drv-' + did)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'drivers', filter: 'id=eq.' + did }, pl => {
@@ -1187,6 +1190,23 @@ setInterval(() => {
 }, 200);
 const WHY = ['Me equivoqué al pedir', 'Tarda mucho', 'Ya no lo necesito', 'Conseguí otro transporte'];
 const WHY_LATE = ['Tarda mucho en llegar', 'Me pidió que cancelara', 'Ya no lo necesito', 'Me equivoqué de dirección', 'Otro motivo'];
+/* ================= Teléfonos privados ================= */
+async function phonesOf(ids) {
+  ids = [...new Set((ids || []).filter(Boolean))]; if (!ids.length) return {};
+  const { data } = await sb.rpc('phones_of', { p_ids: ids });
+  return Object.fromEntries((data || []).map(x => [x.id, x.phone]));
+}
+async function withPhones(r) {
+  if (r.error || !r.data) return r;
+  const ph = await phonesOf(r.data.map(x => x.id));
+  r.data.forEach(x => { if (x.profiles) x.profiles.phone = ph[x.id] || null; });
+  return r;
+}
+S.dPh = { trip: null, phone: null };
+function dPassPhone(t) {
+  if (S.dPh.trip !== t.id) { S.dPh = { trip: t.id, phone: null }; phonesOf([t.passenger_id]).then(m => { if (S.dPh.trip === t.id && m[t.passenger_id]) { S.dPh.phone = m[t.passenger_id]; if (S.view === 'd') render(); } }); }
+  return S.dPh.phone;
+}
 /* ================= Chat pasajero ↔ conductor ================= */
 const CHAT_ST = ['aceptado', 'llego', 'en_viaje'];
 S.chat = { trip: null, msgs: [], unread: 0, busy: false }; S.chatDraft = '';
@@ -1194,7 +1214,7 @@ function chatSync(t) {
   const want = t && CHAT_ST.includes(t.status) ? t.id : null;
   if (S.chat.trip === want) return;
   unsub('chat'); S.chat = { trip: want, msgs: [], unread: 0, busy: false }; S.chatDraft = '';
-  if (!want) return;
+  if (!want) { S.chatCtx = null; chatDock(); return; }
   const load = async () => {
     const last = S.chat.msgs.length ? S.chat.msgs[S.chat.msgs.length - 1].id : 0;
     const { data } = await sb.from('trip_messages').select('*').eq('trip_id', want).gt('id', last).order('id').limit(100);
@@ -1210,21 +1230,53 @@ function chatAdd(m, live) {
   S.chat.msgs.push(m); S.chat.msgs.sort((a, b) => a.id - b.id);
   const mine = m.sender === uid();
   if (live && !mine) { sfx('alert'); try { navigator.vibrate && navigator.vibrate(120); } catch (e) { /* nada */ } }
-  const list = panel.querySelector('.chatlist');
-  if (list) { const e = panel.querySelector('.chatlist .empty'); if (e) e.remove(); list.insertAdjacentHTML('afterbegin', chatBubble(m)); list.scrollTop = list.scrollHeight; }
-  else if (S.view === 'p' || S.view === 'd') renderPanel();
+  const list = dock && dock.querySelector('.chatlist');
+  if (list) { const e = list.querySelector('.empty'); if (e) e.remove(); list.insertAdjacentHTML('afterbegin', chatBubble(m)); return; }
+  if (live && !mine) S.chat.unread++;
+  chatDock(); const ob = panel.querySelector('.chatopen .cbadge, .chatopen');
+  if (ob && (S.view === 'p' || S.view === 'd')) renderPanel();
 }
 function chatHTML(t, other, driverSide) {
   chatSync(t);
-  if (!CHAT_ST.includes(t.status)) return '';
-  const env = isEnv(t);
-  const Q = driverSide ? ['Voy en camino', 'Llegué, estoy afuera', '¿Dónde estás exactamente?', 'Dame 5 minutos']
-    : ['Ya voy saliendo', 'Estoy en la puerta', '¿Por dónde vienes?', env ? 'El pedido está listo' : 'Llevo un bolso'];
-  return `<div class="card chat"><h3>💬 Chat con ${esc(other)}</h3>
+  if (!CHAT_ST.includes(t.status)) { S.chatCtx = null; chatDock(); return ''; }
+  S.chatCtx = { other, driverSide, env: isEnv(t) };
+  chatDock();
+  return `<button type="button" class="btn3 chatopen" data-a="chatopen">💬 Chat con ${esc(other)}${S.chat.unread ? ` <span class="cbadge">${S.chat.unread}</span>` : ''}</button>`;
+}
+// Burbuja flotante del chat: siempre a mano durante el viaje
+const dock = document.getElementById('chatdock');
+function chatDock() {
+  if (!dock) return;
+  const c = S.chatCtx;
+  if (!c || !S.chat.trip || !['p', 'd'].includes(S.view)) { dock.innerHTML = ''; S.chatOpen = false; return; }
+  if (!S.chatOpen) {
+    dock.innerHTML = `<button type="button" class="cfab" data-a="chatopen" aria-label="Abrir chat con ${esc(c.other)}">💬${S.chat.unread ? `<span class="cbadge">${S.chat.unread}</span>` : ''}</button>`;
+    return;
+  }
+  const Q = c.driverSide ? ['Voy en camino', 'Llegué, estoy afuera', '¿Dónde estás exactamente?', 'Dame 5 minutos']
+    : ['Ya voy saliendo', 'Estoy en la puerta', '¿Por dónde vienes?', c.env ? 'El pedido está listo' : 'Llevo un bolso'];
+  if (dock.querySelector('.csheet')) return; // ya abierto: no borrar lo que escribe
+  dock.innerHTML = `<div class="cback" data-a="chatclose"></div><div class="csheet chat" role="dialog" aria-label="Chat con ${esc(c.other)}">
+    <div class="row between"><h3>💬 Chat con ${esc(c.other)}</h3><button type="button" class="cx" data-a="chatclose" aria-label="Cerrar chat">✕</button></div>
     <div class="chatlist" aria-live="polite">${S.chat.msgs.slice().reverse().map(chatBubble).join('') || `<p class="mut small empty">Escríbele para ponerse de acuerdo: dónde esperas, referencias, si tardas un poco…</p>`}</div>
     <div class="chips">${Q.map(q => `<button type="button" class="chip" data-a="chatq" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-    <div class="row"><input id="chatin" data-f="chatDraft" value="${esc(S.chatDraft)}" maxlength="300" placeholder="Escribe un mensaje…" autocomplete="off" enterkeyhint="send" aria-label="Mensaje">
+    <div class="row"><input id="chatin" value="${esc(S.chatDraft)}" maxlength="300" placeholder="Escribe un mensaje…" autocomplete="off" enterkeyhint="send" aria-label="Mensaje">
     <button type="button" class="btn2" data-a="chatsend" style="flex:none">Enviar</button></div></div>`;
+}
+function chatOpen(v) {
+  S.chatOpen = v; if (v) S.chat.unread = 0;
+  if (dock) dock.innerHTML = ''; chatDock();
+  if (v) { const i = $('#chatin'); if (i && !matchMedia('(pointer:coarse)').matches) i.focus(); }
+  else if (S.view === 'p' || S.view === 'd') renderPanel();
+}
+if (dock) {
+  dock.addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
+    if (a === 'chatopen') chatOpen(true); else if (a === 'chatclose') chatOpen(false);
+    else if (a === 'chatq') chatSend(b.dataset.v); else if (a === 'chatsend') chatSend(S.chatDraft);
+  });
+  dock.addEventListener('input', e => { if (e.target.id === 'chatin') S.chatDraft = e.target.value; });
+  dock.addEventListener('keydown', e => { if (e.target.id === 'chatin' && e.key === 'Enter') { e.preventDefault(); chatSend(S.chatDraft); } });
 }
 async function chatSend(text) {
   const body = String(text || '').trim(); if (!body || S.chat.busy || !S.chat.trip) return;
@@ -1368,6 +1420,7 @@ function pHTML() {
     const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
     let h = `<div class="pad trkpad"><div class="live" role="status">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : '<span class="livedot" aria-hidden="true"></span>'}<div><b>${t.status === 'buscando' ? head[0] : 'Seguimiento en vivo'}</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${t.status === 'buscando' ? head[1] : head[0]}</small></div></div>
       <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`;
+    if (t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de ${t.zone === 'sj' ? 'tu zona' : 'Machiques'} y al equipo de MachiGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
     if (t.status === 'buscando' && t.requested_driver) {
       const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
       pickTimer(t);
@@ -1630,7 +1683,7 @@ function subOpen() {
   timers.open = setInterval(refresh, 20000);
 }
 async function loadPass() {
-  const { data } = await sb.from('profiles').select('full_name, phone, avatar_url').eq('id', S.dTrip.passenger_id).maybeSingle();
+  const { data } = await sb.from('profiles').select('full_name, avatar_url').eq('id', S.dTrip.passenger_id).maybeSingle();
   S.dPass = data;
 }
 function watchDTrip() {
@@ -1999,7 +2052,8 @@ function dHTML() {
       ${paxTxt(t) ? `<p><b>${paxTxt(t)}</b></p>` : ''}${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       ${t.biz_pays ? '<p class="note"><b>🏪 No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>' : ''}<div class="sum"><div><span>${t.biz_pays ? 'Te lo paga el negocio al recoger' : 'Cobrar con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
       <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
-      ${p.phone ? `<a class="btn3" href="tel:${esc(p.phone)}">Llamar ${esc(p.phone)}</a><a class="btn3" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
+      ${t.status === 'llego' && dPassPhone(t) ? `<a class="btn3" href="tel:${esc(dPassPhone(t))}">📞 Llamar</a>` : ''}</div>
+      <p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>
       ${t.status === 'en_viaje' ? '' : cdLeft(t) > 0 ? `<div class="cwarn" role="status"><b>⏱️ ${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar · <span class="cdn">${Math.ceil(cdLeft(t) / 1000)}</span> s</b><span>Tiene 30 segundos desde que pidió. Espera a que termine la cuenta antes de salir.</span><div class="cdbar" aria-hidden="true" style="margin-top:4px"><i style="width:${cdLeft(t) / CW * 100}%"></i></div></div>`
         : `<p class="ok small">✅ ${env ? 'El cliente' : 'El pasajero'} ya no puede cancelar: el ${env ? 'envío' : 'viaje'} es tuyo.</p>`}
       ${t.status === 'llego' && S.honks.length ? honkCard(t) : ''}
@@ -2045,7 +2099,7 @@ async function loadAdmin() {
   if (tab === 'live') { await liveLoad(); liveSub(); return; }
   if (tab === 'drivers') {
     const [r, s, rq] = await Promise.all([
-      sb.from('drivers').select('*, profiles(full_name, phone, avatar_url)').order('created_at', { ascending: false }),
+      sb.from('drivers').select('*, profiles(full_name, avatar_url)').order('created_at', { ascending: false }).then(withPhones),
       sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       sb.rpc('driver_requirements')
     ]);
@@ -2059,7 +2113,7 @@ async function loadAdmin() {
     const [b, p, d] = await Promise.all([
       sb.rpc('driver_balances'),
       sb.from('commission_payments').select('*').order('created_at', { ascending: false }).limit(40),
-      sb.from('drivers').select('id, plate, vehicle_type, online, pm_phone, profiles(full_name, phone, avatar_url)')
+      sb.from('drivers').select('id, plate, vehicle_type, online, pm_phone, profiles(full_name, avatar_url)').then(withPhones)
     ]);
     if (b.error) toastErr(b.error);
     const dm = Object.fromEntries((d.data || []).map(x => [x.id, x]));
@@ -2135,13 +2189,13 @@ function lvEvent(t, st, at) {
 async function lvNames(ids) {
   const L = S.live, need = [...new Set(ids.filter(x => x && !L.names[x]))];
   if (!need.length) return;
-  const { data } = await sb.from('profiles').select('id, full_name, phone').in('id', need);
-  for (const p of data || []) { L.names[p.id] = p.full_name || ''; L.phones[p.id] = p.phone || ''; }
+  const [{ data }, ph] = await Promise.all([sb.from('profiles').select('id, full_name').in('id', need), phonesOf(need)]);
+  for (const p of data || []) { L.names[p.id] = p.full_name || ''; L.phones[p.id] = ph[p.id] || ''; }
 }
 async function liveLoad() {
   const L = S.live || (S.live = { drivers: {}, trips: {}, feed: [], names: {}, phones: {}, avatars: {}, done: 0, earn: 0, focus: null });
   const [d, t, td] = await Promise.all([
-    sb.from('drivers').select('id, vehicle_type, vehicle_desc, plate, online, lat, lng, status, profiles(full_name, phone, avatar_url)').eq('status', 'aprobado'),
+    sb.from('drivers').select('id, vehicle_type, vehicle_desc, plate, online, lat, lng, status, profiles(full_name, avatar_url)').eq('status', 'aprobado').then(withPhones),
     sb.from('trips').select('*').in('status', ACTIVE).order('created_at'),
     sb.from('trips').select('*').gte('created_at', todayStart()).order('created_at', { ascending: false }).limit(60)
   ]);
@@ -2613,6 +2667,7 @@ function render() {
   document.body.classList.toggle('hasnav', logged);
   if (logged) paintNav();
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
+  chatDock();
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
   if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
@@ -2775,6 +2830,7 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; S.cTxt = ''; renderPanel(); }
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
+  else if (a === 'chatopen') chatOpen(true);
   else if (a === 'chatq') chatSend(v);
   else if (a === 'chatsend') chatSend(S.chatDraft);
   else if (a === 'cwhy') { S.cWhy = v; renderPanel(); }
@@ -3249,6 +3305,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
+    if (new URL(e.data.url).searchParams.get('chat')) S.chatOpen = true;
     if (v && T && T.route(v)) { S.view = 't'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }
@@ -3285,7 +3342,7 @@ document.addEventListener('visibilitychange', () => {
 });
 setNet();
 /* ================= Vitrina (vitrina.js) ================= */
-function goView(v) { S.view = v; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
+function goView(v) { S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
