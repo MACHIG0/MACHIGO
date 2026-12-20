@@ -485,7 +485,7 @@ function nightPct() {
 }
 const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
 // Personas en el carro: la tarifa incluye 1; cada persona adicional de 5 años o más paga extra (niños menores de 5 no pagan)
-const paxOn = (v = S.veh) => v === 'carro' && S.svc === 'viaje';
+const paxOn = () => false; // Quitado: ya no se cobra persona adicional ni se pregunta por niños
 const paxRate = () => { const f = S.settings && S.settings.extra_pax_fee; return f != null ? +f : 1.5; };
 const paxFee = (v = S.veh) => paxOn(v) ? (S.adults - 1) * paxRate() : 0;
 const paxTxt = t => t && t.vehicle_type === 'carro' && (t.pax_adults > 1 || t.pax_kids > 0) ? `👥 ${t.pax_adults} ${t.pax_adults === 1 ? 'persona' : 'personas'}${t.pax_kids ? ` + ${t.pax_kids} ${t.pax_kids === 1 ? 'niño' : 'niños'} menor${t.pax_kids === 1 ? '' : 'es'} de 5` : ''}` : '';
@@ -2600,8 +2600,6 @@ function aHTML() {
       <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
       <p style="font-weight:700">🌙 Tarifa nocturna</p>
       <p style="font-weight:700">👥 Persona adicional en carro</p>
-      <label>Precio por cada persona adicional de 5 años o más ($)<input name="extra_pax_fee" type="number" step="0.1" min="0" value="${s.extra_pax_fee ?? 1.5}"></label>
-      <p class="mut small">La tarifa incluye 1 persona. Los niños menores de 5 años no pagan. El extra va completo al conductor.</p>
       <div class="grid3"><label>Aumento %<input name="night_pct" type="number" step="1" min="0" max="200" value="${s.night_pct ?? 20}"></label>
       <label>Desde<input name="night_from" type="time" value="${String(s.night_from || '23:30').slice(0, 5)}"></label>
       <label>Hasta<input name="night_to" type="time" value="${String(s.night_to || '05:00').slice(0, 5)}"></label></div>
@@ -3275,7 +3273,7 @@ panel.addEventListener('submit', async e => {
       ...S.fares.map(x => sb.from('fares').update({ base: n(x.vehicle_type + '_base'), per_km: n(x.vehicle_type + '_per_km'), minimum: n(x.vehicle_type + '_minimum'), far_km: parseFloat(F.get(x.vehicle_type + '_far_km')) > 0 ? parseFloat(F.get(x.vehicle_type + '_far_km')) : null, far_per_km: F.get(x.vehicle_type + '_far_per_km') !== '' && parseFloat(F.get(x.vehicle_type + '_far_per_km')) >= 0 ? parseFloat(F.get(x.vehicle_type + '_far_per_km')) : null, updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
       sb.from('app_settings').update({ bs_rate: n('bs_rate'), commission_pct: Math.min(100, n('commission_pct')),
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
-        extra_pax_fee: Math.max(0, n('extra_pax_fee')), night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
+        extra_pax_fee: 0, night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
         moto_zones: zones().map((z, i) => ({ ...z, km: Math.min(50, Math.max(0.5, n('zone_km_' + i) || z.km)) })),
         big_order_items: Math.min(500, Math.max(2, Math.round(n('big_order_items')) || 10)), big_order_usd: Math.min(10000, Math.max(1, n('big_order_usd') || 60)),
         debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
