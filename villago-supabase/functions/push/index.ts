@@ -139,6 +139,32 @@ Deno.serve(async (req) => {
   if (!t) return json({ error: 'viaje' }, 404);
   const env = t.service === 'envio';
 
+  // Nadie ha tomado el viaje en 3 minutos: aviso al equipo (admin y ayudantes) y al pasajero
+  if (body.event === 'stuck') {
+    if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
+    const [{ data: team }, { data: on }] = await Promise.all([
+      db.from('profiles').select('id').or('role.eq.admin,staff.eq.true'),
+      db.from('drivers').select('id').eq('status', 'aprobado').eq('online', true).eq('vehicle_type', t.vehicle_type)
+    ]);
+    const nOn = (on ?? []).length;
+    const tIds = (team ?? []).map(x => x.id).filter(id => id !== t.passenger_id);
+    const [{ data: ts }, { data: ps }] = await Promise.all([
+      db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', tIds.length ? tIds : ['00000000-0000-0000-0000-000000000000']),
+      db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', t.passenger_id)
+    ]);
+    const a = await send(ts ?? [], {
+      title: `⚠️ ${env ? 'Envío' : 'Viaje'} #${t.id} sin conductor (3 min)`,
+      body: `${VEH[t.vehicle_type]} · ${nOn} ${nOn === 1 ? 'conductor conectado' : 'conductores conectados'}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+      tag: 'stuck-' + t.id, url: './?v=a', kind: 'status'
+    });
+    const b = await send(ps ?? [], {
+      title: '🔎 Seguimos buscando tu conductor',
+      body: 'Ya les avisamos otra vez a los conductores de la Villa. Deja la app abierta: te avisamos apenas alguien acepte.',
+      tag: 'trip-' + t.id, url: './?v=p', kind: 'status'
+    });
+    return json({ team: a, passenger: b, online: nOn });
+  }
+
   if (body.event === 'new_trip') {
     if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
     // Claxon (cada minuto mientras sigue esperando): a todos los conductores libres; de noche (10 pm a 6 am) solo a los conectados
@@ -195,7 +221,7 @@ Deno.serve(async (req) => {
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', to);
     return json(await send(subs ?? [], {
       title: `💬 ${who}`, body: String(m.body).slice(0, 140),
-      tag: 'chat-' + t.id, url: toDriver ? './?v=d' : './?v=p', kind: 'status'
+      tag: 'chat-' + t.id, url: toDriver ? './?v=d&chat=1' : './?v=p&chat=1', kind: 'status'
     }));
   }
 
