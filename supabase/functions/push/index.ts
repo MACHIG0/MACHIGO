@@ -188,13 +188,13 @@ Deno.serve(async (req) => {
       const mins = Math.max(1, Math.round((Date.now() - new Date(t.created_at).getTime()) / 60000));
       return json(await send(subs ?? [], {
         title: env ? '📯 ¡Un envío sigue esperando conductor!' : '📯 ¡Un pasajero sigue esperando!',
-        body: `Lleva ${mins} min esperando · ${VEH[t.vehicle_type]} · ${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+        body: `${t.big_load ? '👥 Pedido grande: lleva a alguien que te ayude · ' : ''}Lleva ${mins} min esperando · ${VEH[t.vehicle_type]} · ${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
         tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip', horn: true
       }, 60));
     }
     return json(await send(subs ?? [], {
       title: t.requested_driver ? (t.requested_until ? '🎯 Un pasajero te eligió: acepta en 1 minuto' : '🎯 Un pasajero te eligió por tu QR') : env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
-      body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+      body: `${t.big_load ? '👥 Pedido grande: lleva a alguien que te ayude a cargarlo · ' : ''}${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
       tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip'
     }));
   }

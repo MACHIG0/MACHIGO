@@ -473,7 +473,7 @@ const ZONES_DEF = [{ name: 'Machiques', lat: 10.0632, lng: -72.5512, km: 4 }, { 
 const zones = () => { const z = S.settings && S.settings.moto_zones; return Array.isArray(z) ? z : ZONES_DEF; };
 const inMotoZone = ll => !ll || !zones().length || zones().some(z => distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
 const motoOk = (a, b) => inMotoZone(a) && inMotoZone(b);
-const NOMOTO = 'Fuera de las zonas de moto (Machiques, La Pastora, San José, Las Piedras y Los Chichíes) solo hay servicio en carro.';
+const NOMOTO = 'Fuera de las zonas de moto (Machiques, La Pastora, San José, Las Piedras, Los Chichíes y Calle Larga) solo hay servicio en carro.';
 // Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
 const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
 const h12 = x => { const m = hm(x), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
@@ -1994,7 +1994,7 @@ function dHTML() {
       : { aceptado: ['llego', 'Ya llegué'], llego: ['en_viaje', 'Iniciar viaje'], en_viaje: ['completado', 'Finalizar viaje'] })[t.status];
     const goTo = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
     h += gpsBox(); setTimeout(gpsNet, 0); warmTiles([[t.origin_lat, t.origin_lng], [t.dest_lat, t.dest_lng]]);
-    h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>
+    h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>${t.big_load ? '<p class="pickme">👥 Pedido grande: lleva a alguien que te ayude a cargarlo</p>' : ''}
       ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
       ${paxTxt(t) ? `<p><b>${paxTxt(t)}</b></p>` : ''}${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       ${t.biz_pays ? '<p class="note"><b>🏪 No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>' : ''}<div class="sum"><div><span>${t.biz_pays ? 'Te lo paga el negocio al recoger' : 'Cobrar con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
@@ -2010,7 +2010,7 @@ function dHTML() {
     h += `<h3>Solicitudes esperando (${S.open.length})</h3><p class="mut small">📍 Tu zona: ${ZNAME[myZone()]}</p>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
-      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? `<p class="pickme">🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
+      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.big_load ? '<p class="pickme">👥 Pedido grande: lleva a alguien que te ayude a cargarlo</p>' : ''}${t.requested_driver === uid() ? `<p class="pickme">🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
         ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${paxTxt(t) ? `<p class="small"><b>${paxTxt(t)}</b></p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y MachiGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
@@ -2555,6 +2555,10 @@ function aHTML() {
       <p style="font-weight:700">🛵 Zona de moto</p>
       <div class="grid2">${zones().map((z, i) => `<label>Radio ${esc(z.name)} (km)<input name="zone_km_${i}" type="number" step="0.5" min="0.5" max="50" value="${z.km}"></label>`).join('')}</div>
       <p class="mut small">Fuera de estos radios solo se puede pedir carro (viajes, envíos y delivery).</p>
+      <p style="font-weight:700">👥 Pedido grande (delivery en moto)</p>
+      <div class="grid2"><label>Desde (productos)<input name="big_order_items" type="number" step="1" min="2" max="500" value="${s.big_order_items ?? 10}"></label>
+      <label>O desde ($)<input name="big_order_usd" type="number" step="1" min="1" max="10000" value="${s.big_order_usd ?? 60}"></label></div>
+      <p class="mut small">Al conductor le avisamos que lleve a alguien que lo ayude a cargar el pedido.</p>
       <p style="font-weight:700">Cobro de comisiones</p>
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de MachiGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
@@ -3217,6 +3221,7 @@ panel.addEventListener('submit', async e => {
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
         extra_pax_fee: Math.max(0, n('extra_pax_fee')), night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
         moto_zones: zones().map((z, i) => ({ ...z, km: Math.min(50, Math.max(0.5, n('zone_km_' + i) || z.km)) })),
+        big_order_items: Math.min(500, Math.max(2, Math.round(n('big_order_items')) || 10)), big_order_usd: Math.min(10000, Math.max(1, n('big_order_usd') || 60)),
         debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
         updated_at: new Date().toISOString() }).eq('id', 1)
     ]);
