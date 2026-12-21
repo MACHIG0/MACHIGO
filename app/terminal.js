@@ -239,7 +239,7 @@ function adminHTML() {
   const a = t.a || { lines: [], ops: [], deps: [] }, s = S.settings || {};
   const pend = a.ops.filter(o => o.status === 'pendiente'), owe = a.ops.filter(o => +o.owed > 0);
   const total = owe.reduce((x, o) => x + +o.owed, 0);
-  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro debe este monto por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer; el cobro es semanal (aviso los lunes). Cada línea tiene 15 días gratis desde que apruebas su primera unidad.</p>
+  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro debe este monto por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer; el cobro es semanal (aviso los lunes).</p>
       <form id="tfee" class="grid2"><label>$ por persona (buseta y carro)<input name="per" type="number" step="0.01" min="0" max="20" value="${s.term_fee_person ?? 0.30}"></label><button class="btn2">Guardar</button></form>
       <p class="small">Por cobrar en total: <b>${fx(total)}</b> · Salidas abiertas: <b>${a.deps.length}</b></p></div>
     <div class="card"><h3>🏢 Líneas (${a.lines.length})</h3>${a.lines.length ? `<div class="list">${a.lines.map(l => `<div class="it"><div class="row between"><b>${esc(l.name)}</b><span class="badge${l.status === 'activa' ? '' : ' w'}">${l.status === 'activa' ? (l.trial ? '🎁 Gratis hasta ' + new Date(l.trial_until).toLocaleDateString('es-VE') : 'Activa') : 'Suspendida'}</span></div>
