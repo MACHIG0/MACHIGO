@@ -1223,3 +1223,4 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .tseat.me{background:var(--pri);border-color:var(--pri);color:#fff}
 .tseat.paid{background:#EF4444;border-color:#DC2626;color:#fff}
 .tseat.term{background:#B91C1C;border-color:#7F1D1D;color:#fff}
+.dsearch{display:block;margin:10px 0 4px}.dsearch input{width:100%;font-size:16px;padding:12px 14px;border-radius:14px}

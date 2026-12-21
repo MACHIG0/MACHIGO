@@ -1060,3 +1060,4 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .chatopen{width:100%;margin-top:4px}
 @keyframes cfin{from{transform:scale(.3);opacity:0}}
 @keyframes csin{from{transform:translateX(-50%) translateY(60%)}}
+.dsearch{display:block;margin:10px 0 4px}.dsearch input{width:100%;font-size:16px;padding:12px 14px;border-radius:14px}

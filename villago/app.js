@@ -2357,10 +2357,15 @@ function aHTML() {
   else if (S.aTab === 'drivers') {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
     const earned = S.aDrivers.filter(d => uniform(d).earned && !d.uniform_delivered).length;
-    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${earned} con uniforme por entregar</p><div class="list">${S.aDrivers.map(d => {
+    const dq = norm(S.aDq || '');
+    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${earned} con uniforme por entregar</p>
+      <label class="dsearch"><span class="sr">Buscar conductor</span><input id="dq" type="search" value="${esc(S.aDq || '')}" placeholder="🔍 Buscar por nombre, placa, teléfono o estado" autocomplete="off"></label>
+      <p class="mut small" id="dqn"></p>
+      <div class="list" id="dlist">${S.aDrivers.map(d => {
       const p = d.profiles || {}, u = uniform(d), miss = (S.aReq || {})[d.id] || [], adm = isAdm();
+      const key = norm([p.full_name, d.plate, d.vehicle_desc, p.phone, String(p.phone || '').replace(/\D/g, ''), d.cedula, d.status, VEH[d.vehicle_type], d.online ? 'conectado' : 'desconectado'].filter(Boolean).join(' '));
       const docs = [['license_path', 'Licencia'], ['vehicle_doc_path', 'Papeles'], ['helmet_path', 'Casco']].filter(([k]) => d[k]);
-      return `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1;min-width:0"><div class="row between"><b>${esc(p.full_name || 'Sin nombre')}</b><span class="badge ${d.status === 'pendiente' ? 'w' : d.status === 'suspendido' ? 'x' : ''}">${d.status}</span></div>
+      return `<div class="it" data-s="${esc(key)}"${dq && !key.includes(dq) ? ' hidden' : ''}><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1;min-width:0"><div class="row between"><b>${esc(p.full_name || 'Sin nombre')}</b><span class="badge ${d.status === 'pendiente' ? 'w' : d.status === 'suspendido' ? 'x' : ''}">${d.status}</span></div>
         <p class="mut small">${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}${p.phone ? ' · ' + esc(p.phone) : ''} · ${d.online ? 'conectado' : 'desconectado'}</p>
         <p class="small">${stars1(d)} · ${u.trips} servicios ${uniBadge(d)}</p>
         <p class="small">${p.avatar_url ? '<span class="ok">✓ Perfil completo</span>' : '<span class="mut">○ Sin foto de perfil</span>'}</p></div></div>
@@ -2620,6 +2625,7 @@ tabsEl.addEventListener('click', e => {
 });
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
+  if (el.id === 'dq') { S.aDq = el.value; const t = norm(el.value); let n = 0; panel.querySelectorAll('#dlist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); if (!x.hidden) n++; }); const c = panel.querySelector('#dqn'); if (c) c.textContent = t ? (n ? `${n} encontrado${n === 1 ? '' : 's'}` : 'No encontré ningún conductor con eso.') : ''; return; }
   if (el.id === 'pq') { const t = el.value.trim().toLowerCase(); panel.querySelectorAll('#plist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); }); return; }
   if (f) { S[f] = el.value; if (el.classList.contains('need') && el.value.trim().length >= 3) el.classList.remove('need'); }
   if (q) { S[q === 'o' ? 'oref' : 'dref'] = el.value; S[q + 'auto'] = false; showSug(q); }
