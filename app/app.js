@@ -61,6 +61,10 @@ document.addEventListener('pointerdown', e => {
 
 /* ================= Ruidos del conductor (archivos de audio) ================= */
 const HONK_KEY = 'machigo-ruidos';
+const PAX_HONK_KEY = 'machigo-ruidos-pax'; // el conductor puede silenciar los ruidos del pasajero
+const HONK_PIC = ''; // foto pequeña en los botones de ruidos del pasajero (img/…)
+let paxHonkMute = localStorage.getItem(PAX_HONK_KEY) === '0';
+const drvHonks = () => S.honks.filter(x => !x.for_pax), paxHonks = () => S.honks.filter(x => x.for_pax);
 let honkMute = localStorage.getItem(HONK_KEY) === '0';
 const honkBuf = {};
 const audioCtx = () => (actx = actx || new (window.AudioContext || window.webkitAudioContext)());
@@ -936,7 +940,7 @@ async function loadAll() {
   ]);
   sb.from('businesses').select('name, lat, lng, is_mall').eq('status', 'activo').not('lat', 'is', null).limit(1000)
     .then(({ data }) => { S.bizPlaces = (data || []).map(b => ({ name: b.name, kind: b.is_mall ? 'Centro comercial' : 'Negocio', lat: b.lat, lng: b.lng })); });
-  sb.from('honk_sounds').select('id, name, emoji, url').eq('active', true).order('sort').order('created_at')
+  sb.from('honk_sounds').select('id, name, emoji, url, for_pax').eq('active', true).order('sort').order('created_at')
     .then(({ data }) => { S.honks = data || []; });
   if (p.error) { toastErr(p.error); }
   if (p.data) p.data.phone = (await phonesOf([id]))[id] || null;
@@ -1031,9 +1035,9 @@ async function onTrip(t) {
   if (S.view === 'p') render();
 }
 async function onHonk(h) {
-  if (!S.trip || h.trip_id !== S.trip.id) return;
+  if (!S.trip || h.trip_id !== S.trip.id || h.by_pax) return; // los ruidos propios ya sonaron al tocarlos
   let s = S.honks.find(x => x.id === h.sound_id);
-  if (!s) { const { data } = await sb.from('honk_sounds').select('id, name, emoji, url').eq('id', h.sound_id).maybeSingle(); s = data; if (s) S.honks.push(s); }
+  if (!s) { const { data } = await sb.from('honk_sounds').select('id, name, emoji, url, for_pax').eq('id', h.sound_id).maybeSingle(); s = data; if (s) S.honks.push(s); }
   if (!s) return;
   const who = ((S.tDriverP && S.tDriverP.full_name) || 'Tu conductor').split(' ')[0];
   if (!honkMute) playHonk(s);
@@ -1453,6 +1457,7 @@ function pHTML() {
         ${etaHTML()}
         <div class="row">${p.phone ? `<a class="btn3 out" href="tel:${esc(p.phone)}"><span aria-hidden="true">📞</span> Contactar</a>` : ''}<button type="button" class="btn acc" data-a="share"><span aria-hidden="true">📤</span> Compartir ubicación</button></div>
         <div class="row wrap2" style="justify-content:center;gap:18px">${p.phone ? `<a class="linkbtn" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">💬 Escribir por WhatsApp</a>` : ''}
+        ${(t.status === 'aceptado' || t.status === 'llego') && paxHonks().length ? paxHonkCard(t) : ''}
         ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar sonidos del conductor' : '🔇 Silenciar sonidos del conductor'}</button>` : ''}</div>`;
     }
     if (t.dest_label) h += `<div class="sheet"><div class="dest" style="border:0;padding-bottom:0"><span class="dpin" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><small>Destino</small><b>${esc(t.dest_label)}</b></div></div></div>`;
@@ -1713,8 +1718,20 @@ function watchDTrip() {
     else S.dTrip = { ...S.dTrip, ...t };
     if (S.view === 'd') render();
   };
-  ch.dtrip = sb.channel('dtrip-' + id).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: 'id=eq.' + id }, pl => apply(pl.new)).subscribe();
+  ch.dtrip = sb.channel('dtrip-' + id).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: 'id=eq.' + id }, pl => apply(pl.new))
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'trip_honks', filter: 'trip_id=eq.' + id }, pl => onPaxHonk(pl.new)).subscribe();
+  paxHonks().forEach(x => honkBuffer(x.url).catch(() => {}));
   timers.dtrip = setInterval(async () => { const { data } = await sb.from('trips').select('*').eq('id', id).maybeSingle(); if (data) apply(data); }, 15000);
+}
+// Ruido chistoso que manda el pasajero mientras espera: le suena al conductor (si no lo silenció)
+async function onPaxHonk(h) {
+  if (!h.by_pax || !S.dTrip || h.trip_id !== S.dTrip.id) return;
+  let s = S.honks.find(x => x.id === h.sound_id);
+  if (!s) { const { data } = await sb.from('honk_sounds').select('id, name, emoji, url, for_pax').eq('id', h.sound_id).maybeSingle(); s = data; if (s) S.honks.push(s); }
+  if (!s || paxHonkMute) return;
+  playHonk(s);
+  const who = ((S.dPass && S.dPass.full_name) || 'El pasajero').split(' ')[0];
+  toast(`${s.emoji} ${who} te mandó: ${s.name}`);
 }
 /* ===== GPS del conductor resistente a cortes de señal =====
    Cada posición se guarda primero en el teléfono (cola en localStorage) y se manda a Supabase en lotes.
@@ -2074,7 +2091,8 @@ function dHTML() {
       <p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>
       ${t.status === 'en_viaje' ? '' : cdLeft(t) > 0 ? `<div class="cwarn" role="status"><b>⏱️ ${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar · <span class="cdn">${Math.ceil(cdLeft(t) / 1000)}</span> s</b><span>Tiene 30 segundos desde que pidió. Espera a que termine la cuenta antes de salir.</span><div class="cdbar" aria-hidden="true" style="margin-top:4px"><i style="width:${cdLeft(t) / CW * 100}%"></i></div></div>`
         : `<p class="ok small">✅ ${env ? 'El cliente' : 'El pasajero'} ya no puede cancelar: el ${env ? 'envío' : 'viaje'} es tuyo.</p>`}
-      ${t.status === 'llego' && S.honks.length ? honkCard(t) : ''}
+      ${t.status === 'llego' && drvHonks().length ? honkCard(t) : ''}
+      ${t.status !== 'en_viaje' && paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? '🔈 Activar ruidos del pasajero' : '🔇 Silenciar ruidos del pasajero'}</button>` : ''}
       <button type="button" class="btn" data-a="advance" data-v="${next[0]}">${next[1]}</button>
       ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
     h += chatHTML(t, (p.full_name || '').split(' ')[0] || (env ? 'el cliente' : 'el pasajero'), true);
@@ -2094,6 +2112,18 @@ function dHTML() {
   return h + '</div>';
 }
 
+// Pasajero: ruidos chistosos mientras espera (le suenan a él y al conductor). Límite en el servidor: 1 cada 30 s, 10 por viaje.
+function paxHonkCard(t) {
+  if (S.paxHonkTrip !== t.id) {
+    S.paxHonkTrip = t.id; S.paxHonkLeft = null;
+    sb.from('trip_honks').select('id', { count: 'exact', head: true }).eq('trip_id', t.id).eq('by_pax', true)
+      .then(({ count }) => { S.paxHonkLeft = Math.max(0, 10 - (count || 0)); if (S.view === 'p') render(); });
+  }
+  const left = S.paxHonkLeft, off = S.paxHonkWait || left === 0;
+  return `</div><div class="honks paxh"><p><b>😜 Mándale un ruido mientras esperas</b> <span class="mut small">${left == null ? '' : left > 0 ? `· te quedan ${left}` : '· ya no quedan'}</span></p>
+    <div class="hgrid">${paxHonks().map(s => `<button type="button" class="hbtn" data-a="paxhonk" data-v="${s.id}" ${off ? 'disabled' : ''}>${HONK_PIC ? `<img src="${HONK_PIC}" alt="" width="28" height="28">` : ''}<span aria-hidden="true">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div>
+    ${S.paxHonkWait ? '<p class="mut small">Puedes mandar otro en 30 segundos.</p>' : ''}</div><div class="row wrap2" style="justify-content:center;gap:18px">`;
+}
 function honkCard(t) {
   if (S.honkTrip !== t.id) {
     S.honkTrip = t.id; S.honkLeft = null;
@@ -2102,7 +2132,7 @@ function honkCard(t) {
   }
   const left = S.honkLeft;
   return `<div class="honks"><p><b>Avísale con un sonido</b> <span class="mut small">${left == null ? '' : left > 0 ? `· te quedan ${left}` : '· ya no quedan'}</span></p>
-    <div class="hgrid">${S.honks.map(s => `<button type="button" class="hbtn" data-a="honk" data-v="${s.id}" ${S.honkWait || left === 0 ? 'disabled' : ''}><span aria-hidden="true">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div></div>`;
+    <div class="hgrid">${drvHonks().map(s => `<button type="button" class="hbtn" data-a="honk" data-v="${s.id}" ${S.honkWait || left === 0 ? 'disabled' : ''}><span aria-hidden="true">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div></div>`;
 }
 
 /* ================= Admin ================= */
@@ -2498,11 +2528,12 @@ function aHTML() {
       <div class="list">${S.aPlaces.map(p => `<div class="it"><div class="row between"><b>${esc(p.name)}</b><span class="badge">${esc(p.kind)}</span></div>
         <div class="row wrap2"><button type="button" class="btn3" data-a="plsee" data-v="${p.lat},${p.lng}">Ver en el mapa</button><button type="button" class="btn3 danger" data-a="pldel" data-v="${p.id}">${S.confirm === 'l' + p.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">Todavía no agregaste lugares.</p>'}</div>`;
   } else if (S.aTab === 'sounds') {
-    h += `<form id="fhonk" class="card"><h2>Agregar sonido</h2><p class="mut small">Los conductores los envían cuando ya llegaron y el pasajero los escucha en su teléfono. Usa audios cortos (1 a 3 segundos) de máximo 300 KB: MP3, M4A, OGG o WAV.</p>
+    h += `<form id="fhonk" class="card"><h2>Agregar sonido</h2><p class="mut small"><b>Del conductor:</b> los manda cuando ya llegó. <b>Del pasajero:</b> los manda mientras espera su moto y suenan en los dos teléfonos. Usa audios cortos (1 a 3 segundos) de máximo 300 KB: MP3, M4A, OGG o WAV.</p>
       <div class="row wrap2"><label style="flex:1;min-width:160px">Nombre<input name="name" maxlength="30" minlength="2" required placeholder="Ej. ¡Epa, bájate!"></label><label style="width:96px">Emoji<input name="emoji" maxlength="8" value="🔔" required></label></div>
+      <label>¿Quién lo manda?<select name="for_pax"><option value="0">El conductor (cuando ya llegó)</option><option value="1">El pasajero (mientras espera)</option></select></label>
       <label>Archivo de audio<input type="file" name="file" accept="audio/*" required></label>
       <button class="btn">Subir sonido</button></form>
-      <div class="list">${S.aHonks.map(s => `<div class="it"><div class="row between"><b>${esc(s.emoji)} ${esc(s.name)}</b><span class="badge${s.active ? '' : ' w'}">${s.active ? 'Activo' : 'Pausado'}</span></div>
+      <div class="list">${S.aHonks.map(s => `<div class="it"><div class="row between"><b>${esc(s.emoji)} ${esc(s.name)}</b><span class="row" style="gap:6px"><span class="badge">${s.for_pax ? 'pasajero' : 'conductor'}</span><span class="badge${s.active ? '' : ' w'}">${s.active ? 'Activo' : 'Pausado'}</span></span></div>
         <div class="row wrap2"><button type="button" class="btn3" data-a="hplay" data-v="${s.id}">▶ Escuchar</button><button type="button" class="btn3" data-a="htog" data-v="${s.id}">${s.active ? 'Pausar' : 'Activar'}</button><button type="button" class="btn3 danger" data-a="hdel" data-v="${s.id}">${S.confirm === 'h' + s.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">No hay sonidos.</p>'}</div>`;
   } else if (S.aTab === 'pay') {
     const lim = debtLimit(), tot = S.aBal.reduce((a, x) => a + +x.debt, 0), pend = S.aPays.filter(p => p.status === 'reportado');
@@ -2798,6 +2829,16 @@ panel.addEventListener('click', async e => {
     setTimeout(() => { S.honkWait = false; if (S.view === 'd') render(); }, 3000);
     if (S.view === 'd') render();
   }
+  else if (a === 'paxhonk') {
+    if (S.paxHonkWait || !S.trip) return;
+    const s = S.honks.find(x => x.id === +v); playHonk(s);
+    S.paxHonkWait = true; render();
+    const { data, error } = await sb.rpc('send_honk_pax', { p_trip: S.trip.id, p_sound: +v });
+    if (error) { toastErr(error); S.paxHonkWait = false; render(); return; }
+    S.paxHonkLeft = data; toast(`${s ? s.emoji + ' ' : ''}¡Se lo mandaste a tu conductor!`);
+    setTimeout(() => { S.paxHonkWait = false; if (S.view === 'p') render(); }, 30000);
+  }
+  else if (a === 'paxhonkmute') { paxHonkMute = !paxHonkMute; localStorage.setItem(PAX_HONK_KEY, paxHonkMute ? '0' : '1'); render(); }
   else if (a === 'honkmute') { honkMute = !honkMute; localStorage.setItem(HONK_KEY, honkMute ? '0' : '1'); render(); }
   else if (a === 'hplay') playHonk(S.aHonks.find(x => x.id === +v));
   else if (a === 'htog') {
@@ -3252,7 +3293,7 @@ panel.addEventListener('submit', async e => {
       const up = await sb.storage.from('honk-sounds').upload(path, file, { contentType: file.type, cacheControl: '31536000' });
       if (up.error) throw up.error;
       const url = sb.storage.from('honk-sounds').getPublicUrl(path).data.publicUrl;
-      const { error } = await sb.from('honk_sounds').insert({ name: val('name'), emoji: val('emoji') || '🔔', url, storage_path: path, sort: 100 });
+      const { error } = await sb.from('honk_sounds').insert({ name: val('name'), emoji: val('emoji') || '🔔', url, storage_path: path, sort: 100, for_pax: val('for_pax') === '1' });
       if (error) { await sb.storage.from('honk-sounds').remove([path]); throw error; }
       toast('Sonido agregado.', 'ok'); f.reset(); loadAdmin();
     } catch (err) { toastErr(/mime|not supported/i.test(err.message || '') ? { message: 'Ese formato de audio no se acepta. Usa MP3, M4A, OGG o WAV.' } : err); }

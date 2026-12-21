@@ -1228,3 +1228,6 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .instbtn{display:block;width:100%;margin:12px 0 4px}
 .insthelp{margin:12px 2px 4px;color:var(--mut,#6b7280);line-height:1.45}
 .insthelp a{color:var(--prit);font-weight:700}
+/* Ruidos del pasajero mientras espera */
+.honks.paxh{margin:12px 0 6px}
+.paxh .hbtn img{width:28px;height:28px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--card)}

@@ -1061,3 +1061,6 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 @keyframes cfin{from{transform:scale(.3);opacity:0}}
 @keyframes csin{from{transform:translateX(-50%) translateY(60%)}}
 .dsearch{display:block;margin:10px 0 4px}.dsearch input{width:100%;font-size:16px;padding:12px 14px;border-radius:14px}
+/* Ruidos del pasajero mientras espera */
+.honks.paxh{margin:12px 0 6px}
+.paxh .hbtn img{width:28px;height:28px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--card)}
