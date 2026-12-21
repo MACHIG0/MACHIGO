@@ -62,7 +62,8 @@ document.addEventListener('pointerdown', e => {
 /* ================= Ruidos del conductor (archivos de audio) ================= */
 const HONK_KEY = 'villago-ruidos';
 const PAX_HONK_KEY = 'villago-ruidos-pax'; // el conductor puede silenciar los ruidos del pasajero
-const HONK_PIC = ''; // foto pequeña en los botones de ruidos del pasajero (img/…)
+// Personajes originales de MachiGo para los botones de ruidos del pasajero (sounds/pax-X.mp3 → img/ruidos/X.svg)
+const honkPic = s => { const m = /sounds\/pax-([a-z-]+)\.mp3$/.exec(s.url || ''); return m ? 'img/ruidos/' + m[1] + '.svg' : ''; };
 let paxHonkMute = localStorage.getItem(PAX_HONK_KEY) === '0';
 const drvHonks = () => S.honks.filter(x => !x.for_pax), paxHonks = () => S.honks.filter(x => x.for_pax);
 let honkMute = localStorage.getItem(HONK_KEY) === '0';
@@ -2016,7 +2017,7 @@ function paxHonkCard(t) {
   }
   const left = S.paxHonkLeft, off = S.paxHonkWait || left === 0;
   return `</div><div class="honks paxh"><p><b>😜 Mándale un ruido mientras esperas</b> <span class="mut small">${left == null ? '' : left > 0 ? `· te quedan ${left}` : '· ya no quedan'}</span></p>
-    <div class="hgrid">${paxHonks().map(s => `<button type="button" class="hbtn" data-a="paxhonk" data-v="${s.id}" ${off ? 'disabled' : ''}>${HONK_PIC ? `<img src="${HONK_PIC}" alt="" width="28" height="28">` : ''}<span aria-hidden="true">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div>
+    <div class="hgrid">${paxHonks().map(s => `<button type="button" class="hbtn" data-a="paxhonk" data-v="${s.id}" ${off ? 'disabled' : ''}>${honkPic(s) ? `<img src="${honkPic(s)}" alt="" width="44" height="44">` : `<span aria-hidden="true">${esc(s.emoji)}</span>`}${esc(s.name)}</button>`).join('')}</div>
     ${S.paxHonkWait ? '<p class="mut small">Puedes mandar otro en 30 segundos.</p>' : ''}</div><div class="row wrap2" style="justify-content:center;gap:18px">`;
 }
 function honkCard(t) {
