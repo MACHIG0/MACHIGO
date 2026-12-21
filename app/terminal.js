@@ -211,8 +211,8 @@ function weeksHTML(W) {
 // Para pasajeros abre solo cuando hay salidas publicadas; los choferes siempre pueden registrarse
 const soon = () => !(S.profile && S.profile.role === 'admin') && t.tab !== 'op' && !(t.d && (t.d.deps || []).length) && !(t.d && (t.d.mine || []).length);
 function html() {
-  if (soon()) return `<div class="pad"><div class="hero"><h2>🚌 Líneas de transporte</h2><p class="mut">Muy pronto podrás apartar tu puesto en buseta o carro por puesto desde tu casa.</p></div>
-    <div class="card" style="text-align:center"><p style="font-size:56px;margin:0">⏳</p><h3>Próximamente</h3><p class="mut">Te avisamos por notificación cuando esté listo.</p></div>
+  if (soon()) return `<div class="pad"><div class="hero"><h2>🚌 Líneas de transporte</h2><p class="mut">Aparta tu puesto en buseta o carro por puesto desde tu casa.</p></div>
+    <div class="card" style="text-align:center"><p style="font-size:56px;margin:0">🚌</p><h3>Todavía no hay salidas publicadas</h3><p class="mut">Cuando una línea publique su salida, la vas a ver aquí con sus puestos libres.</p></div>
     <div class="card"><p style="font-weight:700">¿Eres chofer de buseta o carro por puesto?</p><p class="mut small">Regístrate y publica tus salidas. Los pasajeros te pagan directo a ti.</p><button type="button" class="btn2" data-a="ttab" data-v="op">Registrar mi vehículo</button></div></div>`;
   if (!t.d) return '<div class="pad"><p class="mut">Cargando las líneas de transporte…</p></div>';
   const nMine = (t.d.mine || []).filter(b => ['apartado', 'reportado', 'pagado'].includes(b.status)).length;
