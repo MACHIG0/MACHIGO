@@ -1,0 +1,6 @@
+-- Aplicada en Supabase como "terminal_cobro_semanal" (SQL completo en supabase_migrations.schema_migrations).
+-- term_deps.pax_app: personas llevadas por la app en cada salida (lo llena el trigger term_dep_fee).
+-- private.term_weeks(op, n): resumen por semana (lunes, hora VE): personas, salidas, monto.
+-- term_op_view añade 'weeks' (8 semanas); term_admin añade 'weeks' por vehículo (2 semanas).
+-- private.term_weekly_bill(): cada lunes avisa a cada chofer su semana y lo que debe; resumen al admin.
+-- cron 'terminal-semanal' = '23 12 * * 1' (lunes 8:23 am Venezuela).

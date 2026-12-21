@@ -83,7 +83,7 @@ function depHTML(d) {
   const p = S.profile || {};
   return `<button type="button" class="linkbtn" data-a="tback">‹ Volver a las salidas</button>
     <div class="card"><div class="row between"><h3>${KIND[d.kind][0]} ${esc(d.origin)} → ${esc(d.dest)}</h3><b class="gbig">${fx(d.price)}</b></div>
-      <p>${when(d)}${d.meet ? ` · 📍 ${esc(d.meet)}` : ''}</p><p class="mut small">${esc(d.line)} · ${esc(d.vehicle)}${rate() ? ' · ' + bsf(d.price, rate()) : ''}</p></div>
+      <p>${when(d)}${d.meet ? ` · 📍 ${esc(d.meet)}` : ''}</p><p class="mut small">${esc(d.line)} · ${esc(d.vehicle)}${(d.rate || rate()) ? ' · ' + bsf(d.price, d.rate || rate()) : ''}</p></div>
     <h3 class="steph"><span class="stepn">1</span>Elige tu puesto</h3>
     ${seatMap(d.seats, d.taken, t.seat, 'buy', d.hold)}
     <p class="small mut tleg"><i class="tseat sm"></i> Libre <i class="tseat sm hold"></i> En espera <i class="tseat sm on"></i> Ocupado <i class="tseat sm me"></i> Tu puesto</p>
@@ -101,7 +101,7 @@ function payHTML(b) {
   return `<div class="card"><h3>🟡 Puesto ${b.seat} apartado</h3><p>${esc(d.origin || '')} → ${esc(d.dest || '')} · ${d.depart_at || d.fill ? when(d) : ''}</p>
       <p class="cwarn" role="status"><b>⏳ Tienes ${left} min para pagarle al chofer</b><span>Si no pagas a tiempo, el puesto se libera.</span></p></div>
     <h3 class="steph"><span class="stepn">1</span>Págale al chofer</h3>
-    ${pm && pm.phone ? pmBox(`Pago Móvil del chofer · ${fx(b.price)}`, pm, b.price, rate(), '') : '<p class="bad">Este chofer no tiene Pago Móvil. Paga en el terminal.</p>'}
+    ${pm && pm.phone ? pmBox(`Pago Móvil del chofer · ${fx(b.price)}`, pm, b.price, b.rate || d.rate || rate(), '') : '<p class="bad">Este chofer no tiene Pago Móvil. Paga en el terminal.</p>'}
     <h3 class="steph"><span class="stepn">2</span>Mándale la captura por WhatsApp</h3>
     ${b.wa ? `<a class="btn acc" href="${waLink(b.wa, msg)}" target="_blank" rel="noopener">💬 Enviar captura por WhatsApp</a>` : '<p class="mut small">El chofer no tiene WhatsApp registrado.</p>'}
     <h3 class="steph"><span class="stepn">3</span>Avisa que ya pagaste</h3>
@@ -184,16 +184,27 @@ function opHTML() {
       <p class="small mut">${esc(o.vehicle_desc)} · Placa ${esc(o.plate)} · ${o.seats} puestos</p>
       <p class="small">${feeTxt()}</p>
       <div class="row between"><span>Le debes a ${brand}</span><b class="gbig">${fx(Math.max(0, +v.owed || 0))}</b></div>
-      ${+v.owed > 0 && v.mg_pm ? `<details class="pmore"><summary>Pagarle a ${brand}</summary>${pmBox(`Pago Móvil de ${brand}`, v.mg_pm, +v.owed, rate(), '<p class="mut small">Cuando pagues, avísale a ' + brand + ' con la referencia.</p>')}</details>` : ''}
+      ${+v.owed > 0 && v.mg_pm ? `<details class="pmore"><summary>Pagarle a ${brand}</summary>${pmBox(`Pago Móvil de ${brand}`, v.mg_pm, +v.owed, +v.app_rate || rate(), '<p class="mut small">Cuando pagues, avísale a ' + brand + ' con la referencia.</p>')}</details>` : ''}
+      ${weeksHTML(v.weeks)}
+      <form id="trate" class="row"><label style="flex:1">Mi tasa (Bs por $)<input name="rate" type="number" step="0.01" min="0" inputmode="decimal" value="${o.bs_rate || ''}" placeholder="${v.app_rate ? 'La de la app: ' + v.app_rate : 'Ej. 300'}"></label><button class="btn2">Guardar</button></form>
+      <p class="small mut">Con esta tasa los pasajeros ven tu pasaje en bolívares. Déjala vacía para usar la de la app.</p>
       ${(v.pays || []).length ? `<details class="pmore"><summary>Pagos que hiciste</summary><div class="list">${v.pays.map(p => `<div class="it row between"><span>${new Date(p.at).toLocaleDateString('es-VE')}${p.ref ? ' · Ref ' + esc(p.ref) : ''}</span><b>${fx(p.amount)}</b></div>`).join('')}</div></details>` : ''}</div>
     ${t.pub ? pubHTML() : '<button type="button" class="btn" data-a="tpub">➕ Publicar una salida</button>'}
     ${(v.deps || []).map(opDep).join('') || '<p class="mut">Todavía no has publicado salidas.</p>'}`;
 }
 
 function feeTxt() {
-  const v = t.op || {}, l = v.line || {}, p = v.pct != null ? +v.pct : 20;
-  const base = `${brand} cobra el <b>${p}%</b> del pasaje por cada persona que viaja con puesto confirmado por la app. Lo que vendas en el terminal no paga.`;
+  const v = t.op || {}, l = v.line || {}, p = v.per != null ? +v.per : 0.30;
+  const base = `Pagas <b>${fx(p)}</b> a ${brand} por cada persona con puesto confirmado por la app. El pasaje cuesta lo mismo para el pasajero. Se cobra cada semana (te avisamos el lunes). Lo que vendas en el terminal no paga.`;
   return l.trial ? `🎁 <b>Gratis</b> hasta el ${new Date(l.trial_until).toLocaleDateString('es-VE')}. Después, ${base.charAt(0).toLowerCase() + base.slice(1)}` : base;
+}
+
+const dm = x => { const [y, m, d] = String(x).split('-'); return `${d}/${m}`; };
+const addD = (x, n) => { const d = new Date(x + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+function weeksHTML(W) {
+  W = W || [];
+  if (!W.length) return '<p class="small mut">📊 Aquí verás cuántas personas llevaste por la app cada semana.</p>';
+  return `<details class="pmore" open><summary>📊 Personas que llevaste por la app</summary><div class="list">${W.map((w, i) => `<div class="it row between"><span><b>${i === 0 && w.from === W[0].from && addD(w.from, 7) > new Date().toISOString().slice(0, 10) ? 'Esta semana' : 'Del ' + dm(w.from) + ' al ' + dm(addD(w.from, 6))}</b><br><small>${+w.pax} ${+w.pax === 1 ? 'persona' : 'personas'} · ${+w.trips} ${+w.trips === 1 ? 'salida' : 'salidas'}</small></span><b>${fx(+w.fee)}</b></div>`).join('')}</div></details>`;
 }
 
 /* ---------- Vista principal ---------- */
@@ -223,21 +234,22 @@ const key = () => 't-' + t.tab + (t.sel ? 's' : '') + (t.bk ? 'b' : '');
 
 /* ---------- Admin ---------- */
 async function loadAdmin() { const { data, error } = await sb.rpc('term_admin'); if (error) toastErr(error); t.a = data || { lines: [], ops: [], deps: [] }; }
+const wk = o => { const W = o.weeks || []; return W.length ? ' · ' + W.map(w => `sem. ${dm(w.from)}: ${+w.pax} pers.`).join(' · ') : ''; };
 function adminHTML() {
   const a = t.a || { lines: [], ops: [], deps: [] }, s = S.settings || {};
   const pend = a.ops.filter(o => o.status === 'pendiente'), owe = a.ops.filter(o => +o.owed > 0);
   const total = owe.reduce((x, o) => x + +o.owed, 0);
-  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro paga este % del pasaje por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer. Cada línea tiene 15 días gratis desde que apruebas su primera unidad.</p>
-      <form id="tfee" class="grid2"><label>% por persona (buseta y carro)<input name="pct" type="number" step="1" min="0" max="100" value="${s.term_fee_pct ?? 20}"></label><button class="btn2">Guardar</button></form>
+  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro debe este monto por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer; el cobro es semanal (aviso los lunes). Cada línea tiene 15 días gratis desde que apruebas su primera unidad.</p>
+      <form id="tfee" class="grid2"><label>$ por persona (buseta y carro)<input name="per" type="number" step="0.01" min="0" max="20" value="${s.term_fee_person ?? 0.30}"></label><button class="btn2">Guardar</button></form>
       <p class="small">Por cobrar en total: <b>${fx(total)}</b> · Salidas abiertas: <b>${a.deps.length}</b></p></div>
     <div class="card"><h3>🏢 Líneas (${a.lines.length})</h3>${a.lines.length ? `<div class="list">${a.lines.map(l => `<div class="it"><div class="row between"><b>${esc(l.name)}</b><span class="badge${l.status === 'activa' ? '' : ' w'}">${l.status === 'activa' ? (l.trial ? '🎁 Gratis hasta ' + new Date(l.trial_until).toLocaleDateString('es-VE') : 'Activa') : 'Suspendida'}</span></div>
         <p class="small mut">${l.units} ${+l.units === 1 ? 'unidad aprobada' : 'unidades aprobadas'}${+l.pending ? ` · <span class="bad">${l.pending} por aprobar</span>` : ''} · ${l.trips} salidas (30 días) · Debe ${fx(Math.max(0, +l.owed))}</p>
         <button type="button" class="btn3${l.status === 'activa' ? ' danger' : ''}" data-a="tline" data-v="${l.id}|${l.status === 'activa' ? 'suspendida' : 'activa'}">${l.status === 'activa' ? 'Suspender línea' : 'Reactivar línea'}</button></div>`).join('')}</div>` : '<p class="mut small">Todavía no hay líneas.</p>'}</div>
     <div class="card"><h3>💸 Por cobrar</h3>${owe.length ? `<div class="list">${owe.map(o => `<div class="it"><div class="row between"><b>${esc(o.line_name)} · ${esc(o.owner || '')}</b><b>${fx(o.owed)}</b></div>
-        <p class="small mut">Placa ${esc(o.plate)} · ${esc(phoneFmt(o.owner_phone))}</p>
+        <p class="small mut">Placa ${esc(o.plate)} · ${esc(phoneFmt(o.owner_phone))}${wk(o)}</p>
         <form class="row" id="tpo" data-op="${o.id}"><input name="amount" type="number" step="0.01" min="0.01" value="${(+o.owed).toFixed(2)}" aria-label="Monto que pagó"><input name="ref" placeholder="Referencia" maxlength="40" aria-label="Referencia"><button class="btn2">Registrar pago</button></form></div>`).join('')}</div>` : '<p class="mut small">Nadie debe por ahora.</p>'}</div>
     <div class="card"><h3>🚐 Vehículos (${a.ops.length})${pend.length ? ` · <span class="bad">${pend.length} por aprobar</span>` : ''}</h3>${a.ops.length ? `<div class="list">${a.ops.map(o => `<div class="it"><div class="row between"><b>${KIND[o.kind][0]} ${esc(o.line_name)}</b><span class="badge">${esc(o.status)}</span></div>
-        <p class="small">${esc(o.owner || '')} · ${esc(phoneFmt(o.owner_phone))} · ${esc(o.vehicle_desc)} · Placa ${esc(o.plate)} · ${o.seats} puestos</p>${o.permit ? `<p class="small mut">Permiso: ${esc(o.permit)}</p>` : ''}
+        <p class="small">${esc(o.owner || '')} · ${esc(phoneFmt(o.owner_phone))} · ${esc(o.vehicle_desc)} · Placa ${esc(o.plate)} · ${o.seats} puestos</p>${(o.weeks || []).length ? `<p class="small mut">👥 ${wk(o).slice(3)}</p>` : ''}${o.permit ? `<p class="small mut">Permiso: ${esc(o.permit)}</p>` : ''}
         <div class="row wrap2">${o.status !== 'aprobado' ? `<button type="button" class="btn" data-a="topst" data-v="${o.id}|aprobado">Aprobar</button>` : ''}${o.status === 'pendiente' ? `<button type="button" class="btn3" data-a="topst" data-v="${o.id}|rechazado">Rechazar</button>` : ''}${o.status === 'aprobado' ? `<button type="button" class="btn3 danger" data-a="topst" data-v="${o.id}|suspendido">Suspender</button>` : ''}</div></div>`).join('')}</div>` : '<p class="mut small">Nadie se ha registrado todavía. Comparte el enlace de registro con las líneas.</p>'}</div>
     ${a.deps.length ? `<div class="card"><h3>🕐 Salidas abiertas</h3><div class="list">${a.deps.map(d => `<div class="it row between"><span><b>${esc(d.origin)} → ${esc(d.dest)}</b><br><small>${esc(d.when)} · ${esc(d.line)} · ${d.sold}/${d.seats} confirmados por app · ${fx(d.price)}</small></span><button type="button" class="btn3 danger" data-a="tadcancel" data-v="${d.id}">Cancelar</button></div>`).join('')}</div></div>` : ''}`;
 }
@@ -329,9 +341,15 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.rpc('term_fee_paid', { p_op: +f.dataset.op, p_amount: parseFloat(F.get('amount')), p_ref: F.get('ref') });
     if (error) toastErr(error); else toast('Pago registrado. Le avisamos al chofer.', 'ok'); await loadAdmin();
   });
+  else if (id === 'trate') await busy(async () => {
+    const raw = String(F.get('rate') || '').trim(), x = raw ? parseFloat(raw.replace(',', '.')) : null;
+    if (raw && (!isFinite(x) || x <= 0)) { toast('Pon tu tasa en Bs por cada $.', 'err'); return; }
+    const { error } = await sb.rpc('term_op_rate', { p_rate: x });
+    if (error) toastErr(error); else toast(x ? 'Tasa guardada: ' + x + ' Bs por $.' : 'Usarás la tasa de la app.', 'ok'); await loadOp();
+  });
   else if (id === 'tfee') await busy(async () => {
-    const x = parseFloat(F.get('pct')); if (!isFinite(x) || x < 0 || x > 100) { toast('Pon un % entre 0 y 100.', 'err'); return; }
-    const up = { term_fee_pct: x };
+    const x = parseFloat(F.get('per')); if (!isFinite(x) || x < 0 || x > 20) { toast('Pon un monto en $ (ej. 0.30).', 'err'); return; }
+    const up = { term_fee_person: x };
     const { error } = await sb.from('app_settings').update(up).eq('id', 1);
     if (error) toastErr(error); else { toast('Tabulador guardado.', 'ok'); if (S.settings) Object.assign(S.settings, up); }
   });

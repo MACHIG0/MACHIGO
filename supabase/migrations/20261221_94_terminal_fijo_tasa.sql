@@ -1,0 +1,5 @@
+-- Aplicada en Supabase como "terminal_fijo_y_tasa_chofer" (SQL completo en supabase_migrations.schema_migrations).
+-- Tabulador fijo: app_settings.term_fee_person (default 0.30 $) por persona con puesto confirmado por la app.
+-- term_ops.bs_rate: tasa propia del chofer (Bs por $); RPC public.term_op_rate(p_rate numeric), null = tasa de la app.
+-- Trigger private.term_dep_fee: fee = 0 en los 15 días gratis, si no round(term_fee_person * pagados/abordo, 2).
+-- term_list/term_reserve devuelven 'rate'; term_op_view devuelve 'per' y 'app_rate'.
