@@ -8,7 +8,7 @@ window.MGT = function (M) {
 const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, goView, pmBox, phoneFmt, brand } = M;
 const t = { d: null, at: 0, tab: 'buy', dest: '', sel: null, seat: null, bk: null, proof: null, proofUrl: null, busy: false,
   op: null, opAt: 0, reg: false, pub: false, fill: false, opSel: null, a: null, aOpen: {} };
-const ADMIN_TABS = [['term', '🚌 Terminal']];
+const ADMIN_TABS = [['term', '🚌 Líneas']];
 const KIND = { buseta: ['🚌', 'Buseta'], carro: ['🚗', 'Carro por puesto'] };
 const ST = { apartado: ['🟡', 'Apartado: falta pagar'], reportado: ['🕐', 'Esperando que el chofer confirme'], pagado: ['🎫', 'Puesto confirmado'], abordo: ['✅', 'Abordaste'],
   cancelado: ['❌', 'Cancelado'], expirado: ['⌛', 'Se venció'], reembolso: ['↩️', 'Devolución'], reembolsado: ['↩️', 'Devuelto'] };
@@ -211,12 +211,12 @@ function weeksHTML(W) {
 // Para pasajeros abre solo cuando hay salidas publicadas; los choferes siempre pueden registrarse
 const soon = () => !(S.profile && S.profile.role === 'admin') && t.tab !== 'op' && !(t.d && (t.d.deps || []).length) && !(t.d && (t.d.mine || []).length);
 function html() {
-  if (soon()) return `<div class="pad"><div class="hero"><h2>🚌 Terminal</h2><p class="mut">Muy pronto podrás apartar tu puesto en buseta o carro por puesto desde tu casa.</p></div>
+  if (soon()) return `<div class="pad"><div class="hero"><h2>🚌 Líneas de transporte</h2><p class="mut">Muy pronto podrás apartar tu puesto en buseta o carro por puesto desde tu casa.</p></div>
     <div class="card" style="text-align:center"><p style="font-size:56px;margin:0">⏳</p><h3>Próximamente</h3><p class="mut">Te avisamos por notificación cuando esté listo.</p></div>
     <div class="card"><p style="font-weight:700">¿Eres chofer de buseta o carro por puesto?</p><p class="mut small">Regístrate y publica tus salidas. Los pasajeros te pagan directo a ti.</p><button type="button" class="btn2" data-a="ttab" data-v="op">Registrar mi vehículo</button></div></div>`;
-  if (!t.d) return '<div class="pad"><p class="mut">Cargando el Terminal…</p></div>';
+  if (!t.d) return '<div class="pad"><p class="mut">Cargando las líneas de transporte…</p></div>';
   const nMine = (t.d.mine || []).filter(b => ['apartado', 'reportado', 'pagado'].includes(b.status)).length;
-  const head = `<div class="hero" style="padding-bottom:8px"><h2>🚌 Terminal</h2><p class="mut">Aparta tu puesto en buseta o carro por puesto desde tu casa.</p></div>
+  const head = `<div class="hero" style="padding-bottom:8px"><h2>🚌 Líneas de transporte</h2><p class="mut">Aparta tu puesto en buseta o carro por puesto desde tu casa.</p></div>
     <div class="seg tseg" role="tablist">${[['buy', 'Comprar pasaje'], ['mine', 'Mis boletos' + (nMine ? ` (${nMine})` : '')], ['op', 'Soy chofer']].map(([k, n]) => `<button type="button" role="tab" data-a="ttab" data-v="${k}" aria-selected="${t.tab === k}">${n}</button>`).join('')}</div>`;
   let body;
   if (t.bk && t.bk.status === 'apartado' && t.tab === 'buy') body = payHTML(t.bk);
@@ -239,7 +239,7 @@ function adminHTML() {
   const a = t.a || { lines: [], ops: [], deps: [] }, s = S.settings || {};
   const pend = a.ops.filter(o => o.status === 'pendiente'), owe = a.ops.filter(o => +o.owed > 0);
   const total = owe.reduce((x, o) => x + +o.owed, 0);
-  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro debe este monto por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer; el cobro es semanal (aviso los lunes).</p>
+  return `<div class="card"><h3>🚌 Líneas de transporte · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro debe este monto por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer; el cobro es semanal (aviso los lunes).</p>
       <form id="tfee" class="grid2"><label>$ por persona (buseta y carro)<input name="per" type="number" step="0.01" min="0" max="20" value="${s.term_fee_person ?? 0.30}"></label><button class="btn2">Guardar</button></form>
       <p class="small">Por cobrar en total: <b>${fx(total)}</b> · Salidas abiertas: <b>${a.deps.length}</b></p></div>
     <div class="card"><h3>🏢 Líneas (${a.lines.length})</h3>${a.lines.length ? `<div class="list">${a.lines.map(l => `<div class="it"><div class="row between"><b>${esc(l.name)}</b><span class="badge${l.status === 'activa' ? '' : ' w'}">${l.status === 'activa' ? (l.trial ? '🎁 Gratis hasta ' + new Date(l.trial_until).toLocaleDateString('es-VE') : 'Activa') : 'Suspendida'}</span></div>

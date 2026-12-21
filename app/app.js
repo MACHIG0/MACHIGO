@@ -1581,7 +1581,7 @@ function profileHTML() {
     ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
     ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
     ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Ruleta diaria, rachas y cupones') : ''}
-    ${T ? prow('goview', 't', '🚌', 'Terminal', 'Próximamente: pasajes en buseta y carro por puesto') : ''}
+    ${T ? prow('goview', 't', '🚌', 'Líneas de transporte', 'Próximamente: pasajes en buseta y carro por puesto') : ''}
     ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de MachiGo')}
     ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
     ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
