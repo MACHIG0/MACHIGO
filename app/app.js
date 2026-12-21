@@ -472,7 +472,7 @@ function distKm(a, b) {
 const ZONES_DEF = [{ name: 'Machiques', lat: 10.0632, lng: -72.5512, km: 4 }, { name: 'La Pastora', lat: 10.0537, lng: -72.5069, km: 2 }];
 const zones = () => { const z = S.settings && S.settings.moto_zones; return Array.isArray(z) ? z : ZONES_DEF; };
 const inMotoZone = ll => !ll || !zones().length || zones().some(z => distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
-const motoOk = (a, b) => inMotoZone(a) && inMotoZone(b);
+const motoOk = () => true; // sin límite de zona para motos (21/12/2026)
 const NOMOTO = 'Fuera de las zonas de moto (Machiques, La Pastora, San José, Las Piedras, Los Chichíes y Calle Larga) solo hay servicio en carro.';
 // Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
 const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
@@ -2606,7 +2606,7 @@ function aHTML() {
       <p class="mut small">Pon 0 % para desactivarla. Hora de Venezuela.</p>
       <p style="font-weight:700">🛵 Zona de moto</p>
       <div class="grid2">${zones().map((z, i) => `<label>Radio ${esc(z.name)} (km)<input name="zone_km_${i}" type="number" step="0.5" min="0.5" max="50" value="${z.km}"></label>`).join('')}</div>
-      <p class="mut small">Fuera de estos radios solo se puede pedir carro (viajes, envíos y delivery).</p>
+      <p class="mut small">Desde el 21/12 las motos no tienen límite de zona: se puede pedir moto a cualquier sitio. Estos radios ya no bloquean nada.</p>
       <p style="font-weight:700">👥 Pedido grande (delivery en moto)</p>
       <div class="grid2"><label>Desde (productos)<input name="big_order_items" type="number" step="1" min="2" max="500" value="${s.big_order_items ?? 10}"></label>
       <label>O desde ($)<input name="big_order_usd" type="number" step="1" min="1" max="10000" value="${s.big_order_usd ?? 60}"></label></div>
