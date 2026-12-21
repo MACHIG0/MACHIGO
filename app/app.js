@@ -1555,7 +1555,7 @@ function homeHTML() {
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
     ${nudgeCard()}
-    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>TERMINAL · PRÓXIMAMENTE</b><small>Pronto podrás apartar tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
+    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>LÍNEAS DE TRANSPORTE</b><small>Aparta tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     <div class="hcard go">
       <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
