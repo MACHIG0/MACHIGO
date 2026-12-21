@@ -95,6 +95,7 @@ function openBadge(b) {
   return '';
 }
 
+const trialD = () => (S.settings && S.settings.biz_trial_days) ?? 15;
 /* ---------- Estado ---------- */
 const CART_KEY = 'machigo-carrito';
 const st = {
@@ -430,7 +431,7 @@ function shopHTML() {
     return `<button type="button" class="vmall" data-a="vmall" data-v="${m.id}"><span class="vlogo">${logoIn(m)}</span><b>${esc(m.name)}</b><small>${n ? n + ' negocio' + (n === 1 ? '' : 's') : esc(m.address || '')}</small></button>`;
   }).join('')}</div>`;
   h += `<div id="vlist">${listHTML()}</div>`;
-  if (!st.mine) h += `<div class="card soft vpromo"><h3>¿Tienes un negocio en Machiques?</h3><p class="small">Aparece gratis en la Vitrina. Con el plan completo recibes pedidos con catálogo y delivery MachiGo: <b>${fx(set().biz_price ?? 14.96)} al mes, el primer mes gratis</b>.</p><button type="button" class="btn2" data-a="vtab" data-v="mine">Registrar mi negocio</button></div>`;
+  if (!st.mine) h += `<div class="card soft vpromo"><h3>¿Tienes un negocio en Machiques?</h3><p class="small">Aparece gratis en la Vitrina. Con el plan completo recibes pedidos con catálogo y delivery MachiGo: <b>${fx(set().biz_price ?? 14.96)} al mes</b>. Incluye 3 flyers a la semana en todas las historias de MachiGo. Videos y flyers adicionales: $5 c/u.</p><button type="button" class="btn2" data-a="vtab" data-v="mine">Registrar mi negocio</button></div>`;
   return h;
 }
 
@@ -838,7 +839,7 @@ function mineHTML() {
   const b = st.mine;
   if (!b) return `<div class="vhero"><h2>Vende en la Vitrina MachiGo</h2><p class="mut">Tu tienda, tu catálogo y delivery en todo Machiques.</p></div>
     <div class="card soft vplans"><div><b>Gratis</b><p class="small">Apareces en la Vitrina con tu horario, contacto, ubicación y redes.</p></div>
-    <div><b>Completo · ${fx(set().biz_price ?? 14.96)}/mes</b><p class="small">Catálogo con fotos y precios, pedidos en la app, delivery MachiGo, ofertas y estadísticas. <b>Primer mes gratis.</b></p></div></div>
+    <div><b>Completo · ${fx(set().biz_price ?? 14.96)}/mes</b><p class="small">Catálogo con fotos y precios, pedidos en la app, delivery MachiGo, ofertas y estadísticas. Incluye 3 flyers a la semana en todas las historias de MachiGo. Videos y flyers adicionales: $5 c/u.</p></div></div>
     <form id="vreg" class="card list"><h3>Registra tu negocio</h3>
     <label>Nombre del negocio<input name="name" required minlength="2" maxlength="80"></label>
     <div class="grid2"><label>Categoría<select name="category" required>${catOptions('comida')}</select></label>
@@ -857,7 +858,7 @@ function mineHTML() {
   else if (full) banner = `<div class="card soft"><div class="row between"><div><span class="badge">Plan completo</span><p class="small">Activo hasta el ${dfmt(b.paid_until)} · quedan ${daysLeft(b.paid_until)} días.</p></div>
       <div class="row" style="flex:none;gap:8px"><span class="small">${b.closed_now ? 'Cerrado' : 'Abierto'}</span><button type="button" class="switch" role="switch" aria-checked="${!b.closed_now}" aria-label="Recibir pedidos ahora" data-a="vclosed"></button></div></div></div>`;
   else banner = `<div class="card soft"><span class="badge w">Plan gratis</span><p class="small">Ya apareces en la Vitrina. Activa el plan completo para recibir pedidos con tu catálogo y delivery MachiGo.</p>
-      ${b.trial_used ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mi mes gratis</button>`}</div>`;
+      ${b.trial_used ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>`}</div>`;
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
   const tabs = st.asAdmin ? [['products', 'Catálogo'], ['info', 'Datos']] : [['home', 'Inicio'], ['orders', `Pedidos${nNew ? ` <b class="vnum">${nNew}</b>` : ''}`], ['products', 'Catálogo'], ['info', 'Mis datos'], ['plan', 'Plan']];
   if (st.asAdmin && !['products', 'info'].includes(st.mTab)) st.mTab = 'products';
@@ -882,7 +883,7 @@ function bizSteps(b) {
     { ok: Array.isArray(hr.d) && hr.d.length > 0, t: 'Pon tu horario', d: 'Los clientes ven si estás abierto.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-hours">🕒 Poner horario</button>' },
     { ok: !!pmOf(b), t: 'Agrega tu Pago Móvil', d: 'Para que te paguen directo. MachiGo no cobra comisión.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-pay">📱 Agregar Pago Móvil</button>' },
     { ok: !!b.cover_url, t: 'Pon una foto de portada', d: 'Una foto ancha de tu local o tus productos.', act: '<label class="btn3 file">🖼️ Subir portada<input type="file" accept="image/*" data-vup="cover"></label>' },
-    { ok: isFull(b), t: 'Activa el plan completo', d: b.trial_used ? 'Para recibir pedidos en la app.' : 'El primer mes es gratis.', act: b.status !== 'activo' ? '<p class="mut small">Disponible cuando MachiGo apruebe tu negocio.</p>' : b.trial_used ? '<button type="button" class="btn3" data-a="vmtab" data-v="plan">Ver plan</button>' : '<button type="button" class="btn2" data-a="vtrial">🎁 Activar mes gratis</button>' }
+    { ok: isFull(b), t: 'Activa el plan completo', d: b.trial_used ? 'Para recibir pedidos en la app.' : `Los primeros ${trialD()} días son gratis.`, act: b.status !== 'activo' ? '<p class="mut small">Disponible cuando MachiGo apruebe tu negocio.</p>' : b.trial_used ? '<button type="button" class="btn3" data-a="vmtab" data-v="plan">Ver plan</button>' : '<button type="button" class="btn2" data-a="vtrial">🎁 Activar mes gratis</button>' }
   ];
 }
 function homeHTML() {
@@ -1023,9 +1024,9 @@ function planHTML() {
   const x = st.mStats;
   const pend = st.mPays.some(p => p.status === 'reportado');
   return `${x ? `<div class="stats"><div><b>${x.views}</b><span>Visitas (30 días)</span></div><div><b>${x.orders}</b><span>Pedidos</span></div><div><b>${fx(x.sales)}</b><span>Vendido</span></div></div>` : ''}
-    <div class="card"><h3>Plan completo · ${fx(price)} al mes</h3><p class="small">Catálogo, pedidos en la app, delivery MachiGo, ofertas y estadísticas. MachiGo no cobra comisión por tus ventas.</p>
+    <div class="card"><h3>Plan completo · ${fx(price)} al mes</h3><p class="small">Catálogo, pedidos en la app, delivery MachiGo, ofertas y estadísticas. MachiGo no cobra comisión por tus ventas.</p><p class="small">📣 Incluye 3 flyers a la semana en todas las historias de MachiGo. Videos y flyers adicionales: $5 c/u.</p>
     ${isFull(b) ? `<p class="ok small">Activo hasta el ${dfmt(b.paid_until)}</p>` : ''}
-    ${!b.trial_used && b.status === 'activo' ? '<button type="button" class="btn" data-a="vtrial">Activar mi mes gratis</button>' : ''}
+    ${!b.trial_used && b.status === 'activo' ? `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>` : ''}
     ${b.status !== 'activo' ? '<p class="mut small">Podrás activar el plan cuando MachiGo apruebe tu negocio.</p>' : ''}</div>
     ${b.status === 'activo' && (b.trial_used || isFull(b)) ? `<form id="vpay" class="card list"><h3>Pagar la mensualidad</h3>
       <label>Meses<select name="months" data-vf="months">${[1, 2, 3, 6, 12].map(m => `<option value="${m}" ${+st.months === m ? 'selected' : ''}>${m} ${m === 1 ? 'mes' : 'meses'} · ${fx(price * m)}</option>`).join('')}</select></label>
@@ -1076,7 +1077,7 @@ function adminHTML() {
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
-      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
+      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó días gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
       <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : b.status === 'activo' ? `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
@@ -1097,7 +1098,7 @@ function adminHTML() {
     ${!adm ? '' : `<form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
       <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.01" min="0" value="${s.biz_price ?? 14.96}"></label>
       <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
-      <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 30}"></label></div>
+      <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 15}"></label></div>
       <label>Telegram de atención al cliente (usuario, sin @)<input name="mg_telegram" maxlength="33" value="${esc(s.mg_telegram)}" placeholder="MachiGoAyuda"></label>
       <label>WhatsApp de MachiGo (opcional)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
       <button class="btn">Guardar</button></form>`}`;

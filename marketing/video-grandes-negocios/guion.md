@@ -4,7 +4,7 @@ Formato "anuncio de la app" (estilo-videos.md). Público: dueños de supermercad
 repuestos, electrodomésticos y tiendas grandes de Machiques.
 Idea: la Vitrina es un vendedor que trabaja por ti las 24 horas. El gancho es la venta que pierdes sin enterarte.
 Datos reales (21/12/2026): 1.298 personas registradas, 53 negocios en la Vitrina, plan completo $14.96/mes,
-primer mes gratis, sin comisión por ventas. No prometer ventas. Delivery sujeto a disponibilidad de conductores.
+15 días gratis solo al activar el plan (no se dice en el video), sin comisión por ventas. No prometer ventas. Delivery sujeto a disponibilidad de conductores.
 Sin tiendas reales sin permiso del dueño; sin precios en Bs.
 
 ## Voz (para copiar) · mismos ganchos del primer video de Machiques y del de San José
@@ -18,7 +18,8 @@ El cliente ve tu catálogo desde su casa, arma su pedido, y te llega la notifica
 Tú lo confirmas, te paga directo a ti por Pago Móvil, y un conductor de MachiGo se lo lleva hasta la puerta de su casa. ¡Qué molleja!
 Pero esto no es solo pa' vender.
 Ves cuánta gente visitó tu tienda, cuántos pedidos tuviste y cuánto vendiste.
-¿Y cuánto cuesta? Catorce dólares con noventa y seis al mes. Menos de cincuenta centavos al día. Y el primer mes es gratis.
+Y no te dejamos solo: el plan incluye tres flyers a la semana en todas nuestras historias, pa' que toda la gente vea tus productos.
+¿Y cuánto cuesta? Catorce dólares con noventa y seis al mes. Menos de cincuenta centavos al día.
 Entra en MachiGo, toca Comprar, y luego Registrar mi negocio.
 MachiGo: Machiques se mueve contigo. ¡Mándaselo al dueño del negocio que quieres ver en la Vitrina!
 
@@ -32,11 +33,12 @@ MachiGo: Machiques se mueve contigo. ¡Mándaselo al dueño del negocio que quie
 33–42 s Confirmar → Pago Móvil directo (EJEMPLO) → moto MachiGo hasta la puerta · ¡QUÉ MOLLEJA! · letra pequeña "Delivery sujeto a disponibilidad de conductores".
 42–44 s "No es solo pa' vender".
 44–50 s Estadísticas (EJEMPLO): Visitas (30 días) · Pedidos · Vendido.
-50–58 s "$14.96 al mes" → "menos de $0.50 al día" → sello "🎁 PRIMER MES GRATIS".
+50–54 s "📣 3 flyers a la semana en nuestras historias".
+54–58 s "$14.96 al mes" → "menos de $0.50 al día".
 58–62 s Pasos: MachiGo → Comprar → Registrar mi negocio.
 62–68 s Logo + "MachiGo: Machiques se mueve contigo" + enlace + "📤 ¡Mándaselo al dueño!".
 
 ## Título y descripción
 Título: Tu negocio también puede vender en la casa de tus clientes 🛒 Vitrina MachiGo
-Descripción: Más de 1.200 personas ya tienen MachiGo en Machiques. Pon tu catálogo en la Vitrina: pedidos en la app, pagos directos a ti y delivery MachiGo (sujeto a disponibilidad de conductores). Sin comisión por tus ventas. Primer mes gratis. Regístrate: MachiGo → Comprar → Registra tu negocio. https://machig0.github.io/MACHIGO/app/
+Descripción: Más de 1.200 personas ya tienen MachiGo en Machiques. Pon tu catálogo en la Vitrina: pedidos en la app, pagos directos a ti y delivery MachiGo (sujeto a disponibilidad de conductores). Sin comisión por tus ventas. Incluye 3 flyers a la semana en nuestras historias. Regístrate: MachiGo → Comprar → Registra tu negocio. https://machig0.github.io/MACHIGO/app/
 #MachiGo #Machiques #Vitrina #Negocios #Zulia #VendeMás
