@@ -1216,3 +1216,10 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .chatopen{width:100%;margin-top:4px}
 @keyframes cfin{from{transform:scale(.3);opacity:0}}
 @keyframes csin{from{transform:translateX(-50%) translateY(60%)}}
+/* Terminal: verde libre · amarillo en espera · rojo ocupado */
+.tseat{background:#DCFCE7;border-color:#16A34A;color:#14532D}
+.tseat:disabled,.tseat.on{background:#EF4444;border-color:#DC2626;color:#fff;opacity:1}
+.tseat.hold,.tseat.hold:disabled{background:#FDE68A;border-color:#F59E0B;color:#78350F}
+.tseat.me{background:var(--pri);border-color:var(--pri);color:#fff}
+.tseat.paid{background:#EF4444;border-color:#DC2626;color:#fff}
+.tseat.term{background:#B91C1C;border-color:#7F1D1D;color:#fff}

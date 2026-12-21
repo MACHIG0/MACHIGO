@@ -1,0 +1,11 @@
+-- Cobro por tabulador (reemplaza la mensualidad de la 91): cada salida que sale por la app genera un cargo
+-- según el tipo de vehículo (app_settings.term_fee_buseta / term_fee_carro). 15 días gratis por línea
+-- desde su primera unidad aprobada. La línea solo se bloquea si el admin la suspende.
+-- Aplicada en Supabase como migración «terminal_tabulador». Contenido:
+--  * app_settings.term_fee_buseta, term_fee_carro (+ grant update)
+--  * term_deps.fee; tabla term_fee_pays (pagos de choferes a MachiGo)
+--  * private.term_line_ok() = línea activa; trigger term_dep_fee (cargo al pasar a 'salio')
+--  * private.term_owed(op); term_op_view() con fee/owed/pays/mg_pm; term_admin() con líneas, deuda por vehículo
+--  * term_fee_paid(op, monto, ref); term_admin_line(línea, _, estado) para suspender/activar
+--  * term_tick() sin avisos de mensualidad; avisa 2 días antes de que terminen los días gratis
+-- El SQL completo está en supabase_migrations.schema_migrations (name = 'terminal_tabulador').
