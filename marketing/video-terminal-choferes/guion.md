@@ -17,7 +17,6 @@ Tú revisas tu banco, tocas "Me llegó el pago", y el puesto queda en rojo con s
 ¿Y cuánto te cobramos? El pasaje sigue costando lo mismo y la plata es tuya.
 Solo pagas treinta centavos de dólar por cada persona que apartó por la app, y se paga una vez a la semana.
 En la app ves cuántas personas llevaste cada semana, y cada lunes te llega la cuenta.
-Además pones tu propia tasa en bolívares.
 Descarga MachiGo, entra en Terminal y registra tu buseta o tu carro. ¡Mándaselo a tus compañeros de la línea!
 
 ## Escenas (gancho cada ~10 s)
@@ -32,7 +31,6 @@ Descarga MachiGo, entra en Terminal y registra tu buseta o tu carro. ¡Mándasel
 53–58 s Toca un puesto libre → "Vendido en el terminal" (rojo oscuro). Píldora: "No paga".
 58–66 s Gancho "¿Cuánto te cobramos?": "El pasaje = mismo precio" · "$0.30 por persona de la app" · "Semanal".
 66–72 s Tarjeta "📊 Personas que llevaste por la app" (semana: 12 personas · $3.60) + notificación del lunes.
-69–71 s "💱 Tu propia tasa en bolívares".
 76–80 s Cierre: logo + "MachiGo: Machiques se mueve contigo" + enlace + "¡Mándaselo a tus compañeros de la línea!".
 Aviso pequeño: "Los pasajeros dependen de la demanda; no hay ganancia fija".
 
