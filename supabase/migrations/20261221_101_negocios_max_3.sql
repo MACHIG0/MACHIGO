@@ -1,0 +1,6 @@
+-- Aplicada como "negocios_max_3_por_cuenta" (SQL completo en supabase_migrations.schema_migrations).
+-- Una cuenta puede tener hasta 3 negocios (trigger private.biz_owner_limit; se quitó el índice único businesses_one_per_owner).
+-- register_business y admin_set_business_owner permiten hasta 3.
+-- Nuevas: biz_start_trial(p_business) (días gratis solo para el primer negocio de la persona)
+--         report_biz_payment(p_months, p_amount, p_reference, p_business) (cada negocio paga su plan).
+-- Las versiones viejas sin p_business se dejan para apps en caché.

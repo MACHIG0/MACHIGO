@@ -95,6 +95,8 @@ function openBadge(b) {
   return '';
 }
 
+const canTrial = b => !b.trial_used && !(st.mines || []).some(x => x.id !== b.id && x.trial_used);
+const MAXBIZ = 3;
 const trialD = () => (S.settings && S.settings.biz_trial_days) ?? 15;
 /* ---------- Estado ---------- */
 const CART_KEY = 'machigo-carrito';
@@ -219,8 +221,10 @@ async function loadNew() {
 }
 async function loadMine() {
   if (st.asAdmin) { st.mineLoaded = true; return; }
-  const { data } = await sb.from('businesses').select('*').eq('owner_id', uid()).maybeSingle();
-  st.mine = data || null; st.mineLoaded = true;
+  const { data } = await sb.from('businesses').select('*').eq('owner_id', uid()).order('created_at');
+  st.mines = data || [];
+  const keep = st.mine && st.mines.find(x => x.id === st.mine.id), saved = +localStorage.getItem('mg_biz_sel') || 0;
+  st.mine = keep || st.mines.find(x => x.id === saved) || st.mines[0] || null; st.mineLoaded = true;
   if (st.mine) subBizOrders(); else unsub('vbiz');
 }
 // Conductor de cada pedido con delivery (cliente y tienda)
@@ -836,7 +840,12 @@ function mallOptions(sel) {
 }
 function mineHTML() {
   if (!st.mineLoaded) return '<p class="mut">Cargando…</p>';
-  const b = st.mine;
+  const L = st.asAdmin ? [] : (st.mines || []);
+  const sel = L.length && (L.length > 1 || L.length < MAXBIZ) ? `<div class="chips vbizsel" style="margin-bottom:10px">${L.map(x => `<button type="button" class="chip" data-a="vbizsel" data-v="${x.id}" aria-pressed="${!st.addBiz && st.mine && st.mine.id === x.id}">🏪 ${esc(x.name)}</button>`).join('')}${L.length < MAXBIZ ? `<button type="button" class="chip" data-a="vbizadd" aria-pressed="${!!st.addBiz}">➕ Agregar otro negocio</button>` : ''}</div>` : '';
+  return sel + mineInner();
+}
+function mineInner() {
+  const b = st.addBiz ? null : st.mine;
   if (!b) return `<div class="vhero"><h2>Vende en la Vitrina MachiGo</h2><p class="mut">Tu tienda, tu catálogo y delivery en todo Machiques.</p></div>
     <div class="card soft vplans"><div><b>Gratis</b><p class="small">Apareces en la Vitrina con tu horario, contacto, ubicación y redes.</p></div>
     <div><b>Completo · ${fx(set().biz_price ?? 14.96)}/mes</b><p class="small">Catálogo con fotos y precios, pedidos en la app, delivery MachiGo, ofertas y estadísticas. Incluye 3 flyers a la semana en todas las historias de MachiGo. Videos y flyers adicionales: $5 c/u.</p></div></div>
@@ -850,7 +859,7 @@ function mineHTML() {
     <div class="row between"><p class="small" id="vllmsg">${st.regLL ? '✓ Ubicación guardada' : 'Si estás en el negocio, guarda la ubicación para el delivery.'}</p><button type="button" class="btn3" data-a="vreggps" style="flex:none">📍 Estoy en el negocio</button></div>
     <div class="row wrap2"><button type="button" class="btn3" data-a="vmapbiz" data-v="reg">🗺️ Marcar en el mapa</button></div>
     <div class="row" style="align-items:flex-end;gap:8px"><label style="flex:1">…o pega el enlace de Google Maps<input id="vreglink" inputmode="url" placeholder="https://maps.app.goo.gl/…"></label><button type="button" class="btn3" data-a="vlinkbiz" data-v="reg" style="flex:none">Usar</button></div>
-    <button class="btn">Registrar gratis</button><p class="mut small">MachiGo revisa y aprueba tu negocio. ¿Tu negocio ya aparece en la Vitrina? Regístralo igual y te unimos con esa ficha.</p></form>`;
+    <button class="btn">Registrar gratis</button>${(st.mines || []).length ? `<p class="mut small">Puedes tener hasta ${MAXBIZ} negocios en tu cuenta. Cada negocio tiene su catálogo, sus pedidos y su propio plan.</p>` : ''}<p class="mut small">MachiGo revisa y aprueba tu negocio. ¿Tu negocio ya aparece en la Vitrina? Regístralo igual y te unimos con esa ficha.</p></form>`;
   const full = isFull(b), price = Number(set().biz_price ?? 14.96);
   let banner;
   if (b.status === 'pendiente') banner = '<div class="card soft"><span class="badge w">En revisión</span><p class="small">MachiGo está revisando tu negocio. Mientras tanto, completa tus datos y carga tu catálogo.</p></div>';
@@ -858,7 +867,7 @@ function mineHTML() {
   else if (full) banner = `<div class="card soft"><div class="row between"><div><span class="badge">Plan completo</span><p class="small">Activo hasta el ${dfmt(b.paid_until)} · quedan ${daysLeft(b.paid_until)} días.</p></div>
       <div class="row" style="flex:none;gap:8px"><span class="small">${b.closed_now ? 'Cerrado' : 'Abierto'}</span><button type="button" class="switch" role="switch" aria-checked="${!b.closed_now}" aria-label="Recibir pedidos ahora" data-a="vclosed"></button></div></div></div>`;
   else banner = `<div class="card soft"><span class="badge w">Plan gratis</span><p class="small">Ya apareces en la Vitrina. Activa el plan completo para recibir pedidos con tu catálogo y delivery MachiGo.</p>
-      ${b.trial_used ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>`}</div>`;
+      ${!canTrial(b) ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>`}</div>`;
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
   const tabs = st.asAdmin ? [['products', 'Catálogo'], ['info', 'Datos']] : [['home', 'Inicio'], ['orders', `Pedidos${nNew ? ` <b class="vnum">${nNew}</b>` : ''}`], ['products', 'Catálogo'], ['info', 'Mis datos'], ['plan', 'Plan']];
   if (st.asAdmin && !['products', 'info'].includes(st.mTab)) st.mTab = 'products';
@@ -883,7 +892,7 @@ function bizSteps(b) {
     { ok: Array.isArray(hr.d) && hr.d.length > 0, t: 'Pon tu horario', d: 'Los clientes ven si estás abierto.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-hours">🕒 Poner horario</button>' },
     { ok: !!pmOf(b), t: 'Agrega tu Pago Móvil', d: 'Para que te paguen directo. MachiGo no cobra comisión.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-pay">📱 Agregar Pago Móvil</button>' },
     { ok: !!b.cover_url, t: 'Pon una foto de portada', d: 'Una foto ancha de tu local o tus productos.', act: '<label class="btn3 file">🖼️ Subir portada<input type="file" accept="image/*" data-vup="cover"></label>' },
-    { ok: isFull(b), t: 'Activa el plan completo', d: b.trial_used ? 'Para recibir pedidos en la app.' : `Los primeros ${trialD()} días son gratis.`, act: b.status !== 'activo' ? '<p class="mut small">Disponible cuando MachiGo apruebe tu negocio.</p>' : b.trial_used ? '<button type="button" class="btn3" data-a="vmtab" data-v="plan">Ver plan</button>' : '<button type="button" class="btn2" data-a="vtrial">🎁 Activar mes gratis</button>' }
+    { ok: isFull(b), t: 'Activa el plan completo', d: !canTrial(b) ? 'Para recibir pedidos en la app.' : `Los primeros ${trialD()} días son gratis.`, act: b.status !== 'activo' ? '<p class="mut small">Disponible cuando MachiGo apruebe tu negocio.</p>' : b.trial_used ? '<button type="button" class="btn3" data-a="vmtab" data-v="plan">Ver plan</button>' : '<button type="button" class="btn2" data-a="vtrial">🎁 Activar mes gratis</button>' }
   ];
 }
 function homeHTML() {
@@ -1026,9 +1035,9 @@ function planHTML() {
   return `${x ? `<div class="stats"><div><b>${x.views}</b><span>Visitas (30 días)</span></div><div><b>${x.orders}</b><span>Pedidos</span></div><div><b>${fx(x.sales)}</b><span>Vendido</span></div></div>` : ''}
     <div class="card"><h3>Plan completo · ${fx(price)} al mes</h3><p class="small">Catálogo, pedidos en la app, delivery MachiGo, ofertas y estadísticas. MachiGo no cobra comisión por tus ventas.</p><p class="small">📣 Incluye 3 flyers a la semana en todas las historias de MachiGo. Videos y flyers adicionales: $5 c/u.</p>
     ${isFull(b) ? `<p class="ok small">Activo hasta el ${dfmt(b.paid_until)}</p>` : ''}
-    ${!b.trial_used && b.status === 'activo' ? `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>` : ''}
+    ${canTrial(b) && b.status === 'activo' ? `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>` : ''}
     ${b.status !== 'activo' ? '<p class="mut small">Podrás activar el plan cuando MachiGo apruebe tu negocio.</p>' : ''}</div>
-    ${b.status === 'activo' && (b.trial_used || isFull(b)) ? `<form id="vpay" class="card list"><h3>Pagar la mensualidad</h3>
+    ${b.status === 'activo' && (!canTrial(b) || isFull(b)) ? `<form id="vpay" class="card list"><h3>Pagar la mensualidad</h3>
       <label>Meses<select name="months" data-vf="months">${[1, 2, 3, 6, 12].map(m => `<option value="${m}" ${+st.months === m ? 'selected' : ''}>${m} ${m === 1 ? 'mes' : 'meses'} · ${fx(price * m)}</option>`).join('')}</select></label>
       ${mg ? pmBox('Pago Móvil de MachiGo', mg, price * (+st.months || 1), rate(), `<p class="mut small">Titular: ${esc(s.mg_pm_name || 'MachiGo')}</p>`) : '<p class="note">Pídele a MachiGo los datos de pago.</p>'}
       <label>Número de referencia<input name="reference" required minlength="4" maxlength="40" inputmode="numeric" placeholder="Últimos dígitos del comprobante"></label>
@@ -1113,7 +1122,7 @@ async function adminUpdate(id, patch, msg) {
 async function bizUpdate(patch, msg) {
   const { data, error } = await sb.from('businesses').update(patch).eq('id', st.mine.id).select().single();
   if (error) { toastErr(error); return false; }
-  st.mine = data; if (st.asAdmin) st.asAdmin = data; if (msg) toast(msg, 'ok'); rr(); return true;
+  st.mine = data; if (st.mines) st.mines = st.mines.map(x => x.id === data.id ? data : x); if (st.asAdmin) st.asAdmin = data; if (msg) toast(msg, 'ok'); rr(); return true;
 }
 async function upMedia(file, max, square, prefix, bizId) {
   if (!/^image\//.test(file.type)) throw new Error('Elige una imagen (JPG, PNG o WebP).');
@@ -1373,8 +1382,14 @@ panel.addEventListener('click', async e => {
     } catch (err) { toast(err.message, 'err'); }
     b.textContent = txt;
   }
+  else if (a === 'vbizsel') {
+    const x = (st.mines || []).find(y => y.id === +v); if (!x) return;
+    st.addBiz = false; st.mine = x; localStorage.setItem('mg_biz_sel', x.id); st.mTab = 'home'; st.editP = null; st.confirm = null; st.mOrders = []; st.mProducts = []; st.mPays = []; st.mStats = null;
+    unsub('vbiz'); subBizOrders(); rr(); await loadMineTab(); rr();
+  }
+  else if (a === 'vbizadd') { st.addBiz = !st.addBiz; st.editP = null; goTop(); rr(); }
   else if (a === 'vtrial') {
-    const { data, error } = await sb.rpc('biz_start_trial');
+    const { data, error } = await sb.rpc('biz_start_trial', { p_business: st.mine.id });
     if (error) toastErr(error); else { st.mine = data; sfx('ok'); toast(`¡Listo! Plan completo gratis hasta el ${dfmt(data.paid_until)} Carga tu catálogo.`, 'ok'); st.mTab = 'products'; await loadMineTab(); if (!st.mProducts.length) st.editP = 'new'; goTop(); rr(); }
   }
   else if (a === 'vclosed') await bizUpdate({ closed_now: !st.mine.closed_now }, st.mine.closed_now ? 'Abierto: ya recibes pedidos.' : 'Cerrado: no recibirás pedidos por ahora.');
@@ -1473,7 +1488,7 @@ panel.addEventListener('submit', async e => {
         p_address: val('address'), p_lat: st.regLL ? st.regLL[0] : null, p_lng: st.regLL ? st.regLL[1] : null, p_phone: phone || null
       });
       lock(false); if (error) throw error;
-      st.mine = data; st.mTab = 'home'; sfx('ok'); toast('¡Negocio registrado! MachiGo lo revisará pronto.', 'ok'); subBizOrders(); goTop(); rr();
+      st.mine = data; st.mines = [...(st.mines || []), data]; st.addBiz = false; localStorage.setItem('mg_biz_sel', data.id); st.mTab = 'home'; st.mOrders = []; st.mProducts = []; sfx('ok'); toast('¡Negocio registrado! MachiGo lo revisará pronto.', 'ok'); unsub('vbiz'); subBizOrders(); goTop(); rr();
     } else if (f.id === 'vinfo1') {
       const phone = normPhone(val('phone'));
       if (phone && !/^04\d{9}$/.test(phone)) throw new Error('Escribe el WhatsApp como 0414-1234567.');
@@ -1530,7 +1545,7 @@ panel.addEventListener('submit', async e => {
     } else if (f.id === 'vpay') {
       const m = +val('months') || 1;
       lock(true);
-      const { error } = await sb.rpc('report_biz_payment', { p_months: m, p_amount: Number(set().biz_price ?? 14.96) * m, p_reference: val('reference') });
+      const { error } = await sb.rpc('report_biz_payment', { p_months: m, p_amount: Number(set().biz_price ?? 14.96) * m, p_reference: val('reference'), p_business: st.mine.id });
       lock(false); if (error) throw error;
       toast('Pago reportado. MachiGo lo confirmará pronto.', 'ok'); await loadMineTab(); rr.fresh = true; rr();
     } else if (f.id === 'vaowner') {
