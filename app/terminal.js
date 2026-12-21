@@ -191,9 +191,9 @@ function opHTML() {
 }
 
 function feeTxt() {
-  const v = t.op || {}, l = v.line || {}, f = v.fee;
-  if (l.trial) return `🎁 Tus salidas por la app son <b>gratis</b> hasta el ${new Date(l.trial_until).toLocaleDateString('es-VE')}.${f != null ? ` Después, cada salida cuesta ${fx(f)}.` : ''}`;
-  return f != null ? `Cada salida por la app cuesta <b>${fx(f)}</b>. Los pasajeros te pagan directo a ti.` : 'Los pasajeros te pagan directo a ti.';
+  const v = t.op || {}, l = v.line || {}, p = v.pct != null ? +v.pct : 20;
+  const base = `${brand} cobra el <b>${p}%</b> del pasaje por cada persona que viaja con puesto confirmado por la app. Lo que vendas en el terminal no paga.`;
+  return l.trial ? `🎁 <b>Gratis</b> hasta el ${new Date(l.trial_until).toLocaleDateString('es-VE')}. Después, ${base.charAt(0).toLowerCase() + base.slice(1)}` : base;
 }
 
 /* ---------- Vista principal ---------- */
@@ -227,9 +227,8 @@ function adminHTML() {
   const a = t.a || { lines: [], ops: [], deps: [] }, s = S.settings || {};
   const pend = a.ops.filter(o => o.status === 'pendiente'), owe = a.ops.filter(o => +o.owed > 0);
   const total = owe.reduce((x, o) => x + +o.owed, 0);
-  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Lo que paga cada vehículo por cada salida que sale por la app. Los pasajeros le pagan directo al chofer. Cada línea tiene 15 días gratis desde que apruebas su primera unidad.</p>
-      <form id="tfee" class="grid3"><label>🚌 Buseta ($ por salida)<input name="bus" type="number" step="0.5" min="0" value="${s.term_fee_buseta ?? ''}" placeholder="Ej. 2"></label><label>🚗 Carro ($ por salida)<input name="car" type="number" step="0.5" min="0" value="${s.term_fee_carro ?? ''}" placeholder="Ej. 1"></label><button class="btn2">Guardar</button></form>
-      ${s.term_fee_buseta == null || s.term_fee_carro == null ? '<p class="bad small">Falta poner el precio del tabulador. Mientras esté vacío, las salidas no se cobran.</p>' : ''}
+  return `<div class="card"><h3>🚌 Terminal · Tabulador</h3><p class="small mut">Al salir, cada buseta o carro paga este % del pasaje por cada persona con puesto confirmado por la app. Los pasajeros le pagan directo al chofer. Cada línea tiene 15 días gratis desde que apruebas su primera unidad.</p>
+      <form id="tfee" class="grid2"><label>% por persona (buseta y carro)<input name="pct" type="number" step="1" min="0" max="100" value="${s.term_fee_pct ?? 20}"></label><button class="btn2">Guardar</button></form>
       <p class="small">Por cobrar en total: <b>${fx(total)}</b> · Salidas abiertas: <b>${a.deps.length}</b></p></div>
     <div class="card"><h3>🏢 Líneas (${a.lines.length})</h3>${a.lines.length ? `<div class="list">${a.lines.map(l => `<div class="it"><div class="row between"><b>${esc(l.name)}</b><span class="badge${l.status === 'activa' ? '' : ' w'}">${l.status === 'activa' ? (l.trial ? '🎁 Gratis hasta ' + new Date(l.trial_until).toLocaleDateString('es-VE') : 'Activa') : 'Suspendida'}</span></div>
         <p class="small mut">${l.units} ${+l.units === 1 ? 'unidad aprobada' : 'unidades aprobadas'}${+l.pending ? ` · <span class="bad">${l.pending} por aprobar</span>` : ''} · ${l.trips} salidas (30 días) · Debe ${fx(Math.max(0, +l.owed))}</p>
@@ -331,8 +330,8 @@ panel.addEventListener('submit', async e => {
     if (error) toastErr(error); else toast('Pago registrado. Le avisamos al chofer.', 'ok'); await loadAdmin();
   });
   else if (id === 'tfee') await busy(async () => {
-    const num = k => { const x = parseFloat(F.get(k)); return isFinite(x) && x >= 0 ? x : null; };
-    const up = { term_fee_buseta: num('bus'), term_fee_carro: num('car') };
+    const x = parseFloat(F.get('pct')); if (!isFinite(x) || x < 0 || x > 100) { toast('Pon un % entre 0 y 100.', 'err'); return; }
+    const up = { term_fee_pct: x };
     const { error } = await sb.from('app_settings').update(up).eq('id', 1);
     if (error) toastErr(error); else { toast('Tabulador guardado.', 'ok'); if (S.settings) Object.assign(S.settings, up); }
   });

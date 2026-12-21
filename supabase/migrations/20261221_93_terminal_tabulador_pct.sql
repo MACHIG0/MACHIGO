@@ -1,0 +1,4 @@
+-- Tabulador por persona: al salir, cada buseta o carro paga app_settings.term_fee_pct (20% por defecto)
+-- del pasaje por cada persona con puesto confirmado por la app (pagado/abordo). Lo vendido en el terminal no paga.
+-- Aplicada en Supabase como «terminal_tabulador_pct»: columna term_fee_pct, trigger private.term_dep_fee()
+-- recalculado, term_op_view() devuelve 'pct', y el aviso de fin de días gratis en term_tick() usa el %.
