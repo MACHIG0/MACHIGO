@@ -1,23 +1,62 @@
 name: Publicar app en GitHub Pages
 
+# - En push a main (o a mano): comprueba y PUBLICA en GitHub Pages.
+# - En pull_request: solo comprueba (sintaxis de JS y JSON, armado del sitio). NUNCA publica.
+
 on:
   push:
     branches: [main]
     paths: ['app/**', 'villago/**', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['app/**', 'villago/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
+# Por defecto, solo lectura. Los permisos para publicar se dan únicamente al job "deploy".
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Revisar sintaxis de JavaScript
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            node --check "$f" || { echo "::error file=$f::Error de sintaxis"; fail=1; }
+          done < <(find app villago -name '*.js' -print0)
+          exit $fail
+      - name: Revisar archivos JSON
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" || { echo "::error file=$f::JSON inválido"; fail=1; }
+          done < <(find app villago -name '*.json' -print0)
+          exit $fail
+      - name: Armar el sitio (sin publicar)
+        run: |
+          mkdir -p _site/app _site/villago
+          cp -r app/. _site/
+          cp -r app/. _site/app/
+          cp -r villago/. _site/villago/
+          test -f _site/index.html && test -f _site/app/index.html && test -f _site/villago/index.html
+
+  deploy:
+    # Solo en push a main o ejecución manual sobre main; nunca en pull_request.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
