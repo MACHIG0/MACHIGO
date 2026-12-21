@@ -14,7 +14,7 @@ Pues escucha bien: más de mil doscientas personas ya tienen MachiGo, y desde su
 Se llama la Vitrina de MachiGo. Subes tus productos con fotos, precios y hasta videos. Hecha aquí, pa' Machiques.
 Y lo mejor: no te cobramos comisión por tus ventas. Lo que vendes, es tuyo.
 Ahora viene lo bueno.
-El cliente ve tu catálogo, arma su pedido, y te llega la notificación al instante. Aunque ya hayas cerrado.
+El cliente ve tu catálogo desde su casa, arma su pedido, y te llega la notificación al instante. Mientras atiendes a los de la tienda, te van llegando los de la casa.
 Tú lo confirmas, te paga directo a ti por Pago Móvil, y un conductor de MachiGo se lo lleva hasta la puerta de su casa. ¡Qué molleja!
 Pero esto no es solo pa' vender.
 Ves cuánta gente visitó tu tienda, cuántos pedidos tuviste y cuánto vendiste.
@@ -28,7 +28,7 @@ MachiGo: Machiques se mueve contigo. ¡Mándaselo al dueño del negocio que quie
 12–19 s "Se llama la Vitrina": tu tienda (EJEMPLO) con fotos, precios en $ y video de 7 s · píldora "Hecha aquí, pa' Machiques".
 19–24 s "Y lo mejor": "0% COMISIÓN" grande · "Lo que vendes es tuyo".
 24–26 s 🔥 AHORA VIENE LO BUENO.
-26–33 s Pedido armado → notificación "🛒 Nuevo pedido" en el teléfono del dueño; luna/reloj 9 pm: "Aunque ya hayas cerrado".
+26–33 s Pedido armado → notificación "🛒 Nuevo pedido" en el teléfono del dueño; mostrador con gente + casas con pedidos llegando: "Vendes en la tienda Y en la casa".
 33–42 s Confirmar → Pago Móvil directo (EJEMPLO) → moto MachiGo hasta la puerta · ¡QUÉ MOLLEJA! · letra pequeña "Delivery sujeto a disponibilidad de conductores".
 42–44 s "No es solo pa' vender".
 44–50 s Estadísticas (EJEMPLO): Visitas (30 días) · Pedidos · Vendido.
@@ -37,6 +37,6 @@ MachiGo: Machiques se mueve contigo. ¡Mándaselo al dueño del negocio que quie
 62–68 s Logo + "MachiGo: Machiques se mueve contigo" + enlace + "📤 ¡Mándaselo al dueño!".
 
 ## Título y descripción
-Título: Tu negocio cierra a las 6… tus clientes no. 🛒 Vitrina MachiGo
+Título: Tu negocio también puede vender en la casa de tus clientes 🛒 Vitrina MachiGo
 Descripción: Más de 1.200 personas ya tienen MachiGo en Machiques. Pon tu catálogo en la Vitrina: pedidos en la app, pagos directos a ti y delivery MachiGo (sujeto a disponibilidad de conductores). Sin comisión por tus ventas. Primer mes gratis. Regístrate: MachiGo → Comprar → Registra tu negocio. https://machig0.github.io/MACHIGO/app/
 #MachiGo #Machiques #Vitrina #Negocios #Zulia #VendeMás
