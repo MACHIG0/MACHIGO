@@ -364,8 +364,21 @@ const pushCard = () => `<div class="card pushcard"><div class="row" style="justi
   <button type="button" class="btn" data-a="push">Activar notificaciones</button></div>`;
 // Tarjeta suave para pedir los avisos o instalar la app (inicio, ruleta y reto)
 let instEv = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (S.view === 'h') renderPanel(); });
-addEventListener('appinstalled', () => { instEv = null; localStorage.setItem('mg_installed', '1'); if (S.view === 'h') renderPanel(); });
+// Chrome solo avisa (beforeinstallprompt) cuando de verdad se puede instalar: ahí mostramos el botón. Si no avisa, solo una ayuda corta.
+const instRerender = () => { document.querySelectorAll('.instslot').forEach(x => { x.innerHTML = instLine(); }); if (S.session && S.view === 'h') renderPanel(); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; localStorage.removeItem('mg_installed'); instRerender(); });
+addEventListener('appinstalled', () => { instEv = null; localStorage.setItem('mg_installed', '1'); instRerender(); });
+const isAndroid = /Android/i.test(navigator.userAgent);
+const inAppWeb = /; wv\)|FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly/i.test(navigator.userAgent); // navegador interno de otra app
+const chromeIntent = () => `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+// Botón «Instalar MachiGo» (solo si Chrome lo permite) o ayuda breve. Nada si ya está instalada.
+function instLine() {
+  if (standalone()) return '';
+  if (instEv) return '<button type="button" class="btn2 instbtn" data-a="install">📲 Instalar MachiGo</button>';
+  if (!isAndroid || localStorage.getItem('mg_installed')) return '';
+  if (inAppWeb) return `<p class="insthelp small">📲 Estás dentro de otra app. <a href="${chromeIntent()}">Ábrela en Chrome</a> para instalar MachiGo.</p>`;
+  return '<p class="insthelp small">📲 Para instalarla: ábrela en <b>Chrome</b> y toca <b>⋮</b> → <b>Instalar app</b> (o «Agregar a la pantalla principal»).</p>';
+}
 if (new URLSearchParams(location.search).get('ref') === 'avisos') ['push', 'pushd'].forEach(k => localStorage.removeItem('mg_snz_' + k));
 const snoozed = k => Number(localStorage.getItem('mg_snz_' + k) || 0) > Date.now();
 const pushAskable = () => !!S.session && !S.pushOn && pushOk() && Notification.permission === 'default';
@@ -382,6 +395,10 @@ function nudgeCard() {
   if (standalone() || snoozed('inst') || localStorage.getItem('mg_installed')) return '';
   if (instEv) return card('📲', 'Instala MachiGo', 'Queda como una app en tu teléfono: la abres de un toque, sin buscarla en el navegador. Casi no ocupa espacio.',
     '<button type="button" class="btn" data-a="install" style="flex:1.4">Instalar</button><button type="button" class="btn3" data-a="snz" data-v="inst">Ahora no</button>');
+  if (isAndroid && !localStorage.getItem('mg_installed')) return card('📲', 'Pon MachiGo en tu teléfono', inAppWeb
+      ? `Estás viendo MachiGo dentro de otra app y desde aquí no se puede instalar. <a href="${chromeIntent()}"><b>Ábrela en Chrome</b></a> y luego toca <b>⋮</b> → <b>Instalar app</b>.`
+      : 'Ábrela en <b>Chrome</b> y toca <b>⋮</b> (arriba a la derecha) → <b>Instalar app</b> o «Agregar a la pantalla principal».',
+    '<button type="button" class="btn3" data-a="snz" data-v="inst">Entendido</button>');
   if (isIOS) return card('📲', 'Pon MachiGo en tu iPhone', `Toca ${SHARE_IOS} <b>Compartir</b> abajo y luego <b>«Agregar a inicio»</b>. Así se abre como una app y te pueden llegar los avisos.`,
     '<button type="button" class="btn3" data-a="snz" data-v="inst">Listo</button>');
   return '';
@@ -1586,6 +1603,7 @@ function profileHTML() {
     ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
     ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
     </div>
+    <div class="instslot">${instLine()}</div>
     ${accountHTML()}
     ${helpCard()}
     <button type="button" class="btn3 out" data-a="logout">Cerrar sesión</button>
@@ -2660,7 +2678,7 @@ function authHTML() {
     <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
     <button class="btn" ${S.busy ? 'disabled' : ''}>Entrar</button>
     <button type="button" class="btn3" data-a="amode" data-v="forgot">Olvidé mi contraseña</button></form>`;
-  return h + '</div>';
+  return h + `<div class="instslot">${instLine()}</div></div>`;
 }
 
 /* ================= Pintar ================= */
@@ -2866,10 +2884,12 @@ panel.addEventListener('click', async e => {
   else if (a === 'pushfix') { if (Notification.permission === 'granted') enablePush('ask'); else location.reload(); }
   else if (a === 'snz') { localStorage.setItem('mg_snz_' + v, String(Date.now() + (v === 'push' ? 3 : 7) * 864e5)); renderPanel(); }
   else if (a === 'install') {
-    if (!instEv) return;
-    instEv.prompt(); const r = await instEv.userChoice.catch(() => null); instEv = null;
+    if (!instEv) { toast('Ábrela en Chrome y toca ⋮ → Instalar app.'); return; }
+    const ev = instEv; instEv = null;
+    let r = null; try { await ev.prompt(); r = await ev.userChoice; } catch (err) {}
     if (r && r.outcome === 'accepted') { localStorage.setItem('mg_installed', '1'); toast('¡Listo! Busca el ícono de MachiGo en tu pantalla de inicio.', 'ok'); }
-    renderPanel();
+    else toast('Puedes instalarla cuando quieras desde Chrome: ⋮ → Instalar app.');
+    instRerender();
   }
   else if (a === 'delask' || a === 'delno') { S.delAsk = a === 'delask'; renderAccount(); }
   else if (a === 'delok') {

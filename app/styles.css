@@ -1224,3 +1224,7 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .tseat.paid{background:#EF4444;border-color:#DC2626;color:#fff}
 .tseat.term{background:#B91C1C;border-color:#7F1D1D;color:#fff}
 .dsearch{display:block;margin:10px 0 4px}.dsearch input{width:100%;font-size:16px;padding:12px 14px;border-radius:14px}
+/* Instalar la app (botón solo si Chrome lo permite) */
+.instbtn{display:block;width:100%;margin:12px 0 4px}
+.insthelp{margin:12px 2px 4px;color:var(--mut,#6b7280);line-height:1.45}
+.insthelp a{color:var(--prit);font-weight:700}
