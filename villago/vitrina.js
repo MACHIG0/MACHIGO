@@ -164,7 +164,27 @@ async function loadList() {
   const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
   if (error) { toastErr(error); return; }
   st.list = data || []; st.loaded = true;
+  loadFeatP();
   if (S.session && Date.now() - st.newAt > 120000) { st.newAt = Date.now(); loadNew().then(() => { if (S.view === 'v' && st.tab === 'shop' && !st.biz && st.newP.length) rr(); }); }
+}
+// Destacados: de cada tienda destacada se muestra su producto más nuevo con foto (en vez de la portada)
+st.featP = st.featP || {};
+async function loadFeatP() {
+  const ids = st.list.filter(featured).map(b => b.id);
+  if (!ids.length) return;
+  const { data } = await sb.from('products').select('id, name, price, photo_url, business_id').in('business_id', ids).eq('available', true).not('photo_url', 'is', null)
+    .order('created_at', { ascending: false }).limit(200);
+  const m = {}; (data || []).forEach(p => { if (!m[p.business_id]) m[p.business_id] = p; });
+  st.featP = m;
+  if (S.view === 'v' && st.tab === 'shop' && !st.biz) { const l = $('#vlist'); if (l) l.innerHTML = listHTML(); }
+}
+function featCard(b) {
+  const p = st.featP[b.id], img = p ? p.photo_url : b.cover_url;
+  return `<div class="vfc"><button type="button" class="vfc-b" data-a="vbiz" data-v="${b.id}" aria-label="Entrar a ${esc(b.name)}">
+    <span class="vfc-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="vfc-ph">${logoIn(b)}</span>`}</span><span class="vfc-shine" aria-hidden="true"></span>
+    <span class="vfc-tag">⭐ Destacado</span>${p ? '<span class="vfc-new">🆕 Lo más nuevo</span>' : ''}
+    <span class="vfc-bot"><span class="vfc-logo">${logoIn(b)}</span><span class="vfc-t"><b>${esc(b.name)}</b>${p ? `<small>${esc(p.name)}${+p.price ? ' · ' + fx(p.price) : ''}</small>` : `<small>${CAT[b.category] ? CAT[b.category].join(' ') : ''}</small>`}</span><span class="vfc-go">Entrar →</span></span></button>
+    ${isAdmin() ? `<button type="button" class="vfc-x" data-a="vfeatoff" data-v="${b.id}">✕ Quitar destacado</button>` : ''}</div>`;
 }
 // Lo nuevo en la Vitrina: productos con foto recién cargados en tiendas con plan completo (máx. 2 por tienda)
 async function loadNew() {
@@ -358,7 +378,7 @@ function listHTML() {
   if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
   if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
   const top = feat.length ? feat : [];
-  return (top.length ? `<h3 class="vsec">Destacados para ti 🔥</h3><div class="vgrid">${top.map(bizCard).join('')}</div>` : '')
+  return (top.length ? `<section class="vfeat"><div class="vf-h"><b>🔥 DESTACADOS</b><small>Lo más nuevo de las tiendas top · desliza 👉</small></div><div class="vf-row" id="vfrow">${top.map(featCard).join('')}</div></section>` : '')
     + `<h3 class="vsec">${top.length ? 'Todas las tiendas' : 'Tiendas'} <span class="mut small">· ${rest.length}</span></h3><div class="vgrid">${rest.map(bizCard).join('')}</div>`;
 }
 function shopHTML() {
@@ -1147,6 +1167,16 @@ panel.addEventListener('click', async e => {
   if (a === 'vtab') { st.tab = v; st.confirm = null; if (v === 'shop' && !st.mine) st.biz = st.biz || null; if (S.view !== 'v') { st.biz = null; M.goView('v'); return; } goTop(); rr(); await load(); }
   else if (a === 'vcat') { st.cat = v; rr(); }
   else if (a === 'vmall') { st.mall = v ? +v : null; st.biz = null; st.checkout = false; st.cat = ''; goTop(); rr(); }
+  else if (a === 'vfeatoff') {
+    if (!isAdmin()) return;
+    const b = st.list.find(x => x.id === +v); if (!b) return;
+    if (st.confirm !== 'fo' + b.id) { st.confirm = 'fo' + b.id; toast(`Toca otra vez para quitar «${b.name}» de destacados.`); setTimeout(() => { if (st.confirm === 'fo' + b.id) st.confirm = null; }, 4000); return; }
+    st.confirm = null;
+    const { error } = await sb.from('businesses').update({ featured_until: null }).eq('id', b.id);
+    if (error) { toastErr(error); return; }
+    b.featured_until = null; const ab = (st.aBiz || []).find(x => x.id === b.id); if (ab) ab.featured_until = null;
+    toast(`«${b.name}» ya no está en destacados.`, 'ok'); const l = $('#vlist'); if (l) l.innerHTML = listHTML(); else rr();
+  }
   else if (a === 'vbiz') { st.tab = 'shop'; if (!st.loaded) await loadList(); await openBiz(+v); }
   else if (a === 'vback') { st.biz = null; st.checkout = false; goTop(); rr(); }
   else if (a === 'vbtab') { st.bTab = v; rr(); }
@@ -1470,3 +1500,12 @@ return {
   route: q => { const m = /^n(\d+)$/.exec(q || ''); if (m) { st.tab = 'shop'; st.openId = +m[1]; return true; } if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
 };
 };
+
+// Carrusel de destacados: avanza solo cada 4 s (se detiene unos segundos si la persona lo desliza)
+let vfHold = 0;
+addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('#vfrow')) vfHold = Date.now(); }, { passive: true });
+setInterval(() => {
+  const r = document.getElementById('vfrow'); if (!r || document.hidden || Date.now() - vfHold < 8000 || r.children.length < 2) return;
+  const w = r.children[0].getBoundingClientRect().width + 12, end = r.scrollLeft + r.clientWidth >= r.scrollWidth - 8;
+  r.scrollTo({ left: end ? 0 : r.scrollLeft + w, behavior: 'smooth' });
+}, 4000);
