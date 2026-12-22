@@ -1607,6 +1607,7 @@ function profileHTML() {
     ${T ? prow('goview', 't', '🚌', 'Líneas de transporte', 'Pasajes en buseta y carro por puesto') : ''}
     ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de MachiGo')}
     ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
+    ${isAdm() || (S.settings && S.settings.game_public) ? prow('game', '', '🎮', 'Juego MachiGo', isAdm() && !(S.settings && S.settings.game_public) ? 'Prueba · solo tú lo ves' : 'Maneja por las calles de Machiques') : ''}
     ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
     </div>
     <div class="instslot">${instLine()}</div>
@@ -2666,6 +2667,9 @@ function aHTML() {
       <div class="grid2"><label>Desde (productos)<input name="big_order_items" type="number" step="1" min="2" max="500" value="${s.big_order_items ?? 10}"></label>
       <label>O desde ($)<input name="big_order_usd" type="number" step="1" min="1" max="10000" value="${s.big_order_usd ?? 60}"></label></div>
       <p class="mut small">Al conductor le avisamos que lleve a alguien que lo ayude a cargar el pedido.</p>
+      <p style="font-weight:700">🎮 Juego MachiGo</p>
+      <label class="row" style="gap:8px;align-items:center"><input name="game_public" type="checkbox" style="width:auto"${s.game_public ? ' checked' : ''}> Visible para todos</label>
+      <p class="mut small">Apagado: solo el administrador lo ve en su perfil. Préndelo cuando el juego esté listo.</p>
       <p style="font-weight:700">Cobro de comisiones</p>
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de MachiGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
@@ -2946,6 +2950,7 @@ panel.addEventListener('click', async e => {
       S.delAsk = false; S.pushOn = false; await sb.auth.signOut(); toast('Tu cuenta fue eliminada. Gracias por usar la app.', 'ok');
     } catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = 'Eliminar mi cuenta'; }
   }
+  else if (a === 'game') openGame();
   else if (a === 'logout') { await disablePush(); S.pushOn = false; await sb.auth.signOut(); }
   else if (a === 'copy') {
     try { await navigator.clipboard.writeText(v); toast('Copiado: ' + v); } catch (err) { toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'); }
@@ -3344,7 +3349,7 @@ panel.addEventListener('submit', async e => {
         extra_pax_fee: 0, night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
         moto_zones: zones().map((z, i) => ({ ...z, km: Math.min(50, Math.max(0.5, n('zone_km_' + i) || z.km)) })),
         big_order_items: Math.min(500, Math.max(2, Math.round(n('big_order_items')) || 10)), big_order_usd: Math.min(10000, Math.max(1, n('big_order_usd') || 60)),
-        debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
+        game_public: !!F.get('game_public'), debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
         updated_at: new Date().toISOString() }).eq('id', 1)
     ]);
     lock(false);
@@ -3417,3 +3422,16 @@ const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, rende
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();
+
+/* ================= Juego MachiGo (prueba) ================= */
+// Pantalla completa sobre la app. El juego avisa con machigo:close para volver.
+function openGame() {
+  if (document.getElementById('mggame')) return;
+  const base = location.pathname.replace(/(app\/)?[^/]*$/, ''), w = document.createElement('div');
+  w.id = 'mggame'; w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000';
+  w.innerHTML = `<iframe src="${base}juego/?app=1" title="Juego MachiGo" allow="fullscreen; autoplay; accelerometer; gyroscope" style="border:0;width:100%;height:100%"></iframe>
+    <button type="button" aria-label="Salir del juego" style="position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;border:0;border-radius:999px;padding:6px 14px;background:rgba(0,0,0,.55);color:#fff;font:600 13px system-ui">✕ Salir</button>`;
+  w.querySelector('button').onclick = closeGame; document.body.appendChild(w);
+}
+function closeGame() { const w = document.getElementById('mggame'); if (w) w.remove(); }
+window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'machigo:close') closeGame(); });

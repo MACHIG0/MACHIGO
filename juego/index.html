@@ -7,6 +7,13 @@
 <title>MachiGo: Última Entrega</title>
 <link rel="icon" href="assets/img/machigo-icono-192.png">
 <link rel="stylesheet" href="style.css">
+<script>
+// Mientras sea prueba, el juego solo abre desde la app MachiGo (el administrador lo activa para todos).
+window.__mgNo = window.top === window && !/[?&]app=1/.test(location.search);
+if (window.__mgNo) document.addEventListener('DOMContentLoaded', () => {
+  document.body.innerHTML = '<div style="min-height:100vh;display:grid;place-items:center;background:#0b1210;color:#e5e7eb;font:16px system-ui;text-align:center;padding:24px"><div><p style="font-size:44px;margin:0">🎮</p><h1 style="font-size:22px">Juego MachiGo</h1><p>Muy pronto dentro de la app MachiGo.</p><a href="../" style="color:#34d399">Abrir MachiGo</a></div></div>';
+});
+</script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -56,6 +63,6 @@
   </div>
 </section>
 
-<script type="module" src="src/main.js"></script>
+<script>if (!window.__mgNo) { const m = document.createElement('script'); m.type = 'module'; m.src = 'src/main.js'; document.body.appendChild(m); }</script>
 </body>
 </html>
