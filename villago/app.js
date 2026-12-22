@@ -3295,8 +3295,6 @@ const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, t
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'VillaGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
-})();
-
 /* ================= Segundo vehículo (ej. carro y moto) ================= */
 // El extra se aprueba aparte. Al elegir con cuál trabajar, la base de datos intercambia los datos con el principal.
 const altFiles = {};
@@ -3347,3 +3345,6 @@ function altAdminHTML(d) {
     <div class="row wrap2">${docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('')}${d.alt_vehicle_type === 'moto' ? `<span class="small ${d.alt_helmet_ok ? 'ok' : 'bad'}">${d.alt_helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
     <div class="row wrap2">${d.alt_status !== 'aprobado' ? `<button type="button" class="btn2" data-a="altset" data-v="${d.id}|aprobado">Aprobar ${VEH[d.alt_vehicle_type].toLowerCase()}</button>` : ''}${d.alt_status !== 'rechazado' ? `<button type="button" class="btn3 danger" data-a="altset" data-v="${d.id}|rechazado">Rechazar</button>` : ''}</div></div>`;
 }
+
+})();
+

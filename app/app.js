@@ -3432,21 +3432,6 @@ const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, s
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
-})();
-
-/* ================= Juego MachiGo (prueba) ================= */
-// Pantalla completa sobre la app. El juego avisa con machigo:close para volver.
-function openGame() {
-  if (document.getElementById('mggame')) return;
-  const base = location.pathname.replace(/(app\/)?[^/]*$/, ''), w = document.createElement('div');
-  w.id = 'mggame'; w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000';
-  w.innerHTML = `<iframe src="${base}juego/?app=1" title="Juego MachiGo" allow="fullscreen; autoplay; accelerometer; gyroscope" style="border:0;width:100%;height:100%"></iframe>
-    <button type="button" aria-label="Salir del juego" style="position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;border:0;border-radius:999px;padding:6px 14px;background:rgba(0,0,0,.55);color:#fff;font:600 13px system-ui">✕ Salir</button>`;
-  w.querySelector('button').onclick = closeGame; document.body.appendChild(w);
-}
-function closeGame() { const w = document.getElementById('mggame'); if (w) w.remove(); }
-window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'machigo:close') closeGame(); });
-
 /* ================= Segundo vehículo (ej. carro y moto) ================= */
 // El extra se aprueba aparte. Al elegir con cuál trabajar, la base de datos intercambia los datos con el principal.
 const altFiles = {};
@@ -3497,3 +3482,19 @@ function altAdminHTML(d) {
     <div class="row wrap2">${docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('')}${d.alt_vehicle_type === 'moto' ? `<span class="small ${d.alt_helmet_ok ? 'ok' : 'bad'}">${d.alt_helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
     <div class="row wrap2">${d.alt_status !== 'aprobado' ? `<button type="button" class="btn2" data-a="altset" data-v="${d.id}|aprobado">Aprobar ${VEH[d.alt_vehicle_type].toLowerCase()}</button>` : ''}${d.alt_status !== 'rechazado' ? `<button type="button" class="btn3 danger" data-a="altset" data-v="${d.id}|rechazado">Rechazar</button>` : ''}</div></div>`;
 }
+
+})();
+
+/* ================= Juego MachiGo (prueba) ================= */
+// Pantalla completa sobre la app. El juego avisa con machigo:close para volver.
+function openGame() {
+  if (document.getElementById('mggame')) return;
+  const base = location.pathname.replace(/(app\/)?[^/]*$/, ''), w = document.createElement('div');
+  w.id = 'mggame'; w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000';
+  w.innerHTML = `<iframe src="${base}juego/?app=1" title="Juego MachiGo" allow="fullscreen; autoplay; accelerometer; gyroscope" style="border:0;width:100%;height:100%"></iframe>
+    <button type="button" aria-label="Salir del juego" style="position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;border:0;border-radius:999px;padding:6px 14px;background:rgba(0,0,0,.55);color:#fff;font:600 13px system-ui">✕ Salir</button>`;
+  w.querySelector('button').onclick = closeGame; document.body.appendChild(w);
+}
+function closeGame() { const w = document.getElementById('mggame'); if (w) w.remove(); }
+window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'machigo:close') closeGame(); });
+
