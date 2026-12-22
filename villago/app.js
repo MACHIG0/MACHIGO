@@ -1970,7 +1970,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += actCard() + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` : '');
+  if (!S.dTrip) h += actCard() + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -2401,6 +2401,7 @@ function aHTML() {
         <p class="small">${stars1(d)} · ${u.trips} servicios ${uniBadge(d)}</p>
         <p class="small">${p.avatar_url ? '<span class="ok">✓ Perfil completo</span>' : '<span class="mut">○ Sin foto de perfil</span>'}</p></div></div>
         <div class="row wrap2">${docs.length ? docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('') : '<span class="mut small">Sin documentos (registro anterior)</span>'}${d.vehicle_type === 'moto' ? `<span class="small ${d.helmet_ok ? 'ok' : 'bad'}">${d.helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
+        ${altAdminHTML(d)}
         ${d.status === 'pendiente' ? (miss.length ? `<p class="small bad">Le falta: ${esc(miss.join(', '))}</p>` : '<p class="small ok">✓ Cumple todos los requisitos</p>') : ''}
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
         <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
@@ -2851,6 +2852,15 @@ panel.addEventListener('click', async e => {
   }
   // conductor
   else if (a === 'online') toggleOnline();
+  else if (a === 'altform') { S.altForm = !S.altForm; render(); }
+  else if (a === 'altsend') sendAltVehicle(b);
+  else if (a === 'altdel') { if (S.altDelAsk !== 1) { S.altDelAsk = 1; render(); return; } S.altDelAsk = 0; const { error } = await sb.rpc('driver_alt_vehicle_remove'); if (error) toastErr(error); else { toast('Vehículo quitado.'); await reloadMyDriver(); } }
+  else if (a === 'altswitch') {
+    if (S.driver && S.driver.online) { toast('Desconéctate primero para cambiar de vehículo.', 'err'); return; }
+    const { data, error } = await sb.rpc('driver_switch_vehicle');
+    if (error) toastErr(error); else { toast(`Listo: hoy trabajas en ${data === 'moto' ? 'moto 🛵' : 'carro 🚗'}. Conéctate para recibir viajes.`, 'ok'); await reloadMyDriver(); }
+  }
+  else if (a === 'altset') { const [id, st] = v.split('|'); const { error } = await sb.rpc('admin_alt_vehicle_set', { p_driver: id, p_status: st }); if (error) toastErr(error); else { toast(st === 'aprobado' ? 'Segundo vehículo aprobado.' : 'Segundo vehículo rechazado.', 'ok'); loadAdmin(); } }
   else if (a === 'dreload') loadDriverView();
   else if (a === 'pickx') { pickClear(); toast('Listo: el viaje irá a cualquier conductor.'); renderPanel(); }
   else if (a === 'release') {
@@ -2985,6 +2995,7 @@ panel.addEventListener('change', e => {
   if (k === 'avatar') { uploadAvatar(file); return; }
   if (!/^image\/|^application\/pdf$/.test(file.type)) { toast('Usa una foto o un PDF.', 'err'); return; }
   if (file.type === 'application/pdf' && file.size > 5242880) { toast('El PDF es muy pesado (máximo 5 MB).', 'err'); return; }
+  if (k.startsWith('alt_')) { altFiles[k] = file; render(); return; }
   regFiles[k] = file;
   const row = panel.querySelector(`[data-doc="${k}"]`);
   if (row) { row.outerHTML = docRow(DOCS.find(x => x[0] === k)); panel.querySelector(`[data-doc="${k}"]`).classList.add('pop'); }
@@ -3285,3 +3296,54 @@ const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastE
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 })();
+
+/* ================= Segundo vehículo (ej. carro y moto) ================= */
+// El extra se aprueba aparte. Al elegir con cuál trabajar, la base de datos intercambia los datos con el principal.
+const altFiles = {};
+const OTHER = t => t === 'moto' ? 'carro' : 'moto';
+const VICO = { moto: '🛵', carro: '🚗' };
+async function reloadMyDriver() { const { data } = await sb.from('drivers').select('*').eq('id', uid()).maybeSingle(); if (data) S.driver = data; S.altForm = false; render(); }
+function altFileRow(k, title, desc) {
+  const f = altFiles[k];
+  return `<div class="doc${f ? ' ok' : ''}"><div><b>${title}</b><small>${f ? '✓ ' + esc(f.name || 'Archivo listo') : desc}</small></div><label class="btn3 file">${f ? 'Cambiar' : 'Subir'}<input type="file" accept="image/*,application/pdf" data-up="${k}" aria-label="${title}"></label></div>`;
+}
+function altVehCard(d) {
+  const o = d.alt_vehicle_type || OTHER(d.vehicle_type), n = VEH[o].toLowerCase();
+  if (d.alt_status === 'aprobado') return `<div class="card altv"><h3>Hoy trabajo en:</h3>
+    <div class="chips">${[d.vehicle_type, d.alt_vehicle_type].map(t => `<button type="button" class="chip" ${t === d.vehicle_type ? 'aria-pressed="true"' : 'data-a="altswitch"'}>${VICO[t]} ${VEH[t]}</button>`).join('')}</div>
+    <p class="mut small">Ahora: ${VICO[d.vehicle_type]} ${esc(d.vehicle_desc)} · ${esc(d.plate)}. ${d.online ? 'Desconéctate para cambiar.' : 'Toca el otro para cambiar; te llegan los viajes de ese vehículo.'}</p>
+    <button type="button" class="linkbtn" data-a="altdel" style="color:var(--bad)">${S.altDelAsk === 1 ? '¿Seguro? Quitar mi ' + VEH[d.alt_vehicle_type].toLowerCase() : 'Quitar mi ' + VEH[d.alt_vehicle_type].toLowerCase()}</button></div>`;
+  if (d.alt_status === 'pendiente') return `<div class="card altv"><h3>${VICO[o]} Tu ${n} está en revisión</h3><p class="mut small">${esc(d.alt_vehicle_desc)} · Placa ${esc(d.alt_plate)}. Te avisamos cuando esté aprobada; mientras tanto sigues trabajando con tu ${VEH[d.vehicle_type].toLowerCase()}.</p>
+    <button type="button" class="linkbtn" data-a="altdel" style="color:var(--bad)">${S.altDelAsk === 1 ? '¿Seguro? Cancelar' : 'Cancelar solicitud'}</button></div>`;
+  if (!S.altForm) return `<div class="card altv"><h3>${VICO[o]} ¿También tienes ${o === 'moto' ? 'moto' : 'carro'}?</h3><p class="mut small">${d.alt_status === 'rechazado' ? '<span class="bad">Tu solicitud anterior no fue aprobada. Revisa los papeles y envíala de nuevo.</span> ' : ''}Regístrala aquí y cada día eliges con cuál trabajar. Tus viajes y calificaciones siguen siendo los mismos.</p>
+    <button type="button" class="btn2" data-a="altform">Agregar mi ${n}</button></div>`;
+  return `<form id="faltv" class="card altv"><h3>${VICO[o]} Registrar mi ${n}</h3>
+    <label>Marca, modelo y color<input name="alt_desc" maxlength="80" required placeholder="${o === 'moto' ? 'Ej. Bera BR200 negra' : 'Ej. Chevrolet Aveo plateado'}"></label>
+    <label>Placa<input name="alt_plate" maxlength="12" required style="text-transform:uppercase"></label>
+    ${altFileRow('alt_vehdoc', 'Papeles del vehículo', 'Título o certificado de circulación')}
+    ${o === 'moto' ? altFileRow('alt_helmet', 'Foto del casco', 'Tu casco y el del pasajero') + '<label class="row small" style="gap:8px;justify-content:flex-start"><input type="checkbox" name="alt_helmet_ok" style="width:auto"> Tengo casco para mí y para mi pasajero</label>' : ''}
+    <div class="row"><button type="button" class="btn" data-a="altsend">Enviar a revisión</button><button type="button" class="linkbtn" data-a="altform">Cancelar</button></div></form>`;
+}
+async function sendAltVehicle(btn) {
+  const d = S.driver, o = OTHER(d.vehicle_type), f = $('#faltv'); if (!f) return;
+  const F = new FormData(f), desc = (F.get('alt_desc') || '').trim(), plate = (F.get('alt_plate') || '').trim().toUpperCase();
+  if (desc.length < 3) { toast('Escribe la marca, el modelo y el color.', 'err'); return; }
+  if (plate.length < 4) { toast('Escribe la placa.', 'err'); return; }
+  if (!altFiles.alt_vehdoc) { toast('Sube los papeles del vehículo.', 'err'); return; }
+  if (o === 'moto' && (!altFiles.alt_helmet || !F.get('alt_helmet_ok'))) { toast('Sube la foto del casco y confirma que tienes casco para el pasajero.', 'err'); return; }
+  btn.disabled = true; btn.textContent = 'Subiendo papeles…';
+  try {
+    const doc = await uploadDoc('alt_vehdoc', altFiles.alt_vehdoc), hel = o === 'moto' ? await uploadDoc('alt_helmet', altFiles.alt_helmet) : null;
+    const { error } = await sb.rpc('driver_alt_vehicle_submit', { p_type: o, p_desc: desc, p_plate: plate, p_doc_path: doc, p_helmet_path: hel, p_helmet_ok: o === 'moto' && !!F.get('alt_helmet_ok') });
+    if (error) throw error;
+    Object.keys(altFiles).forEach(k => delete altFiles[k]);
+    toast(`¡Listo! Tu ${VEH[o].toLowerCase()} quedó en revisión. Te avisamos cuando esté aprobada.`, 'ok'); await reloadMyDriver();
+  } catch (e) { toastErr(e); btn.disabled = false; btn.textContent = 'Enviar a revisión'; }
+}
+function altAdminHTML(d) {
+  if (!d.alt_vehicle_type) return '';
+  const docs = [['alt_vehicle_doc_path', 'Papeles'], ['alt_helmet_path', 'Casco']].filter(([k]) => d[k]);
+  return `<div class="card soft" style="margin:8px 0"><p class="small"><b>${VICO[d.alt_vehicle_type]} Segundo vehículo: ${VEH[d.alt_vehicle_type]}</b> · ${esc(d.alt_vehicle_desc)} · Placa ${esc(d.alt_plate)} · <span class="badge ${d.alt_status === 'pendiente' ? 'w' : d.alt_status === 'rechazado' ? 'x' : ''}">${d.alt_status}</span></p>
+    <div class="row wrap2">${docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('')}${d.alt_vehicle_type === 'moto' ? `<span class="small ${d.alt_helmet_ok ? 'ok' : 'bad'}">${d.alt_helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
+    <div class="row wrap2">${d.alt_status !== 'aprobado' ? `<button type="button" class="btn2" data-a="altset" data-v="${d.id}|aprobado">Aprobar ${VEH[d.alt_vehicle_type].toLowerCase()}</button>` : ''}${d.alt_status !== 'rechazado' ? `<button type="button" class="btn3 danger" data-a="altset" data-v="${d.id}|rechazado">Rechazar</button>` : ''}</div></div>`;
+}
