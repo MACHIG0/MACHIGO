@@ -200,7 +200,7 @@ async function loadMine() {
   if (st.mine) subBizOrders(); else unsub('vbiz');
 }
 // Conductor de cada pedido con delivery (cliente y tienda)
-st.od = st.od || {};
+st.od = st.od || {}; st.waitD = st.waitD || {};
 async function loadOD(list) {
   const L = (list || []).filter(o => o.fulfillment === 'delivery' && OPEN.includes(o.status) && o.trip_id);
   await Promise.all(L.map(async o => { const { data } = await sb.rpc('order_driver', { p_order: o.id }); st.od[o.id] = data || null; }));
@@ -877,8 +877,9 @@ function inboxHTML() {
     if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? '📦 Está listo · avisar al conductor' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'listo') btns = !del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`
-      : o.trip_id ? '<p class="ok small">⏳ Le avisamos al conductor que ya está listo. Va a buscarlo.</p>' : `<button type="button" class="btn" data-a="vou" data-v="${o.id}|en_camino">🏍️ Pedir conductor VillaGo</button>`;
-    else if (o.status === 'en_camino') btns = '<p class="ok small">🏍️ El conductor ya lo lleva. Se marca entregado solo.</p>';
+      : o.trip_id ? '<p class="ok small">⏳ Le avisamos al conductor que ya está listo. Va a buscarlo.</p>' : `<div class="vqrbox"><p class="small"><b>¿El conductor ya está en tu negocio?</b> Escanea el QR de su ${o.vehicle === 'carro' ? 'carro' : 'moto o su casco'} y el pedido le llega a él.</p><button type="button" class="btn" data-a="vdrvqr" data-v="${o.id}">📷 Escanear QR del conductor</button></div><button type="button" class="btn2" data-a="vou" data-v="${o.id}|en_camino">📣 Avisar a todos los conductores VillaGo</button>`;
+    else if (o.status === 'en_camino') btns = st.waitD[o.id] && !hasDrv(o) ? `<p class="ok small">⏳ Le llegó el pedido a <b>${esc(st.waitD[o.id].name)}</b>. Que lo acepte en su teléfono. Si no acepta en 90 s, pasa a todos.</p><button type="button" class="btn3" data-a="vrel" data-v="${o.id}">📣 Pasar a todos los conductores</button>`
+      : '<p class="ok small">🏍️ El conductor ya lo lleva. Se marca entregado solo.</p>';
     const dline = del && OPEN.includes(o.status) ? (od && od.name && o.trip_id ? drvBox(od, 'biz') : o.status !== 'nuevo' && !o.trip_id && o.status !== 'listo' ? '<p class="note small">⚠️ El conductor canceló. El cliente está buscando otro; te avisamos.</p>' : '') : '';
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
       <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery VillaGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de VillaGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
@@ -1236,6 +1237,21 @@ panel.addEventListener('click', async e => {
     const { error } = await sb.rpc('rate_order', { p_order: +v, p_stars: st.rateFor[v] });
     if (error) toastErr(error); else { toast('¡Gracias por calificar!', 'ok'); sfx('ok'); } await loadOrders(); rr();
   }
+  else if (a === 'vdrvqr') {
+    const oid = +v, txt = await scanQR();
+    if (!txt) return;
+    let did = null; try { did = new URL(txt).searchParams.get('c'); } catch (e) { /* no es un enlace */ }
+    if (!did || !/^[0-9a-f-]{36}$/i.test(did) || !/villago/i.test(txt)) { toast('Ese QR no es de un conductor VillaGo. Escanea el QR de su moto, su casco o su carro.', 'err'); return; }
+    const { data: card } = await sb.rpc('driver_card', { p_driver: did });
+    const c = Array.isArray(card) ? card[0] : card, name = c && c.full_name ? String(c.full_name).split(' ')[0] : 'el conductor';
+    const { error } = await sb.rpc('biz_order_update', { p_order: oid, p_status: 'en_camino', p_reason: null, p_driver: did });
+    if (error) { toast(/disponible/.test(error.message || '') ? 'Ese conductor no está conectado o está en otro viaje. Pídele que toque «Conectarme» en VillaGo y escanea otra vez.' : (error.message || 'No se pudo.'), 'err'); return; }
+    sfx('ok'); st.waitD[oid] = { name, until: Date.now() + 90000 };
+    toast(`📲 Listo: el pedido le llegó a ${name}. Que lo acepte en su teléfono.`, 'ok');
+    setTimeout(async () => { if (st.waitD[oid]) { delete st.waitD[oid]; await sb.rpc('release_order_driver', { p_order: oid }); if (st.tab === 'mine') { await loadMineTab(); rr(); } } }, 91000);
+    await loadMineTab(); rr();
+  }
+  else if (a === 'vrel') { delete st.waitD[v]; const { error } = await sb.rpc('release_order_driver', { p_order: +v }); if (error) toastErr(error); else toast('Listo. Avisamos a todos los conductores.', 'ok'); await loadMineTab(); rr(); }
   else if (a === 'vproofl') { const pr = st.proof[+v]; if (pr) showImg(pr.url); }
   else if (a === 'vproofv') { await openProof(st.orders.find(x => x.id === +v) || st.mOrders.find(x => x.id === +v)); }
   else if (a === 'vpaid') {
@@ -1490,6 +1506,39 @@ panel.addEventListener('submit', async e => {
     }
   } catch (err) { lock(false); toastErr(err); }
 });
+
+// Lector de QR con la cámara trasera. Devuelve el texto del QR o null si se cancela.
+let jsQRp = null;
+const loadJsQR = () => jsQRp || (jsQRp = new Promise((ok, ko) => { if (window.jsQR) return ok(window.jsQR); const sc = document.createElement('script'); sc.src = 'vendor/jsqr.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => { jsQRp = null; ko(new Error('jsqr')); }; document.head.appendChild(sc); }));
+async function scanQR() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este teléfono no deja usar la cámara aquí. Abre VillaGo en Chrome.', 'err'); return null; }
+  const ov = document.createElement('div'); ov.className = 'qrscan';
+  ov.innerHTML = '<video playsinline muted></video><div class="qs-frame" aria-hidden="true"></div><p class="qs-t">Apunta al QR del conductor</p><button type="button" class="btn3 qs-x">Cancelar</button>';
+  document.body.appendChild(ov);
+  const video = ov.querySelector('video'); let stream = null, done = false, timer = 0;
+  return new Promise(async resolve => {
+    const end = val => { if (done) return; done = true; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); ov.remove(); resolve(val); };
+    ov.querySelector('.qs-x').onclick = () => end(null);
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+    catch (e) { toast('Necesito permiso para usar la cámara. Actívalo en el candado 🔒 de arriba → Cámara.', 'err'); end(null); return; }
+    video.srcObject = stream; try { await video.play(); } catch (e) { /* se reintenta solo */ }
+    let det = null;
+    try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
+    let jq = null, cv = null, cx = null;
+    if (!det) { try { jq = await loadJsQR(); cv = document.createElement('canvas'); cx = cv.getContext('2d', { willReadFrequently: true }); } catch (e) { toast('No se pudo abrir el lector. Revisa tu conexión.', 'err'); end(null); return; } }
+    const tick = async () => {
+      if (done) return;
+      try {
+        if (video.readyState >= 2) {
+          if (det) { const r = await det.detect(video); if (r && r[0] && r[0].rawValue) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} return end(r[0].rawValue); } }
+          else { const w = Math.min(640, video.videoWidth), h = Math.round(video.videoHeight * w / video.videoWidth); cv.width = w; cv.height = h; cx.drawImage(video, 0, 0, w, h); const r = jq(cx.getImageData(0, 0, w, h).data, w, h); if (r && r.data) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} return end(r.data); } }
+        }
+      } catch (e) { /* cuadro sin QR */ }
+      timer = setTimeout(tick, 220);
+    };
+    tick();
+  });
+}
 
 return {
   html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
