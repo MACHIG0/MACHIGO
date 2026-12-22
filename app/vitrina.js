@@ -938,7 +938,9 @@ function homeHTML() {
 }
 function drvPickHTML(o) {
   const L = st.nearD, veh = o.vehicle || 'moto';
-  return `<div class="vdrv near"><p style="font-weight:600">${veh === 'carro' ? '🚗 Carros' : '🏍️ Motos'} más cerca de tu negocio</p>
+  return `<div class="vdrv near"><div class="vqrbox"><p class="small"><b>¿El conductor ya está en tu negocio?</b> Escanea el QR de su ${veh === 'carro' ? 'carro' : 'moto o su casco'} y el pedido le llega a él.</p>
+    <button type="button" class="btn" data-a="vdrvqr" data-v="${o.id}">📷 Escanear QR del conductor</button></div>
+    <p style="font-weight:600">${veh === 'carro' ? '🚗 Carros' : '🏍️ Motos'} más cerca de tu negocio</p>
     ${L == null ? '<p class="mut small">Buscando conductores cercanos…</p>' : L.length ? L.map(d => `<button type="button" class="nopt" data-a="vdrvgo" data-v="${o.id}|${esc(d.id)}|${esc(d.name || '')}">
       <span class="nph${d.photo ? ' ph' : ''}">${d.photo ? `<img src="${esc(d.photo)}" alt="" loading="lazy" decoding="async">` : veh === 'carro' ? '🚗' : '🏍️'}${M.avatarIn ? `<span class="av" aria-hidden="true">${M.avatarIn({ avatar_url: d.avatar_url, full_name: d.name })}</span>` : ''}</span>
       <span class="nt"><b>${esc(d.name || 'Conductor')}</b><small>${esc(d.vehicle_desc || '')}</small><small>Placa ${esc(d.plate || '')} · ★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')}</small></span>
@@ -957,7 +959,7 @@ function inboxHTML() {
     if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? '📦 Está listo · avisar al conductor' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'listo') btns = !del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`
-      : o.trip_id ? '<p class="ok small">⏳ Le avisamos al conductor que ya está listo. Va a buscarlo.</p>' : `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|en_camino">🏍️ Pedir conductor MachiGo</button>`;
+      : o.trip_id ? (hasDrv(o) ? '<p class="ok small">⏳ Le avisamos al conductor que ya está listo. Va a buscarlo.</p>' : `<p class="ok small">⏳ Avisamos a los conductores MachiGo.</p><p class="note small">¿Hay un conductor en tu negocio? Que abra MachiGo → <b>Panel de conductor</b> y acepte el pedido <b>#${o.id}</b>.</p>`) : `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|en_camino">🏍️ Pedir conductor MachiGo</button>`;
     else if (o.status === 'en_camino') btns = '<p class="ok small">🏍️ El conductor ya lo lleva. Se marca entregado solo.</p>';
     const dline = del && OPEN.includes(o.status) ? (od && od.name && o.trip_id ? drvBox(od, 'biz') : o.status !== 'nuevo' && !o.trip_id && o.status !== 'listo' ? '<p class="note small">⚠️ El conductor canceló. El cliente está buscando otro; te avisamos.</p>' : '') : '';
     if (st.pickO === o.id) btns = drvPickHTML(o);
@@ -1380,6 +1382,20 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { sfx('ok'); toast(a === 'vpayok' ? '¡Pago confirmado! Le avisamos al cliente.' : 'Le avisamos al cliente que no llegó.', 'ok'); }
     await loadMineTab(); rr();
   }
+  else if (a === 'vdrvqr') {
+    const oid = +v, txt = await scanQR();
+    if (!txt) return;
+    let did = null; try { did = new URL(txt).searchParams.get('c'); } catch (e) { /* no es un enlace */ }
+    if (!did || !/^[0-9a-f-]{36}$/i.test(did)) { toast('Ese QR no es de un conductor MachiGo. Escanea el QR de su moto, su casco o su carro.', 'err'); return; }
+    const known = (st.nearD || []).find(d => d.id === did), name = known && known.name || 'el conductor';
+    const { error } = await sb.rpc('biz_order_update', { p_order: oid, p_status: st.pickS || 'en_camino', p_reason: null, p_driver: did });
+    if (error) { toast(/disponible/.test(error.message || '') ? 'Ese conductor no está conectado o está en otro viaje. Pídele que toque «Conectarme» en MachiGo y escanea otra vez.' : (error.message || 'No se pudo.'), 'err'); return; }
+    st.pickO = null; st.nearD = null; sfx('ok');
+    st.waitD[oid] = { name, until: Date.now() + 90000 };
+    toast(`📲 Listo: el pedido le llegó a ${name}. Que lo acepte en su teléfono.`, 'ok');
+    setTimeout(async () => { if (st.waitD[oid]) { delete st.waitD[oid]; await sb.rpc('release_order_driver', { p_order: oid }); if (st.tab === 'mine') { await loadMineTab(); rr(); } } }, 91000);
+    await loadMineTab(); rr();
+  }
   else if (a === 'vdrvx') { st.pickO = null; st.nearD = null; rr(); }
   else if (a === 'vdrvgo') {
     const [id, drv, name] = v.split('|'); b.disabled = true;
@@ -1624,6 +1640,39 @@ panel.addEventListener('submit', async e => {
   } catch (err) { lock(false); toastErr(err); }
 });
 
+// Lector de QR con la cámara trasera. Devuelve el texto del QR o null si se cancela.
+let jsQRp = null;
+const loadJsQR = () => jsQRp || (jsQRp = new Promise((ok, ko) => { if (window.jsQR) return ok(window.jsQR); const sc = document.createElement('script'); sc.src = 'vendor/jsqr.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => { jsQRp = null; ko(new Error('jsqr')); }; document.head.appendChild(sc); }));
+async function scanQR() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este teléfono no deja usar la cámara aquí. Abre MachiGo en Chrome.', 'err'); return null; }
+  const ov = document.createElement('div'); ov.className = 'qrscan';
+  ov.innerHTML = '<video playsinline muted></video><div class="qs-frame" aria-hidden="true"></div><p class="qs-t">Apunta al QR del conductor</p><button type="button" class="btn3 qs-x">Cancelar</button>';
+  document.body.appendChild(ov);
+  const video = ov.querySelector('video'); let stream = null, done = false, timer = 0;
+  return new Promise(async resolve => {
+    const end = val => { if (done) return; done = true; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); ov.remove(); resolve(val); };
+    ov.querySelector('.qs-x').onclick = () => end(null);
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+    catch (e) { toast('Necesito permiso para usar la cámara. Actívalo en el candado 🔒 de arriba → Cámara.', 'err'); end(null); return; }
+    video.srcObject = stream; try { await video.play(); } catch (e) { /* se reintenta solo */ }
+    let det = null;
+    try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
+    let jq = null, cv = null, cx = null;
+    if (!det) { try { jq = await loadJsQR(); cv = document.createElement('canvas'); cx = cv.getContext('2d', { willReadFrequently: true }); } catch (e) { toast('No se pudo abrir el lector. Revisa tu conexión.', 'err'); end(null); return; } }
+    const tick = async () => {
+      if (done) return;
+      try {
+        if (video.readyState >= 2) {
+          if (det) { const r = await det.detect(video); if (r && r[0] && r[0].rawValue) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} return end(r[0].rawValue); } }
+          else { const w = Math.min(640, video.videoWidth), h = Math.round(video.videoHeight * w / video.videoWidth); cv.width = w; cv.height = h; cx.drawImage(video, 0, 0, w, h); const r = jq(cx.getImageData(0, 0, w, h).data, w, h); if (r && r.data) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} return end(r.data); } }
+        }
+      } catch (e) { /* cuadro sin QR */ }
+      timer = setTimeout(tick, 220);
+    };
+    tick();
+  });
+}
+
 return {
   html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
@@ -1642,3 +1691,4 @@ setInterval(() => {
   const w = r.children[0].getBoundingClientRect().width + 12, end = r.scrollLeft + r.clientWidth >= r.scrollWidth - 8;
   r.scrollTo({ left: end ? 0 : r.scrollLeft + w, behavior: 'smooth' });
 }, 4000);
+
