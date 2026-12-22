@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#065F46">
+<title>MachiGo: Última Entrega</title>
+<link rel="icon" href="assets/img/machigo-icono-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<section id="start">
+  <div class="card">
+    <img src="assets/img/machigo-icono-192.png" alt="" width="72" height="72">
+    <p class="kick">MachiGo presenta</p>
+    <h1>Última Entrega</h1>
+    <p class="sub">Maneja por las calles reales de Machiques. Recoge el pedido y llévalo antes de que se enfríe.</p>
+    <div class="modes">
+      <button type="button" data-mode="tarde">🌅 Atardecer</button>
+      <button type="button" data-mode="noche">🌙 Noche</button>
+      <button type="button" data-mode="dia">☁️ Día</button>
+      <button type="button" data-mode="lluvia">🌧️ Lluvia</button>
+    </div>
+    <button type="button" id="bplay" class="play" disabled>▶ Jugar</button>
+    <p id="loading" class="mut">Cargando la ciudad…</p>
+    <p class="mut small">Controles: ◀ ▶ para girar, ⬆ acelerar, ⬇ frenar. En la computadora: flechas o WASD, H pito, C cámara.</p>
+    <p class="mut tiny">Prototipo · Calles: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a> (ODbL) · Texturas de videos de Machiques</p>
+  </div>
+</section>
+
+<section id="hud" hidden>
+  <div id="order"></div>
+  <div id="eta" hidden></div>
+  <div class="tr"><canvas id="minimap"></canvas><div class="mini"><span id="dist">0 m</span> · ⭐ <span id="score">0</span></div></div>
+  <div id="timer" hidden></div>
+  <div id="nav" hidden><span id="navarr">⬆</span></div>
+  <div class="tools">
+    <button type="button" id="bpause" aria-label="Pausa">⏸</button>
+    <button type="button" id="bcam">🎥 3ª</button>
+    <button type="button" id="bhorn">📯</button>
+  </div>
+  <div class="pad left"><button type="button" data-k="left" aria-label="Izquierda">◀</button><button type="button" data-k="right" aria-label="Derecha">▶</button></div>
+  <div class="pad right"><button type="button" data-k="brake" class="brk" aria-label="Frenar">⬇</button><button type="button" data-k="gas" class="gas" aria-label="Acelerar">⬆</button></div>
+  <div class="dash"><div class="g"><b id="kmh">0</b><small>km/h</small></div><div class="gearb"><span id="gear">N</span></div><div class="g"><b>⛽</b><small>full</small></div></div>
+  <div id="toast"></div>
+</section>
+
+<section id="pause" hidden>
+  <div class="card"><h2>Pausa</h2><p>Toca Seguir para volver a manejar.</p>
+    <button type="button" id="bresume" class="play">▶ Seguir</button>
+    <button type="button" id="bback" class="ghost" hidden>Volver a MachiGo</button>
+    <div class="modes"><button type="button" data-mode="tarde">🌅</button><button type="button" data-mode="noche">🌙</button><button type="button" data-mode="dia">☁️</button><button type="button" data-mode="lluvia">🌧️</button></div>
+  </div>
+</section>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -6,9 +6,9 @@ name: Publicar app en GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'villago/**', '.github/workflows/pages.yml']
+    paths: ['app/**', 'villago/**', 'juego/**', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['app/**', 'villago/**', '.github/workflows/pages.yml']
+    paths: ['app/**', 'villago/**', 'juego/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 # Por defecto, solo lectura. Los permisos para publicar se dan únicamente al job "deploy".
@@ -43,7 +43,8 @@ jobs:
           cp -r app/. _site/
           cp -r app/. _site/app/
           cp -r villago/. _site/villago/
-          test -f _site/index.html && test -f _site/app/index.html && test -f _site/villago/index.html
+          mkdir -p _site/juego && cp -r juego/. _site/juego/
+          test -f _site/juego/index.html && test -f _site/index.html && test -f _site/app/index.html && test -f _site/villago/index.html
 
   deploy:
     # Solo en push a main o ejecución manual sobre main; nunca en pull_request.
@@ -73,6 +74,9 @@ jobs:
           # VillaGo (Villa del Rosario) en /MACHIGO/villago/
           mkdir -p _site/villago
           cp -r villago/. _site/villago/
+          # Juego de prueba (aparte de la app) en /MACHIGO/juego/
+          mkdir -p _site/juego
+          cp -r juego/. _site/juego/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
