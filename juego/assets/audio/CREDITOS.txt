@@ -1,0 +1,9 @@
+Calles reales — créditos
+
+Video: grabado por MachiGo en Machiques (caras difuminadas, sin el audio original).
+
+Sonido del motor (audio/motor-loop.mp3 y audio/motor-acelerada.mp3):
+  "Engines - Startup, Idle & Rev" por dklon, OpenGameArt.org
+  https://opengameart.org/content/engines-startup-idle-rev
+  Licencia CC-BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+  Cambios: recortado, unido en bucle y normalizado. Estos dos archivos de sonido se comparten con la misma licencia CC-BY-SA 3.0.

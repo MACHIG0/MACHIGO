@@ -17,17 +17,18 @@ const R = rng(Date.now() & 0xffff);
 
 // ---------- Render ----------
 const dpr = Math.min(window.devicePixelRatio || 1, 2);
-let quality = qs.get('q') || (dpr > 2.5 || /Mobi/i.test(navigator.userAgent) ? 'media' : 'alta');
+const MOBILE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+let quality = qs.get('q') || (MOBILE ? 'media' : 'alta');
 const renderer = new THREE.WebGLRenderer({ antialias: dpr < 2, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(dpr, quality === 'alta' ? 1.75 : 1.25));
+renderer.setPixelRatio(Math.min(dpr, quality === 'alta' ? 1.75 : 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = quality === 'alta'; // en teléfono las sombras cuestan mucho renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 420);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 420);
 // Post-proceso tipo cámara: brillo en luces (bloom), viñeta, grano y un toque de color de cine
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -47,7 +48,7 @@ const grade = new ShaderPass({
       c += (h(vUv * 900.) - .5) * grain;
       gl_FragColor = vec4(c, 1.); }` });
 composer.addPass(grade);
-const usePost = () => quality !== 'baja';
+const usePost = () => quality === 'alta'; // bloom y filtro de cine solo en computadora
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
 // Mapa: calles reales de Machiques (OpenStreetMap). ?mapa=grid vuelve a la ciudad de prueba.
@@ -69,10 +70,10 @@ function envFrom(top, bottom) {
 }
 
 // Luces reales solo en los 4 faroles más cercanos (los demás usan el charco de luz pintado)
-const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffc47a, 0, 22, 1.5); scene.add(l); return l; });
+const lampLights = (quality === 'alta' ? [0, 1, 2, 3] : [0, 1]).map(() => { const l = new THREE.PointLight(0xffc47a, 0, 22, 1.5); scene.add(l); return l; });
 let lampT = 0;
 function updateLamps(dt) { lampT -= dt; if (lampT > 0) return; lampT = 0.4;
-  const near = world.lamps.map(l => [Math.hypot(l.x - P.x, l.z - P.z), l]).sort((a, b) => a[0] - b[0]).slice(0, 4);
+  const near = world.lamps.map(l => [Math.hypot(l.x - P.x, l.z - P.z), l]).sort((a, b) => a[0] - b[0]).slice(0, lampLights.length);
   near.forEach(([, l], i) => lampLights[i].position.set(l.x, l.y - 0.2, l.z)); }
 
 // ---------- Jugador ----------
@@ -161,7 +162,7 @@ function setMode(m) {
   const SK = { noche: [0x02040a, 0x0b1220, 0x000000], dia: [0x7f9bb8, 0xd3dbe2, 0xffffff], lluvia: [0x6c747c, 0x9aa2aa, 0x000000], tarde: [0x2f4a78, 0xf2a35e, 0xffb067] }[m];
   skyU.top.value.set(SK[0]); skyU.hor.value.set(SK[1]); skyU.sunC.value.set(SK[2]); skyU.sunAmt.value = dusk ? 1 : m === 'dia' ? 0.25 : 0;
   scene.background = new THREE.Color(SK[1]);
-  scene.fog = new THREE.FogExp2(night ? 0x0b1018 : dusk ? 0xd59a6a : SK[1], night ? 0.022 : wet ? 0.028 : dusk ? 0.0095 : 0.0075);
+  scene.fog = new THREE.FogExp2(night ? 0x0b1018 : dusk ? 0xd59a6a : SK[1], night ? 0.022 : wet ? 0.028 : dusk ? 0.0105 : 0.0095);
   hemi.color.set(night ? 0x3a4a66 : wet ? 0xa8b4c0 : dusk ? 0x8fa6d6 : 0xdfe8f0); hemi.groundColor.set(night ? 0x0d0c0a : dusk ? 0x5a3c26 : 0x4a4236);
   hemi.intensity = night ? 0.55 : wet ? 1.1 : dusk ? 0.9 : 1.6;
   sun.intensity = night ? 0.12 : wet ? 0.35 : dusk ? 2.6 : 1.5; sun.color.set(night ? 0x8fa4d0 : dusk ? 0xffa45c : 0xfff3e0);
@@ -199,20 +200,38 @@ const sfx = (() => {
   const noise = () => { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; };
   function start() {
     if (ctx) return; ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0;
-    o1.connect(f); o2.connect(f); f.connect(g); g.connect(ctx.destination); o1.start(); o2.start(); eng = { o1, o2, f, g };
+    // motor: grabación real de una moto (dklon, CC-BY-SA 3.0; ver assets/audio/CREDITOS.txt) en bucle
+    const load = async u => ctx.decodeAudioData(await (await fetch(u)).arrayBuffer());
+    Promise.all([load('assets/audio/motor-loop.mp3'), load('assets/audio/motor-acelerada.mp3')]).then(([loop, rev]) => {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = loop; src.loop = true;
+      f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = 0; src.connect(f).connect(g).connect(ctx.destination); src.start();
+      const wb = noise(), bp = ctx.createBiquadFilter(), wg = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 500; bp.Q.value = 0.6; wg.gain.value = 0;
+      wb.connect(bp).connect(wg).connect(ctx.destination); wb.start();
+      eng = { src, g, rev, wg, lastRev: -9 };
+    }).catch(() => { /* sin sonido de motor */ });
     const n = noise(), bp = ctx.createBiquadFilter(); bp.type = 'highpass'; bp.frequency.value = 1200; rainG = ctx.createGain(); rainG.gain.value = 0;
     n.connect(bp); bp.connect(rainG); rainG.connect(ctx.destination); n.start();
     weather(mode);
   }
-  function engine(v, thr) { if (!eng) return; const t = ctx.currentTime, gear = Math.min(4, Math.floor(v / 5.2)), r = (v - gear * 5.2) / 5.2;
-    const f0 = 38 + r * 46 + gear * 6 + thr * 8; eng.o1.frequency.setTargetAtTime(f0, t, 0.06); eng.o2.frequency.setTargetAtTime(f0 * 0.5, t, 0.06);
-    eng.f.frequency.setTargetAtTime(380 + thr * 900 + v * 20, t, 0.08); eng.g.gain.setTargetAtTime(G.paused ? 0 : 0.05 + thr * 0.05, t, 0.1); }
+  // marchas: dentro de cada cambio las revoluciones suben y al cambiar bajan de golpe
+  const GEARS = [0, 15, 28, 42, 56, 99], M = { gear: 0, rpm: 0, last: 0 };
+  function engine(v, thr) {
+    const kmh = v * 3.6; let gr = 1; while (gr < 5 && kmh >= GEARS[gr]) gr++; if (kmh < 1.5) gr = 0;
+    const lo = GEARS[gr - 1] ?? 0, hi = GEARS[gr] ?? 15, rpm = gr === 0 ? 0.12 : 0.22 + 0.78 * Math.min(1, (kmh - lo) / (hi - lo));
+    if (eng && gr > M.last && M.last > 0) shift();
+    if (eng && thr && kmh < 8 && ctx.currentTime - eng.lastRev > 4) { eng.lastRev = ctx.currentTime; const b = ctx.createBufferSource(), g = ctx.createGain(); b.buffer = eng.rev; g.gain.value = 0.45; b.connect(g).connect(ctx.destination); b.start(); }
+    M.last = gr; M.gear = gr; M.rpm += (rpm + (thr && gr === 0 ? 0.25 : 0) - M.rpm) * 0.25;
+    if (!eng) return; const t = ctx.currentTime;
+    eng.src.playbackRate.setTargetAtTime(0.72 + M.rpm * 1.15 + M.gear * 0.04, t, 0.06);
+    eng.g.gain.setTargetAtTime(G.paused ? 0 : 0.3 + M.rpm * 0.4 + (thr ? 0.1 : 0), t, 0.1);
+    eng.wg.gain.setTargetAtTime(G.paused ? 0 : Math.max(0, v - 6) * 0.008, t, 0.3);
+  }
+  function shift() { const t = ctx.currentTime, o = ctx.createOscillator(), gn = ctx.createGain(); o.type = 'square'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.06);
+    gn.gain.setValueAtTime(0.06, t); gn.gain.exponentialRampToValueAtTime(0.001, t + 0.08); o.connect(gn).connect(ctx.destination); o.start(t); o.stop(t + 0.1); }
   function beep(freq, dur, type = 'square', vol = 0.12, when = 0) { if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = freq; g.gain.value = vol; g.gain.setTargetAtTime(0, ctx.currentTime + when + dur * 0.7, 0.03); o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + when); o.stop(ctx.currentTime + when + dur + 0.2); }
   function weather(m) { if (!rainG) return; rainG.gain.setTargetAtTime(m === 'lluvia' ? 0.09 : 0, ctx.currentTime, 0.4); }
   function tick(dt) { if (!ctx || mode !== 'noche' || G.paused) return; crick -= dt; if (crick < 0) { crick = 0.9 + Math.random() * 2.5; for (let i = 0; i < 3; i++) beep(4200 + Math.random() * 300, 0.03, 'sine', 0.012, i * 0.07); } }
-  return { start, engine, weather, tick,
+  return { start, engine, weather, tick, gear: () => M.gear,
     horn: () => { beep(415, 0.35, 'square', 0.09); beep(523, 0.35, 'square', 0.07); },
     ding: () => { beep(880, 0.12, 'sine', 0.15); beep(1320, 0.2, 'sine', 0.12, 0.1); },
     bump: () => beep(70, 0.12, 'triangle', 0.25),
@@ -257,7 +276,7 @@ const hud = (() => {
     },
     rest() {
       $('#kmh').textContent = Math.round(Math.abs(P.v) * 3.6);
-      $('#gear').textContent = P.v < 0.3 ? 'N' : Math.min(5, 1 + Math.floor(P.v / 4.4));
+      $('#gear').textContent = sfx.gear() || 'N';
       $('#score').textContent = G.score;
       const tEl = $('#timer');
       if (G.state === 'deliver') { tEl.textContent = '⏱ ' + Math.max(0, Math.ceil(G.t)) + ' s'; tEl.classList.toggle('late', G.t < 10); tEl.hidden = false; } else tEl.hidden = true;
@@ -372,7 +391,7 @@ const clock = new THREE.Clock(); let fpsT = 0, fpsN = 0, tuned = false, gaugeT =
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), time = clock.elapsedTime;
   if (G.started && !G.paused) { step(dt); stepNPC(dt, time); sfx.tick(dt); }
-  updateLamps(dt);
+  updateLamps(dt); if (world.cull) world.cull(P.x, P.z, dt);
   // moto
   moto.root.position.set(P.x, 0, P.z); moto.root.rotation.y = P.h;
   moto.lean.rotation.z = P.lean; moto.steer.rotation.y = -P.steer * 0.35;
@@ -393,7 +412,7 @@ function frame() {
   if (usePost()) { grade.uniforms.t.value = time % 10; grade.uniforms.spd.value = cam === 'tercera' ? Math.max(0, Math.abs(P.v) - 8) / 12 : 0; composer.render(dt); } else renderer.render(scene, camera);
   if (G.started) hud.frame();
   // calidad automática: si va lento, baja la resolución
-  if (!tuned && G.started) { fpsT += dt; fpsN++; if (fpsT > 4) { tuned = true; if (fpsN / fpsT < 30) { renderer.setPixelRatio(1); quality = 'baja'; } } }
+  if (!tuned && G.started) { fpsT += dt; fpsN++; if (fpsT > 4) { tuned = true; if (fpsN / fpsT < 30) { renderer.setPixelRatio(0.8); quality = 'baja'; if (world.setDraw) world.setDraw(170); } } }
   requestAnimationFrame(frame);
 }
 
@@ -406,4 +425,4 @@ $('#bplay').onclick = () => {
 };
 $('#loading').hidden = true; $('#bplay').disabled = false;
 requestAnimationFrame(frame);
-window.__mg = { P, G, setMode, toggleCam, K }; // para pruebas
+window.__mg = { P, G, setMode, toggleCam, K, renderer, sfx }; // para pruebas

@@ -472,14 +472,17 @@ export function buildOSM(scene, quality, data, radius = 560) {
     trunk: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
     leaf: new THREE.MeshStandardMaterial({ map: T.hojas, vertexColors: true, roughness: 1 }),
     grass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
-    decal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
+    decal: new THREE.MeshStandardMaterial({ map: T.acera, vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
     patch: new THREE.MeshStandardMaterial({ map: T.acera, vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }),
   };
-  let tris = 0;
-  for (const ch of chunks.values()) for (const k in ch) if (ch[k].length) {
+  // menos materiales = menos llamadas de dibujo (lo que más traba al teléfono)
+  for (const ch of chunks.values()) { ch.facade.push(...ch.glass); ch.glass = []; ch.porton.push(...ch.zinc); ch.zinc = []; ch.concrete.push(...ch.trunk); ch.trunk = []; ch.acera.push(...ch.grass); ch.grass = []; ch.decal.push(...ch.patch); ch.patch = []; }
+  let tris = 0; const chunkMeshes = [];
+  for (const [ck, ch] of chunks) for (const k in ch) if (ch[k].length) {
     const geo = mergeGeometries(ch[k].map(g => g.index ? g.toNonIndexed() : g), false); ch[k].forEach(g => g.dispose());
     if (!geo) continue; geo.computeBoundingSphere(); tris += geo.attributes.position.count / 3;
     const m = new THREE.Mesh(geo, mats[k]); m.castShadow = k === 'facade'; m.receiveShadow = k !== 'lamp'; scene.add(m);
+    chunkMeshes.push({ m, x: geo.boundingSphere.center.x, z: geo.boundingSphere.center.z, r: geo.boundingSphere.radius });
   }
   const wireGeo = new THREE.BufferGeometry(); wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
   scene.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x141414 })));
@@ -488,8 +491,9 @@ export function buildOSM(scene, quality, data, radius = 560) {
   for (const l of lamps) { const g = new THREE.PlaneGeometry(13, 13); g.rotateX(-Math.PI / 2); g.translate(l.x, 0.04, l.z); poolG.push(g); }
   const poolMat = new THREE.MeshBasicMaterial({ map: glow, color: 0xffc77a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   if (poolG.length) scene.add(new THREE.Mesh(merge(poolG), poolMat));
-  const haloMat = new THREE.SpriteMaterial({ map: glow, color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const halos = new THREE.Group(); for (const l of lamps) { const sp = new THREE.Sprite(haloMat); sp.position.set(l.x, l.y, l.z); sp.scale.set(3.2, 3.2, 1); halos.add(sp); } scene.add(halos);
+  // halos de los faroles: un solo dibujo para todos (antes eran 700 sprites sueltos)
+  const haloMat = new THREE.PointsMaterial({ map: glow, color: 0xffd9a0, size: 3.2, sizeAttenuation: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(l => [l.x, l.y, l.z]), 3)); scene.add(new THREE.Points(hg, haloMat));
 
   function setMode(mode) {
     const night = mode === 'noche', rain = mode === 'lluvia';
@@ -514,5 +518,9 @@ export function buildOSM(scene, quality, data, radius = 560) {
   let st = { d: 1e9 }; for (const [ox, oz] of [[70, 0], [0, 70], [-70, 0], [0, -70], [0, 0]]) { const q = nearest(C[0] + ox, C[1] + oz); if (q.s && q.s.L > 40 && q.d < 15) { st = q; break; } } if (!st.s) st = nearest(C[0] + 0.1, C[1] + 0.1); const sAng = st.s ? Math.atan2(st.s.bx - st.s.ax, st.s.bz - st.s.az) : 0;
   const start = st.s ? { x: st.px, z: st.pz, h: sAng } : { x: C[0], z: C[1], h: 0 };
   console.info('Machiques', { calles: segs.length, casas: lots.length, tiendas: shops.length, faroles: lamps.length, cuadros: chunks.size, triangulos: Math.round(tris) });
-  return { osm: true, lots, shops, lamps, holes, solids: [], setMode, mats, collide, nearest, streetPoint, carRoutes, start, center: C, segs, landmarks, radius };
+  // solo se dibuja lo cercano; lo lejano lo tapa la neblina
+  let drawDist = quality === 'alta' ? 330 : 230, cullT = 0;
+  function cull(x, z, dt) { cullT -= dt; if (cullT > 0) return; cullT = 0.25; for (const c of chunkMeshes) c.m.visible = Math.hypot(c.x - x, c.z - z) - c.r < drawDist; }
+  const setDraw = d => { drawDist = d; cullT = 0; };
+  return { osm: true, cull, setDraw, drawDist: () => drawDist, lots, shops, lamps, holes, solids: [], setMode, mats, collide, nearest, streetPoint, carRoutes, start, center: C, segs, landmarks, radius };
 }
