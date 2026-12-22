@@ -210,8 +210,33 @@ async function loadList() {
   const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
   if (error) { toastErr(error); return; }
   st.list = data || []; st.loaded = true;
-  loadFeatP();
+  loadFeatP(); loadSocial();
   if (S.session && Date.now() - st.newAt > 120000) { st.newAt = Date.now(); loadNew().then(() => { if (S.view === 'v' && st.tab === 'shop' && !st.biz && st.newP.length) rr(); }); }
+}
+// Prueba social REAL: solo opiniones aprobadas y contadores verdaderos (si el número es bajo, no se muestra)
+async function loadSocial() {
+  if (Date.now() - (st.socAt || 0) < 300000) return; st.socAt = Date.now();
+  const [t, w] = await Promise.all([sb.rpc('testimonials_public', { p_business: null, p_limit: 12 }), sb.rpc('vitrina_week_stats')]);
+  st.testi = t.data || []; st.week = (w.data && w.data[0]) || null;
+  if (S.view === 'v' && st.tab === 'shop' && !st.biz) rr();
+}
+async function loadMyTesti() { if (!S.session) return; const { data } = await sb.from('testimonials').select('order_id, kind, status').eq('author_id', uid()); st.myTesti = data || []; }
+const testiDone = (kind, order) => (st.myTesti || []).some(t => t.kind === kind && (order == null || t.order_id === order));
+const TKIND = { cliente: '🛍️ Cliente', negocio: '🏪 Negocio', conductor: '🏍️ Conductor' };
+function testiRow(list, title) {
+  if (!list || !list.length) return '';
+  return `<section class="vtesti"><h3 class="vsec">${title}</h3><div class="vt-row">${list.map(t => `<figure class="vt-card"><blockquote>“${esc(t.body)}”</blockquote>
+    <figcaption><b>${esc(t.who)}</b><small>${TKIND[t.kind] || ''}${t.business_name && t.kind === 'cliente' ? ' · compró en ' + esc(t.business_name) : t.business_name && t.kind === 'negocio' ? ' · ' + esc(t.business_name) : ''}</small></figcaption></figure>`).join('')}</div></section>`;
+}
+// Pedir la opinión justo después de una buena experiencia, con permiso y opción clara de no hacerlo
+function testiAsk(kind, order, q, hint) {
+  const k = kind + (order || '');
+  if (st.testiOk === k) return '<p class="ok small">💚 ¡Gracias! Tu opinión llega a MachiGo y la publicamos cuando la revisemos.</p>';
+  if (testiDone(kind, order) || (st.testiSkip || {})[k]) return '';
+  return `<div class="card soft vtask"><b>${q}</b><p class="mut small">${hint}</p>
+    <textarea id="vt-${k}" rows="2" maxlength="240" placeholder="Escríbelo con tus palabras"></textarea>
+    <label class="row small" style="gap:8px;justify-content:flex-start"><input type="checkbox" id="vtn-${k}" checked style="width:auto"> Mostrar mi nombre (si no, solo mis iniciales)</label>
+    <div class="row"><button type="button" class="btn2" data-a="vtsend" data-v="${kind}|${order || ''}">Enviar mi opinión</button><button type="button" class="linkbtn" data-a="vtskip" data-v="${k}">Ahora no</button></div></div>`;
 }
 // Destacados: de cada tienda destacada se muestra su producto más nuevo con foto (en vez de la portada)
 st.featP = st.featP || {};
@@ -274,7 +299,7 @@ async function loadOrders() {
     const msg = { aceptado: `${n} aceptó tu pedido`, rechazado: `${n} no pudo tomar tu pedido`, listo: o.fulfillment === 'retiro' ? 'Tu pedido está listo para retirar' : '', en_camino: 'Tu pedido va en camino con MachiGo', entregado: '¡Pedido entregado!' }[o.status];
     if (msg) { toast(msg, o.status === 'rechazado' ? 'err' : 'ok'); sfx(o.status === 'rechazado' ? 'alert' : 'ok'); }
   }
-  await loadOD(data); st.orders = data || []; st.ordersLoaded = true;
+  await Promise.all([loadOD(data), loadMyTesti()]); st.orders = data || []; st.ordersLoaded = true;
   subMyOrders();
 }
 async function loadMineTab() {
@@ -344,6 +369,7 @@ async function openBiz(id, quiet) {
   if (!b) { const r = await sb.from('businesses').select('*').eq('id', id).maybeSingle(); b = r.data; }
   if (!b) { toast('Ese negocio ya no está disponible.'); st.biz = null; return; }
   st.biz = b; st.products = []; if (!quiet) st.bq = '';
+  if (!quiet) { st.bTesti = []; sb.rpc('testimonials_public', { p_business: b.id, p_limit: 10 }).then(r => { if (st.biz && st.biz.id === b.id) { st.bTesti = r.data || []; if (st.bTesti.length && st.bTab === 'info') rr(); } }); }
   if (!quiet) { st.checkout = false; goTop(); rr(); if (!st.mine || st.mine.id !== b.id) sb.rpc('biz_view', { p_business: b.id }).then(() => {}); if (isAdmin()) loadBizViews(b.id); }
   if (isFull(b) || (st.mine && st.mine.id === b.id)) {
     const { data } = await sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name');
@@ -431,7 +457,9 @@ function listHTML() {
   if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
   if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
   const top = feat.length ? feat : [];
-  return (top.length ? `<section class="vfeat"><div class="vf-h"><b>🔥 DESTACADOS</b><small>Lo más nuevo de las tiendas top · desliza 👉</small></div><div class="vf-row" id="vfrow">${top.map(featCard).join('')}</div></section>` : '')
+  const wk = st.week && st.week.delivered_7d >= 10 ? `<p class="vweek">✅ <b>${st.week.delivered_7d} pedidos</b> entregados por MachiGo en los últimos 7 días</p>` : '';
+  return wk + (top.length ? `<section class="vfeat"><div class="vf-h"><b>🔥 DESTACADOS</b><small>Lo más nuevo de las tiendas top · desliza 👉</small></div><div class="vf-row" id="vfrow">${top.map(featCard).join('')}</div></section>` : '')
+    + testiRow(st.testi, '💬 Lo que dicen en Machiques')
     + `<h3 class="vsec">${top.length ? 'Todas las tiendas' : 'Tiendas'} <span class="mut small">· ${rest.length}</span></h3><div class="vgrid">${rest.map(bizCard).join('')}</div>`;
 }
 function shopHTML() {
@@ -580,7 +608,7 @@ function bizHTML() {
       ${b.address ? `<p class="small">📍 ${esc(b.address)}</p>` : ''}${hrs ? `<p class="small">🕒 ${esc(hrs)}</p>` : ''}
       <div class="row wrap2">${b.phone ? `<a class="btn3" href="tel:${esc(b.phone)}">📞 Llamar</a>` : ''}
       ${b.instagram ? `<a class="btn3" href="https://instagram.com/${esc(b.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}
-      ${b.catalog_url ? `<a class="btn3" href="${esc(b.catalog_url)}" target="_blank" rel="noopener">Catálogo</a>` : ''}</div></div>${viewsCard(b)}`;
+      ${b.catalog_url ? `<a class="btn3" href="${esc(b.catalog_url)}" target="_blank" rel="noopener">Catálogo</a>` : ''}</div></div>${testiRow(st.bTesti, '💬 Opiniones de clientes')}${viewsCard(b)}`;
   }
   if (full && tab === 'prod') {
     const ps = st.products;
@@ -608,6 +636,13 @@ function claimBtn(b) {
 }
 
 /* ---------- Pedido (carrito) ---------- */
+// Sugerencia honesta: productos reales y baratos de la misma tienda que aún no están en el carrito
+function addonsHTML(sub) {
+  const inCart = new Set(cartLines().map(l => l.p.id));
+  const L = st.products.filter(p => p.available && !inCart.has(p.id) && +p.price > 0 && +p.price <= Math.max(3, sub * 0.3)).sort((a, b) => a.price - b.price).slice(0, 3);
+  if (!L.length) return '';
+  return `<div class="vaddon"><b>¿Le sumas algo?</b><div class="va-row">${L.map(p => `<button type="button" class="va-it" data-a="vplus" data-v="${p.id}"><span class="vp-img sm">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : '<span aria-hidden="true">🛍️</span>'}</span><span><small>${esc(p.name)}</small><b>+ ${fx(p.price)}</b></span></button>`).join('')}</div></div>`;
+}
 function checkoutHTML() {
   const b = st.biz, L = cartLines(), sub = cartTotal();
   if (!L.length) { st.checkout = false; return bizHTML(); }
@@ -635,6 +670,7 @@ function checkoutHTML() {
       <div class="colist">${L.map(({ p, q: c }) => `<div class="coitem"><span class="vp-img sm">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`}</span>
         <div class="coi-t"><b>${esc(p.name)}</b><small>${fx(p.price)} c/u</small>
         <div class="vp-row"><div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${c}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div><b class="coi-p">${fx(c * p.price)}</b></div></div></div>`).join('')}</div>
+      ${addonsHTML(sub)}
       ${!canDel ? '<p class="note small">🏪 Esta tienda no hace delivery: retiras tu pedido en el local.</p>' : ''}
       ${summary}
       <button type="button" class="btn acc" data-a="vstep" data-v="pay">Continuar · ${canDel ? 'Entrega y pago' : 'Métodos de pago'}</button>`;
@@ -783,6 +819,7 @@ function ordersHTML() {
       ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
       ${['entregado', 'cancelado', 'rechazado'].includes(o.status) && b.id ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}">Pedir otra vez</button>` : ''}</div>
       ${o.status === 'entregado' && !o.rating ? `<div class="vrate"><span class="small">¿Qué tal ${esc(b.name || 'el negocio')}?</span><div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === r}" class="${n <= r ? 'on' : ''}" data-a="vstar" data-v="${o.id}|${n}" aria-label="${n} estrellas">★</button>`).join('')}</div>${r ? `<button type="button" class="btn3" data-a="vrate" data-v="${o.id}">Enviar</button>` : ''}</div>` : o.rating ? `<p class="mut small">Calificaste ${'★'.repeat(o.rating)}</p>` : ''}
+      ${o.status === 'entregado' && o.rating >= 4 && b.id ? testiAsk('cliente', o.id, `¿Nos cuentas en una línea cómo te fue con ${esc(b.name || 'tu pedido')}?`, 'Con tu permiso lo ponemos en la app para que otros vecinos se animen. Si no quieres, no pasa nada.') : ''}
     </div>`;
   }).join('') + '</div>';
 }
@@ -925,7 +962,9 @@ function homeHTML() {
       <p class="mut small">Las tiendas completas aparecen mejor y venden más. Empieza por la primera:</p>
       <ol class="vstl">${todo.map((s, i) => `<li class="${i ? '' : 'on'}"><span class="vst-i" aria-hidden="true">${i + 1}</span><div><b>${s.t}</b><small>${s.d}</small>${s.act}</div></li>`).join('')}</ol>
       ${done ? `<p class="vstok">${S7.filter(s => s.ok).map(s => '✓ ' + s.t.replace(/ \(.*\)$/, '')).join(' · ')}</p>` : ''}</div>`;
-  } else h += '<div class="card soft vdone"><b>🎉 ¡Tu tienda está completa!</b><p class="small">Ahora compártela: mientras más gente la vea, más vendes.</p></div>';
+  }
+  if (st.mOrders.some(o => o.status === 'entregado')) h += testiAsk('negocio', null, '¿Cómo te ha ido vendiendo con MachiGo?', 'Ya entregaste pedidos por la app. Si quieres, dinos en una frase cómo te ha ido; con tu permiso lo mostramos a otros negocios. Si no te ha ido bien, dínoslo también: eso nos ayuda más.');
+  if (!todo.length) h += '<div class="card soft vdone"><b>🎉 ¡Tu tienda está completa!</b><p class="small">Ahora compártela: mientras más gente la vea, más vendes.</p></div>';
   h += `<h3>¿Qué quieres hacer?</h3><div class="vquick">
     <button type="button" data-a="vpnew"><span aria-hidden="true">➕</span>Agregar producto</button>
     <button type="button" data-a="vmtab" data-v="orders"><span aria-hidden="true">🧾</span>Ver pedidos${nOpen ? ` <b class="vnum">${nOpen}</b>` : ''}</button>
@@ -1077,8 +1116,16 @@ async function loadAdmin() {
   ]);
   if (b.error) toastErr(b.error);
   st.aBiz = b.data || []; st.aPays = p.data || [];
-  if (isAdmin()) { const v = await sb.rpc('biz_views_admin'); st.aViews = Object.fromEntries((v.data || []).map(x => [x.business_id, x])); }
+  if (isAdmin()) { const v = await sb.rpc('biz_views_admin'); st.aViews = Object.fromEntries((v.data || []).map(x => [x.business_id, x])); await loadATesti(); }
   st.list = st.aBiz.filter(x => x.status === 'activo');
+}
+async function loadATesti() { const { data, error } = await sb.rpc('admin_testimonials'); if (!error) st.aTesti = data || []; }
+function aTestiHTML() {
+  const L = st.aTesti || []; if (!L.length) return '<div class="card soft"><h3>💬 Opiniones</h3><p class="mut small">Todavía no hay opiniones. Se piden solas después de un pedido bien calificado y de la primera venta de cada negocio.</p></div>';
+  const pend = L.filter(t => t.status === 'pendiente');
+  return `<div class="card"><h3>💬 Opiniones ${pend.length ? `<span class="badge w">${pend.length} por revisar</span>` : ''}</h3><p class="mut small">Solo se muestran las que apruebes. Revisa que no tengan teléfonos, groserías ni datos de otras personas.</p>
+    ${L.slice(0, 30).map(t => `<div class="it"><p>“${esc(t.body)}”</p><p class="mut small">${TKIND[t.kind] || t.kind} · ${esc(t.author || 'Sin nombre')}${t.show_name ? '' : ' (pidió solo iniciales)'}${t.business_name ? ' · ' + esc(t.business_name) : ''} · ${esc(timeAgo(t.created_at))} · <b>${t.status}</b></p>
+      <div class="row">${t.status !== 'aprobado' ? `<button type="button" class="btn2" data-a="vatset" data-v="${t.id}|aprobado">Publicar</button>` : ''}${t.status !== 'rechazado' ? `<button type="button" class="btn3 danger" data-a="vatset" data-v="${t.id}|rechazado">No publicar</button>` : `<button type="button" class="btn3" data-a="vatset" data-v="${t.id}|pendiente">Volver a revisar</button>`}</div></div>`).join('')}</div>`;
 }
 function aEditHTML(b, malls) {
   return `<div class="card soft list vaed"><p style="font-weight:700">Fotos</p>
@@ -1106,6 +1153,7 @@ function adminHTML() {
   return `<h2>Negocios</h2><div class="stats"><div><b>${st.aBiz.filter(isFull).length}</b><span>Plan completo</span></div><div><b>${cnt('activo')}</b><span>En la Vitrina</span></div><div><b>${cnt('pendiente')}</b><span>Por aprobar</span></div></div>
     ${st.aPays.length ? `<div class="card"><h3>Pagos por confirmar</h3>${st.aPays.map(p => `<div class="it"><b>${esc(p.businesses && p.businesses.name)} · ${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}</p>
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
+    ${adm ? aTestiHTML() : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó días gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
@@ -1322,6 +1370,15 @@ panel.addEventListener('click', async e => {
     const { error } = await sb.rpc('rate_order', { p_order: +v, p_stars: st.rateFor[v] });
     if (error) toastErr(error); else { toast('¡Gracias por calificar!', 'ok'); sfx('ok'); } await loadOrders(); rr();
   }
+  else if (a === 'vtskip') { st.testiSkip = st.testiSkip || {}; st.testiSkip[v] = 1; rr(); }
+  else if (a === 'vtsend') {
+    const [kind, ord] = v.split('|'), k = kind + (ord || ''), txt = ($('#vt-' + k) || {}).value || '';
+    if (txt.trim().length < 8) { toast('Escribe al menos una frase corta.', 'err'); return; }
+    const { error } = await sb.rpc('testimonial_submit', { p_kind: kind, p_body: txt.trim(), p_show_name: !!($('#vtn-' + k) || {}).checked, p_order: ord ? +ord : null });
+    if (error) { toastErr(error); return; }
+    st.testiOk = k; await loadMyTesti(); rr(); sfx('ok');
+  }
+  else if (a === 'vatset') { const [id, stt] = v.split('|'); const { error } = await sb.rpc('admin_testimonial_set', { p_id: +id, p_status: stt }); if (error) toastErr(error); else { toast(stt === 'aprobado' ? 'Publicada.' : stt === 'rechazado' ? 'No se publicará.' : 'Vuelve a revisión.', 'ok'); st.socAt = 0; } await loadATesti(); rr(); }
   else if (a === 'vpush') { if (M.push) { await M.push('ask'); rr(); } }
   else if (a === 'vmapdest') {
     const ll = await mapPick(st.dest, '¿Dónde entregamos el pedido?', 'Mueve el mapa hasta que el pin quede en la puerta. Toca 🛰️ para ver las casas.');

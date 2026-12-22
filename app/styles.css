@@ -1267,3 +1267,18 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 @keyframes qsLine{to{top:88%}}
 .qs-t{position:absolute;top:calc(50% - min(34vw,150px) - 64px);left:0;right:0;text-align:center;color:#fff;font-weight:700;font-size:18px;text-shadow:0 2px 6px #000}
 .qs-x{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);min-width:160px;background:#fff}
+
+/* Prueba social real: opiniones aprobadas, contador semanal y sugerencias del carrito */
+.vweek{margin:6px 0 10px;padding:8px 12px;border-radius:12px;background:rgba(16,185,129,.1);font-size:14px}
+.vtesti{margin:14px 0}
+.vt-row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.vt-card{flex:0 0 78%;max-width:320px;margin:0;scroll-snap-align:start;padding:12px 14px;border-radius:16px;background:var(--card,#fff);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.vt-card blockquote{margin:0 0 8px;font-size:14px;line-height:1.4}
+.vt-card figcaption b{display:block;font-size:13px}
+.vt-card figcaption small{opacity:.7;font-size:12px}
+.vtask textarea{width:100%;margin:6px 0;border-radius:10px;padding:8px;font:inherit}
+.vaddon{margin:10px 0}
+.va-row{display:flex;gap:8px;overflow-x:auto;padding:6px 0}
+.va-it{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border-radius:12px;border:1px solid rgba(0,0,0,.1);background:var(--card,#fff);text-align:left;max-width:220px}
+.va-it small{display:block;font-size:12px;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.va-it b{font-size:13px;color:var(--acc,#059669)}
