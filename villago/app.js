@@ -378,7 +378,7 @@ const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="s
 const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 function nudgeCard() {
   const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
-  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 VillaPuntos', 'Te avisamos cuando llegue tu conductor, cuando llegue tu pedido y cuando tengas tu giro gratis de la ruleta. Los puntos te llegan apenas los actives.',
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 VillaPuntos', 'Te avisamos cuando llegue tu conductor, cuando llegue tu pedido y cuando se abra tu lección de inglés del día. Los puntos te llegan apenas los actives.',
     '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
   if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
     ? 'Para activarlos: mantén presionado el ícono de VillaGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 VillaPuntos.'
@@ -1573,7 +1573,7 @@ function profileHTML() {
     <p class="sect">Tu actividad</p><div class="prows">
     ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
     ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
-    ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Ruleta diaria, rachas y cupones') : ''}
+    ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Inglés diario gratis, rachas y cupones') : ''}
     ${T ? prow('goview', 't', '🚌', 'Terminal', 'Próximamente: pasajes en buseta y carro por puesto') : ''}
     ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de VillaGo')}
     ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
@@ -2281,7 +2281,7 @@ function visitsHTML() {
       <p class="small">📲 ${n(v.installed)} la abrieron como app instalada · 👤 ${n(v.logged)} entraron con su cuenta (30 días)</p></div>
     ${v.push ? `<div class="card"><h3>🔔 Personas con avisos activados</h3><p class="vpush-n"><b>${n(v.push.users)}</b> de ${n(v.push.accounts)} cuentas${v.push.today ? ` · <span class="ok">+${n(v.push.today)} hoy</span>` : ''}</p>
       <div class="pbar" role="progressbar" aria-label="Cuentas con avisos" aria-valuemin="0" aria-valuemax="${v.push.accounts}" aria-valuenow="${v.push.users}"><i style="width:${v.push.accounts ? Math.min(100, v.push.users / v.push.accounts * 100) : 0}%"></i></div>
-      <p class="mut small">Solo a estas personas les llegan los avisos de la ruleta, sus viajes y pedidos. Comparte <b>…/villago/?ref=avisos</b>: abre VillaGo con la invitación a activarlos (y ganan 20 VillaPuntos).</p></div>` : ''}
+      <p class="mut small">Solo a estas personas les llegan los avisos del inglés diario, sus viajes y pedidos. Comparte <b>…/villago/?ref=avisos</b>: abre VillaGo con la invitación a activarlos (y ganan 20 VillaPuntos).</p></div>` : ''}
     <div class="card"><h3>🛟 Copia de seguridad</h3><p class="mut small">Descarga en tu teléfono un archivo con todos los datos de VillaGo (usuarios, conductores, viajes, negocios, productos, pedidos y cobros). Si algún día pasa algo con el servidor, con ese archivo se puede recuperar todo. Hazlo una vez por semana y guárdalo en tu Drive o correo.</p>
       <p class="small">${localStorage.getItem('villago-respaldo') ? 'Última copia: <b>' + esc(new Date(+localStorage.getItem('villago-respaldo')).toLocaleDateString('es-VE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</b>' : '<b>Todavía no has descargado ninguna copia.</b>'}</p>
       <button type="button" class="btn2" data-a="backup">⬇️ Descargar copia de seguridad</button></div>
@@ -2613,6 +2613,7 @@ function render() {
   chatDock();
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
+  if (S.view !== 'g' && document.body.classList.contains('enlock') && G && G.closeEn) G.closeEn();
   if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
   else if (S.view === 'u') { showMap(false); setHint(''); panel.innerHTML = profileHTML(); }
   else if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }

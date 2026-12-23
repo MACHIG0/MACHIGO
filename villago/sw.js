@@ -1,10 +1,10 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) siempre se piden a internet; el mapa se guarda para verse sin señal.
-const VERSION = 'villago-v61';
+const VERSION = 'villago-v62';
 // Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
 const TILES = 'villago-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
 const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|^tiles\.openfreemap\.org$/;
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'vitrina.js', 'premios.js', 'terminal.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'vitrina.js', 'ingles-data.js', 'ingles.js', 'premios.js', 'terminal.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

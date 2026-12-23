@@ -4,7 +4,7 @@
 window.MGP = function (M) {
 'use strict';
 const { S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg } = M;
-const g = { rw: null, rot: 0, spinning: false, res: null, confirm: null, a: { prizes: [], rewards: [], spins: [], n1: 0, n7: 0 }, edit: null, editR: null, busy: false };
+const g = { rw: null, rot: 0, spinning: false, res: null, confirm: null, a: { prizes: [], rewards: [], spins: [], n1: 0, n7: 0 }, edit: null, editR: null, busy: false, en: null, ls: null };
 S.rw = null;
 const SVC = { all: 'viajes y envíos', viaje: 'solo viajes', envio: 'solo envíos y delivery' };
 const VEHS = { all: '', moto: ' en moto', carro: ' en carro' };
@@ -21,14 +21,16 @@ const offTxt = c => (c.type || c.discount_type) === 'pct' ? (+c.value === 100 ? 
 const pts = n => Number(n || 0).toLocaleString('es-VE');
 
 /* ---------- Datos ---------- */
+async function loadEn() { if (EN) { const d = await EN.load(); if (d) g.en = d; } }
 async function load() {
-  const { data, error } = await sb.rpc('my_rewards');
+  const [{ data, error }, lf] = await Promise.all([sb.rpc('my_rewards'), sb.rpc('redeem_left'), loadEn()]);
+  if (lf && !lf.error) g.left = lf.data;
   if (error) { console.warn('premios', error.message); return null; }
   set(data); return data;
 }
 function set(d) { g.rw = d; S.rw = d; refreshBits(); }
 async function checkin() {
-  const { data, error } = await sb.rpc('checkin');
+  const [{ data, error }] = await Promise.all([sb.rpc('checkin'), loadEn()]);
   if (error) { console.warn('checkin', error.message); return; }
   set(data);
 }
@@ -38,14 +40,15 @@ function refreshBits() {
   const c = $('#mycups'); if (c) c.innerHTML = cupChips();
   if (S.view === 'g' && !g.spinning) M.render();
 }
-const canSpin = () => !!(g.rw && (g.rw.spin_daily || g.rw.spin_extra));
+const canSpin = () => false; // la ruleta se reemplazó por Inglés diario
+const enReady = () => !!(g.en && !g.en.done_today);
 
 /* ---------- Barra en la pantalla del pasajero ---------- */
 function bar() {
   const r = g.rw; if (!r) return '';
-  return `<button type="button" class="rwbar${canSpin() ? ' hot' : ''}" data-a="mggo" aria-label="Premios VillaGo: ${r.points} puntos, racha de ${r.streak} días${canSpin() ? ', tienes un giro disponible' : ''}">
+  return `<button type="button" class="rwbar${enReady() ? ' hot' : ''}" data-a="mggo" aria-label="Premios VillaGo: ${r.points} puntos, racha de ${r.streak} días${enReady() ? ', tu lección de inglés de hoy está lista' : ''}">
     <span class="rwi${r.streak_active ? ' fire' : ''}">🔥 <b>${r.streak}</b></span><span class="rwi">⭐ <b>${pts(r.points)}</b> pts</span>
-    <span class="rwgo">${canSpin() ? '🎡 ¡Giro listo!' : 'Premios'} <span aria-hidden="true">›</span></span></button>`;
+    <span class="rwgo">${enReady() ? '🇺🇸 ¡Lección lista!' : 'Premios'} <span aria-hidden="true">›</span></span></button>`;
 }
 // Cupones propios que sirven para lo que está pidiendo ahora
 function cupChips() {
@@ -60,7 +63,7 @@ function doneCard() {
   const r = g.rw; if (!r) return '';
   const p = r.rules || {}, base = +p.per_service || 0, bonus = r.streak_active ? Math.round(base * (+p.bonus_pct || 0) / 100) : 0;
   return `<button type="button" class="card rwdone" data-a="mggo"><b>⭐ +${base + bonus} VillaPuntos${bonus ? ` <small>(🔥 +${bonus} por tu racha)</small>` : ''}</b>
-    <span>${r.spin_extra ? '🎡 ¡Ganaste un giro extra en la ruleta! Toca para girar.' : `Ya tienes ${pts(r.points)} puntos. Toca para ver tus premios.`}</span></button>`;
+    <span>${enReady() ? '🇺🇸 ¿Y tu lección de inglés de hoy? Son 2 minutos y ganas más puntos.' : `Ya tienes ${pts(r.points)} puntos. Toca para ver tus premios.`}</span></button>`;
 }
 
 /* ---------- Ruleta (SVG) ---------- */
@@ -127,8 +130,13 @@ function resHTML() {
   return `<div class="card gwin nada pop" role="status"><p class="big">😅 Sigue intentando</p><p>${g.rw && g.rw.spin_extra ? '¡Todavía tienes un giro extra!' : 'Mañana tienes otro giro. Si completas un viaje o pedido hoy, ganas uno extra.'}</p></div>`;
 }
 
+/* ---------- Inglés diario (reemplaza a la ruleta; el juego vive en ingles.js) ---------- */
+const EN = window.MGI ? window.MGI(M) : null;
+const enCard = () => EN ? EN.card() : '';
+const enAct = (a, v, b) => { if (EN) EN.act(a, v, b); };
 /* ---------- Pantalla Premios ---------- */
 function html() {
+  if (EN && EN.active()) return EN.html();
   const r = g.rw;
   if (!r) return `<div class="pad"><button type="button" class="linkbtn" data-a="mgback">← Volver</button><p class="mut"><span class="spin" aria-hidden="true"></span> Cargando tus premios…</p></div>`;
   const list = r.prizes || [], rules = r.rules || {};
@@ -143,13 +151,9 @@ function html() {
   const weekDots = Array.from({ length: rules.week_services || 3 }, (_, i) => `<i class="${i < r.week_services ? 'on' : ''}"></i>`).join('');
   return `<div class="pad prem">
     <button type="button" class="linkbtn" data-a="mgback">← Volver</button>
-    <div><h2>🎁 Premios VillaGo</h2><p class="mut">Gira la ruleta, suma puntos y ahorra en tus viajes y deliverys.</p></div>
+    <div><h2>🎁 Premios VillaGo</h2><p class="mut">Aprende inglés gratis, suma puntos y ahorra en tus viajes y deliverys.</p></div>
     <div class="stats gst"><div><b>⭐ ${pts(r.points)}</b><span>VillaPuntos</span></div><div class="${r.streak_active ? 'fire' : ''}"><b>🔥 ${r.streak}</b><span>${r.streak === 1 ? 'día' : 'días'} de racha</span></div><div><b>🎟️ ${(r.coupons || []).length}</b><span>Cupones</span></div></div>
-    <section class="card gwheel" aria-labelledby="gwt"><h3 id="gwt">🎡 Ruleta diaria</h3>
-      ${list.length ? `<div class="wheel"><div class="wptr" aria-hidden="true"></div><div class="wrot" id="grot" style="transform:rotate(${g.rot}deg)">${wheelSVG(list)}</div>
-      <button type="button" class="whub" data-a="mgspin" ${canSpin() && !g.spinning ? '' : 'disabled'} aria-label="Girar la ruleta"><img src="icons/icon.svg" alt=""></button></div>
-      <p class="sr">Premios posibles: ${list.map(p => esc(p.label)).join(', ')}.</p>${spinState}` : '<p class="mut">La ruleta vuelve pronto.</p>'}
-      <div id="gres" aria-live="polite">${resHTML()}</div>${M.pushAsk ? M.pushAsk('¿Te avisamos cuando tengas tu próximo giro gratis? Así no pierdes tu racha.') : ''}</section>
+${enCard()}
     <section class="card" id="gpts" aria-labelledby="gpt"><div class="row between"><h3 id="gpt">⭐ VillaPuntos</h3><b class="gbig">${pts(r.points)}</b></div>
       ${top ? `<div class="prog"><div class="row between small"><span>${next ? `Te faltan <b>${pts(next.cost - r.points)} puntos</b> para <b>${esc(next.title)}</b>` : '¡Ya puedes canjear cualquier premio!'}</span><span class="mut">${pts(r.points)}/${pts(top.cost)}</span></div><i style="--p:${pct}%"></i></div>` : ''}
       <div class="streak${r.streak_active ? ' on' : ''}"><div><b>${r.streak_active ? '🔥 ¡Racha activa!' : '🔥 Activa tu racha'}</b>
@@ -157,6 +161,7 @@ function html() {
         <div class="sdots" aria-label="${r.week_services} de ${rules.week_services} servicios esta semana">${weekDots}</div></div>
       <p class="mut small">Ganas ${rules.per_service} puntos por cada viaje o envío completado.${r.best_streak > 1 ? ` Tu mejor racha: ${r.best_streak} días.` : ''}</p>
       <h3>Cambia tus puntos</h3>
+      ${g.left && g.left.cap != null ? `<p class="note small">🎁 Premios limitados: quedan <b>${g.left.left} de ${g.left.cap}</b> este mes para todo VillaGo, y cada persona puede canjear <b>${g.left.user_cap === 1 ? '1 vez' : g.left.user_cap + ' veces'} al mes</b>.${g.left.mine >= g.left.user_cap ? ' Ya hiciste tu canje de este mes; tus puntos se guardan.' : ''}</p>` : ''}
       <div class="list">${(r.rewards || []).map(x => { const ok = x.cost <= r.points, ask = g.confirm === x.id;
         return `<div class="it grw${ok ? ' ok' : ''}"><div class="row between"><b>${esc(x.title)}</b><span class="badge ${ok ? '' : 'w'}">⭐ ${pts(x.cost)}</span></div>
           <p class="mut small">${SVC[x.service]}${VEHS[x.vehicle]}</p>
@@ -165,9 +170,9 @@ function html() {
     <section class="card" id="gcups" aria-labelledby="gct"><h3 id="gct">🎟️ Mis cupones</h3>
       <div class="list">${(r.coupons || []).map(c => `<div class="it gcup"><div class="row between"><b>${esc(c.title)}</b><span class="badge">${esc(offTxt(c))}</span></div>
         <p class="mut small">Código <b class="code">${esc(c.code)}</b> · ${SVC[c.service]}${VEHS[c.vehicle]} · ${venceTxt(c.expires_at)}</p>
-        <button type="button" class="btn2" data-a="mguse" data-v="${esc(c.code)}">Usar</button></div>`).join('') || '<p class="mut">Todavía no tienes cupones. ¡Gira la ruleta o canjea tus puntos!</p>'}</div></section>
+        <button type="button" class="btn2" data-a="mguse" data-v="${esc(c.code)}">Usar</button></div>`).join('') || '<p class="mut">Todavía no tienes cupones. ¡Haz tu lección de inglés y canjea tus puntos!</p>'}</div></section>
     <details class="card"><summary style="cursor:pointer;font-weight:700">¿Cómo funciona?</summary>
-      <ul class="small glist"><li>🎡 Tienes <b>1 giro gratis cada 24 horas</b> y <b>1 giro extra</b> el día que completes un viaje o pedido.</li>
+      <ul class="small glist"><li>🇺🇸 Cada día se abre <b>1 lección de inglés de 2 minutos</b>. Al terminarla ganas <b>${(g.en && g.en.points) || 10} puntos</b>. Al día siguiente sigue la próxima.</li>
       <li>⭐ Cada viaje o envío completado suma <b>${rules.per_service} puntos</b>.</li>
       <li>🔥 Con tu racha activa ganas <b>+${rules.bonus_pct}%</b>. Si pasas más de un día sin entrar, la racha se reinicia.</li>
       <li>🎟️ Los cupones son tuyos, de un solo uso y tienen fecha de vencimiento. El descuento lo pone VillaGo: el conductor cobra completo.</li></ul></details>
@@ -345,6 +350,7 @@ panel.addEventListener('click', async e => {
   if (a === 'mggo') M.goView('g');
   else if (a === 'mgback') M.goView('p');
   else if (a === 'mgspin') spin();
+  else if (a.startsWith('mgen')) enAct(a, v, b);
   else if (a === 'mguse') useCoupon(v);
   else if (a === 'mgcup') { S.code = v; S.codeInput = v; S.cupMsg = ''; M.requote(); M.renderPanel(); }
   else if (a === 'mgredeem') {
@@ -452,5 +458,5 @@ panel.addEventListener('submit', async e => {
   if (btn && btn.isConnected) btn.disabled = false;
 });
 
-return { load, checkin, bar, cupChips, doneCard, html, enter, promo, ADMIN_TABS, loadAdmin, adminHTML, key: () => 'g' + (g.rw ? 1 : 0) };
+return { load, checkin, bar, cupChips, doneCard, html, enter, promo, ADMIN_TABS, loadAdmin, adminHTML, key: () => 'g' + (g.rw ? 1 : 0) + (EN ? EN.key() : ''), closeEn: () => EN && EN.close() };
 };
