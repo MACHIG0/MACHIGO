@@ -357,5 +357,5 @@ function html() {
   document.body.classList.toggle('enlock', st.open);
   return st.ls ? lessonHTML() : home();
 }
-return { load, ready, card, html, act, active: () => st.open, key: () => 'E' + st.rev, close: () => { st.open = false; st.ls = null; document.body.classList.remove('enlock'); } };
+return { machi, load, ready, card, html, act, active: () => st.open, key: () => 'E' + st.rev, close: () => { st.open = false; st.ls = null; document.body.classList.remove('enlock'); } };
 };
