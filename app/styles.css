@@ -1282,3 +1282,34 @@ button.vp-n{border:0;background:none;padding:0;text-align:left;font:700 17px/1.2
 .va-it{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border-radius:12px;border:1px solid rgba(0,0,0,.1);background:var(--card,#fff);text-align:left;max-width:220px}
 .va-it small{display:block;font-size:12px;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .va-it b{font-size:13px;color:var(--acc,#059669)}
+/* Inglés diario */
+.gen h3{display:flex;align-items:center;gap:8px}
+.genx{display:flex;align-items:center;gap:12px;margin:8px 0}
+.genx div{display:flex;flex-direction:column}
+.genico{font-size:2.4rem;line-height:1}
+.gendone{display:flex;flex-direction:column;gap:4px;padding:12px;border-radius:14px;background:#ECFDF5;color:#065F46;margin:8px 0}
+.enl{gap:14px}
+.enhead{gap:12px;align-items:center}
+.enhead .linkbtn{font-size:1.4rem;padding:4px 8px}
+.enbar{flex:1;height:14px;border-radius:99px;background:#E5E7EB;overflow:hidden}
+.enbar i{display:block;height:100%;background:linear-gradient(90deg,#10B981,#FBBF24);border-radius:99px;transition:width .35s}
+.enk{font-weight:800;font-size:1.15rem;margin:4px 0}
+.enword,.enq{align-items:center;text-align:center;gap:8px;padding:22px 14px}
+.enemo{font-size:3.6rem;line-height:1}
+.enen{font-size:1.9rem;font-weight:800}
+.enes{font-size:1.3rem;font-weight:600}
+.row.center{justify-content:center;align-items:center;gap:10px}
+.enspk{border:0;background:#065F46;color:#fff;border-radius:14px;width:48px;height:48px;font-size:1.4rem;cursor:pointer;flex:none}
+.enspk.big{width:84px;height:84px;font-size:2.4rem;border-radius:22px;margin-bottom:6px}
+.enopts{display:flex;flex-direction:column;gap:10px}
+.enopt{min-height:54px;border:2px solid #D1D5DB;border-bottom-width:4px;background:#fff;border-radius:14px;font:inherit;font-size:1.1rem;font-weight:700;cursor:pointer;color:inherit;padding:8px 12px}
+.enopt.good{border-color:#10B981;background:#ECFDF5;color:#065F46}
+.enopt.bad{border-color:#EF4444;background:#FEF2F2;color:#991B1B}
+.enslot{min-height:62px;border-bottom:2px solid #D1D5DB;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0}
+.entiles{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.entile{border:2px solid #D1D5DB;border-bottom-width:4px;background:#fff;border-radius:12px;padding:10px 14px;font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer;color:inherit;min-height:44px}
+.entile:disabled{opacity:.35}
+.entile.on:disabled{opacity:1}
+.enfb{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px}
+.enfb.good{background:#ECFDF5;color:#065F46}
+.enfb.bad{background:#FEF2F2;color:#991B1B}

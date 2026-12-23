@@ -4,7 +4,7 @@
 window.MGP = function (M) {
 'use strict';
 const { S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg } = M;
-const g = { rw: null, rot: 0, spinning: false, res: null, confirm: null, a: { prizes: [], rewards: [], spins: [], n1: 0, n7: 0 }, edit: null, editR: null, busy: false };
+const g = { rw: null, rot: 0, spinning: false, res: null, confirm: null, a: { prizes: [], rewards: [], spins: [], n1: 0, n7: 0 }, edit: null, editR: null, busy: false, en: null, ls: null };
 S.rw = null;
 const SVC = { all: 'viajes y envíos', viaje: 'solo viajes', envio: 'solo envíos y delivery' };
 const VEHS = { all: '', moto: ' en moto', carro: ' en carro' };
@@ -21,14 +21,18 @@ const offTxt = c => (c.type || c.discount_type) === 'pct' ? (+c.value === 100 ? 
 const pts = n => Number(n || 0).toLocaleString('es-VE');
 
 /* ---------- Datos ---------- */
+async function loadEn() {
+  const { data, error } = await sb.rpc('english_me');
+  if (!error && data) g.en = data;
+}
 async function load() {
-  const { data, error } = await sb.rpc('my_rewards');
+  const [{ data, error }] = await Promise.all([sb.rpc('my_rewards'), loadEn()]);
   if (error) { console.warn('premios', error.message); return null; }
   set(data); return data;
 }
 function set(d) { g.rw = d; S.rw = d; refreshBits(); }
 async function checkin() {
-  const { data, error } = await sb.rpc('checkin');
+  const [{ data, error }] = await Promise.all([sb.rpc('checkin'), loadEn()]);
   if (error) { console.warn('checkin', error.message); return; }
   set(data);
 }
@@ -38,14 +42,15 @@ function refreshBits() {
   const c = $('#mycups'); if (c) c.innerHTML = cupChips();
   if (S.view === 'g' && !g.spinning) M.render();
 }
-const canSpin = () => !!(g.rw && (g.rw.spin_daily || g.rw.spin_extra));
+const canSpin = () => false; // la ruleta se reemplazó por Inglés diario
+const enReady = () => !!(g.en && !g.en.done_today);
 
 /* ---------- Barra en la pantalla del pasajero ---------- */
 function bar() {
   const r = g.rw; if (!r) return '';
-  return `<button type="button" class="rwbar${canSpin() ? ' hot' : ''}" data-a="mggo" aria-label="Premios MachiGo: ${r.points} puntos, racha de ${r.streak} días${canSpin() ? ', tienes un giro disponible' : ''}">
+  return `<button type="button" class="rwbar${enReady() ? ' hot' : ''}" data-a="mggo" aria-label="Premios MachiGo: ${r.points} puntos, racha de ${r.streak} días${enReady() ? ', tu lección de inglés de hoy está lista' : ''}">
     <span class="rwi${r.streak_active ? ' fire' : ''}">🔥 <b>${r.streak}</b></span><span class="rwi">⭐ <b>${pts(r.points)}</b> pts</span>
-    <span class="rwgo">${canSpin() ? '🎡 ¡Giro listo!' : 'Premios'} <span aria-hidden="true">›</span></span></button>`;
+    <span class="rwgo">${enReady() ? '🇺🇸 ¡Lección lista!' : 'Premios'} <span aria-hidden="true">›</span></span></button>`;
 }
 // Cupones propios que sirven para lo que está pidiendo ahora
 function cupChips() {
@@ -60,7 +65,7 @@ function doneCard() {
   const r = g.rw; if (!r) return '';
   const p = r.rules || {}, base = +p.per_service || 0, bonus = r.streak_active ? Math.round(base * (+p.bonus_pct || 0) / 100) : 0;
   return `<button type="button" class="card rwdone" data-a="mggo"><b>⭐ +${base + bonus} MachiPuntos${bonus ? ` <small>(🔥 +${bonus} por tu racha)</small>` : ''}</b>
-    <span>${r.spin_extra ? '🎡 ¡Ganaste un giro extra en la ruleta! Toca para girar.' : `Ya tienes ${pts(r.points)} puntos. Toca para ver tus premios.`}</span></button>`;
+    <span>${enReady() ? '🇺🇸 ¿Y tu lección de inglés de hoy? Son 2 minutos y ganas más puntos.' : `Ya tienes ${pts(r.points)} puntos. Toca para ver tus premios.`}</span></button>`;
 }
 
 /* ---------- Ruleta (SVG) ---------- */
@@ -127,8 +132,145 @@ function resHTML() {
   return `<div class="card gwin nada pop" role="status"><p class="big">😅 Sigue intentando</p><p>${g.rw && g.rw.spin_extra ? '¡Todavía tienes un giro extra!' : 'Mañana tienes otro giro. Si completas un viaje o pedido hoy, ganas uno extra.'}</p></div>`;
 }
 
+/* ---------- Inglés diario (reemplaza a la ruleta) ---------- */
+const EN = () => window.MG_EN || [];
+const shuf = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const normEn = t => String(t).toLowerCase().replace(/[^a-z' ]/g, '').replace(/\s+/g, ' ').trim();
+let enVoice = null;
+function pickVoice() {
+  try { const vs = speechSynthesis.getVoices(); enVoice = vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; } catch (e) { /* */ }
+}
+try { if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } } catch (e) { /* */ }
+const canSay = () => 'speechSynthesis' in window;
+function say(t, slow) {
+  if (!canSay()) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = slow ? 0.6 : 0.85; if (enVoice) u.voice = enVoice;
+    speechSynthesis.speak(u);
+  } catch (e) { /* */ }
+}
+// Lección que toca: la siguiente a la última terminada (después de la 30 se repasan desde la 1)
+function lessonFor(n) { const L = EN(); return L.length ? L[(n - 1) % L.length] : null; }
+function buildLesson(n) {
+  const L = lessonFor(n); if (!L) return null;
+  const all = EN(), upto = all.slice(0, Math.min(all.length, Math.max(n, 3)));
+  const pool = upto.flatMap(x => x.w).filter(w => !L.w.some(y => y[0] === w[0]));
+  const opts = (w, key) => shuf([w[key], ...shuf(pool.concat(L.w.filter(y => y !== w))).map(y => y[key]).filter((v, i, a) => v !== w[key] && a.indexOf(v) === i).slice(0, 2)]);
+  const w = L.w, ex = [];
+  const learn = x => ({ k: 'learn', w: x });
+  const mean = x => ({ k: 'mean', w: x, o: opts(x, 1), a: x[1] });
+  const listen = x => ({ k: 'listen', w: x, o: opts(x, 0), a: x[0] });
+  const sayit = x => ({ k: 'say', w: x, o: opts(x, 0), a: x[0] });
+  ex.push(learn(w[0]), learn(w[1]), mean(w[0]), mean(w[1]), learn(w[2]), learn(w[3]), mean(w[2]), mean(w[3]));
+  const r = shuf(w);
+  ex.push(listen(r[0]), sayit(r[1]), listen(r[2]));
+  const words = L.s[0].replace(/[?!.,]/g, '').split(' ');
+  const extra = shuf(pool.map(y => y[0]).filter(y => !y.includes(' ') && !words.includes(y))).slice(0, 2);
+  ex.push({ k: 'build', s: L.s, tiles: shuf(words.concat(extra)), a: words.join(' ') });
+  return { n, L, ex, i: 0, ok: 0, total: ex.filter(x => x.k !== 'learn').length, ans: null, built: [], retry: new Set(), done: null, busy: false };
+}
+function enCard() {
+  const e = g.en, L = EN();
+  if (!L.length) return '';
+  const next = (e ? e.lesson : 0) + 1, Lx = lessonFor(next), done = e && e.done_today;
+  const dots = Array.from({ length: 7 }, (_, i) => `<i class="${e && i < Math.min(7, e.days) ? 'on' : ''}"></i>`).join('');
+  return `<section class="card gen" aria-labelledby="gent"><h3 id="gent">🇺🇸 Inglés diario <span class="badge">Gratis</span></h3>
+    <p class="mut small">Una lección de 2 minutos al día, con sonido. Aprende poquito a poco palabras que usas todos los días.</p>
+    ${done ? `<div class="gendone"><b>✅ ¡Lección de hoy lista!</b><span>Mañana se abre la lección ${next}: <b>${esc(Lx.e)} ${esc(Lx.t)}</b>.</span></div>
+      <button type="button" class="btn3" data-a="mgenrev">🔁 Repasar la lección de hoy (sin puntos)</button>`
+    : `<div class="genx"><span class="genico" aria-hidden="true">${esc(Lx.e)}</span><div><b>Lección ${next}${next > L.length ? ' · repaso' : ''}</b><span>${esc(Lx.t)}</span></div></div>
+      <button type="button" class="btn gspin" data-a="mgen">▶️ Empezar lección</button><p class="mut small">Al terminarla ganas <b>⭐ ${(e && e.points) || 10} MachiPuntos</b>.</p>`}
+    ${e && e.days ? `<div class="sdots" aria-label="Has estudiado ${e.days} días">${dots}</div><p class="mut small">Has estudiado <b>${e.days} ${e.days === 1 ? 'día' : 'días'}</b> · ${e.lesson} ${e.lesson === 1 ? 'lección terminada' : 'lecciones terminadas'}.</p>` : ''}
+    ${M.pushAsk ? M.pushAsk('¿Te recordamos tu lección de inglés cada tarde? Así no pierdes tu racha.') : ''}</section>`;
+}
+function lessonHTML() {
+  const ls = g.ls;
+  const head = `<div class="row between enhead"><button type="button" class="linkbtn" data-a="mgenx" aria-label="Salir de la lección">✕</button>
+    <div class="enbar" role="progressbar" aria-valuemin="0" aria-valuemax="${ls.ex.length}" aria-valuenow="${ls.i}"><i style="width:${Math.round(ls.i / ls.ex.length * 100)}%"></i></div></div>`;
+  if (ls.done) {
+    const d = ls.done;
+    return `<div class="pad prem enl">${head}<div class="card gwin pop" role="status"><p class="big">🎉 ¡Lección ${ls.n} terminada!</p>
+      <p>Acertaste <b>${ls.ok} de ${ls.total}</b>.</p>
+      ${d.given ? `<p class="gbig">⭐ +${d.given} MachiPuntos</p>` : `<p class="mut small">${ls.review ? 'Fue un repaso, sin puntos.' : 'Los puntos de hoy ya los ganaste.'}</p>`}
+      <p class="mut small">Frase de hoy: <b>${esc(ls.L.s[0])}</b> = ${esc(ls.L.s[1])}</p>
+      <button type="button" class="btn" data-a="mgenx">Listo</button></div></div>`;
+  }
+  const x = ls.ex[ls.i], A = ls.ans;
+  const spk = (t, lbl) => canSay() ? `<button type="button" class="enspk" data-a="mgensay" data-v="${esc(t)}" aria-label="${lbl || 'Escuchar'}">🔊</button>` : '';
+  let body = '';
+  if (x.k === 'learn') {
+    body = `<p class="enk">Palabra nueva</p><div class="card enword"><span class="enemo" aria-hidden="true">${esc(x.w[3])}</span>
+      <div class="row center">${spk(x.w[0])}<b class="enen" lang="en">${esc(x.w[0])}</b></div>
+      <p class="enes">${esc(x.w[1])}</p><p class="mut small">Suena como: <b>«${esc(x.w[2])}»</b></p>
+      ${canSay() ? `<button type="button" class="btn3" data-a="mgensay" data-v="${esc(x.w[0])}" data-slow="1">🐢 Más despacio</button>` : ''}</div>
+      <button type="button" class="btn" data-a="mgenok">Siguiente</button>`;
+  } else if (x.k === 'build') {
+    const used = ls.built;
+    body = `<p class="enk">Arma la frase en inglés</p><div class="card enq"><p class="enes">«${esc(x.s[1])}»</p></div>
+      <div class="enslot" aria-label="Tu respuesta">${used.map((ti, j) => `<button type="button" class="entile on" data-a="mgenun" data-v="${j}" lang="en" ${A ? 'disabled' : ''}>${esc(x.tiles[ti])}</button>`).join('') || '<span class="mut small">Toca las palabras en orden</span>'}</div>
+      <div class="entiles">${x.tiles.map((t, ti) => `<button type="button" class="entile" data-a="mgentile" data-v="${ti}" lang="en" ${used.includes(ti) || A ? 'disabled' : ''}>${esc(t)}</button>`).join('')}</div>
+      ${A ? '' : `<button type="button" class="btn" data-a="mgenchk" ${used.length ? '' : 'disabled'}>Comprobar</button>`}`;
+  } else {
+    const q = x.k === 'mean' ? `<p class="enk">¿Qué significa?</p><div class="card enq"><div class="row center">${spk(x.w[0])}<b class="enen" lang="en">${esc(x.w[0])}</b></div></div>`
+      : x.k === 'listen' ? `<p class="enk">Escucha y elige lo que oíste</p><div class="card enq">${canSay() ? `<button type="button" class="enspk big" data-a="mgensay" data-v="${esc(x.w[0])}" aria-label="Escuchar otra vez">🔊</button><button type="button" class="btn3" data-a="mgensay" data-v="${esc(x.w[0])}" data-slow="1">🐢 Despacio</button>` : `<p class="enes">Suena como «${esc(x.w[2])}»</p>`}</div>`
+      : `<p class="enk">¿Cómo se dice en inglés?</p><div class="card enq"><p class="enes">«${esc(x.w[1])}» ${esc(x.w[3])}</p></div>`;
+    body = q + `<div class="enopts">${x.o.map((o, j) => {
+      const cls = A ? (o === x.a ? ' good' : A.pick === j ? ' bad' : '') : '';
+      return `<button type="button" class="enopt${cls}" data-a="mgenp" data-v="${j}" ${x.k !== 'mean' ? 'lang="en"' : ''} ${A ? 'disabled' : ''}>${esc(o)}</button>`; }).join('')}</div>`;
+  }
+  const fb = A ? `<div class="enfb ${A.ok ? 'good' : 'bad'}" role="status"><b>${A.ok ? '✅ ¡Muy bien!' : '❌ Casi'}</b>${A.ok ? '' : `<span>Respuesta: <b lang="${x.k === 'mean' ? 'es' : 'en'}">${esc(x.a)}</b></span>`}
+    <button type="button" class="btn" data-a="mgenok">Continuar</button></div>` : '';
+  return `<div class="pad prem enl">${head}${body}${fb}</div>`;
+}
+function answer(ok) {
+  const ls = g.ls, x = ls.ex[ls.i];
+  ls.ans = Object.assign(ls.ans || {}, { ok });
+  if (ok && !ls.retry.has(ls.i)) ls.ok++;
+  if (!ok && !x.again) { ls.ex.push(Object.assign({}, x, { again: true })); ls.retry.add(ls.ex.length - 1); }
+  sfx(ok ? 'ok' : 'err');
+  if (x.k !== 'mean' && x.k !== 'build') say(x.a); else if (x.k === 'build' && ok) say(x.s[0]);
+  M.render();
+}
+async function finishLesson() {
+  const ls = g.ls; if (ls.busy) return; ls.busy = true;
+  if (ls.review) { ls.done = { given: 0 }; M.render(); return; }
+  const { data, error } = await sb.rpc('english_done', { p_lesson: ls.n, p_correct: Math.min(20, ls.ok) });
+  ls.busy = false;
+  if (error) { toastErr(error); g.ls = null; await load(); M.render(); return; }
+  g.en = data; ls.done = data;
+  if (data.given) { sfx('ok'); try { navigator.vibrate && navigator.vibrate([80, 60, 120]); } catch (e) { /* */ } }
+  M.render(); load();
+}
+function enAct(a, v, b) {
+  const ls = g.ls;
+  if (a === 'mgen' || a === 'mgenrev') {
+    if (!EN().length) return;
+    const e = g.en || { lesson: 0 };
+    g.ls = buildLesson(a === 'mgenrev' ? Math.max(1, e.lesson) : e.lesson + 1);
+    if (g.ls) { g.ls.review = a === 'mgenrev'; const x = g.ls.ex[0]; if (x.k === 'learn') setTimeout(() => say(x.w[0]), 250); }
+    M.render(); window.scrollTo(0, 0); return;
+  }
+  if (a === 'mgenx') { try { speechSynthesis.cancel(); } catch (e) { /* */ } g.ls = null; M.render(); return; }
+  if (!ls) return;
+  const x = ls.ex[ls.i];
+  if (a === 'mgensay') { say(v, b.dataset.slow); return; }
+  if (a === 'mgenp' && !ls.ans) { ls.ans = { pick: +v }; answer(x.o[+v] === x.a); return; }
+  if (a === 'mgentile' && !ls.ans) { if (!ls.built.includes(+v)) ls.built.push(+v); sfx('tap'); M.render(); return; }
+  if (a === 'mgenun' && !ls.ans) { ls.built.splice(+v, 1); M.render(); return; }
+  if (a === 'mgenchk' && !ls.ans) { answer(normEn(ls.built.map(i => x.tiles[i]).join(' ')) === normEn(x.a)); return; }
+  if (a === 'mgenok') {
+    ls.ans = null; ls.built = []; ls.i++;
+    if (ls.i >= ls.ex.length) { finishLesson(); return; }
+    const n = ls.ex[ls.i];
+    if (n.k === 'learn') setTimeout(() => say(n.w[0]), 200); else if (n.k === 'listen') setTimeout(() => say(n.w[0]), 300);
+    M.render(); window.scrollTo(0, 0);
+  }
+}
+
 /* ---------- Pantalla Premios ---------- */
 function html() {
+  if (g.ls) return lessonHTML();
   const r = g.rw;
   if (!r) return `<div class="pad"><button type="button" class="linkbtn" data-a="mgback">← Volver</button><p class="mut"><span class="spin" aria-hidden="true"></span> Cargando tus premios…</p></div>`;
   const list = r.prizes || [], rules = r.rules || {};
@@ -143,13 +285,9 @@ function html() {
   const weekDots = Array.from({ length: rules.week_services || 3 }, (_, i) => `<i class="${i < r.week_services ? 'on' : ''}"></i>`).join('');
   return `<div class="pad prem">
     <button type="button" class="linkbtn" data-a="mgback">← Volver</button>
-    <div><h2>🎁 Premios MachiGo</h2><p class="mut">Gira la ruleta, suma puntos y ahorra en tus viajes y deliverys.</p></div>
+    <div><h2>🎁 Premios MachiGo</h2><p class="mut">Aprende inglés gratis, suma puntos y ahorra en tus viajes y deliverys.</p></div>
     <div class="stats gst"><div><b>⭐ ${pts(r.points)}</b><span>MachiPuntos</span></div><div class="${r.streak_active ? 'fire' : ''}"><b>🔥 ${r.streak}</b><span>${r.streak === 1 ? 'día' : 'días'} de racha</span></div><div><b>🎟️ ${(r.coupons || []).length}</b><span>Cupones</span></div></div>
-    <section class="card gwheel" aria-labelledby="gwt"><h3 id="gwt">🎡 Ruleta diaria</h3>
-      ${list.length ? `<div class="wheel"><div class="wptr" aria-hidden="true"></div><div class="wrot" id="grot" style="transform:rotate(${g.rot}deg)">${wheelSVG(list)}</div>
-      <button type="button" class="whub" data-a="mgspin" ${canSpin() && !g.spinning ? '' : 'disabled'} aria-label="Girar la ruleta"><img src="icons/icon.svg" alt=""></button></div>
-      <p class="sr">Premios posibles: ${list.map(p => esc(p.label)).join(', ')}.</p>${spinState}` : '<p class="mut">La ruleta vuelve pronto.</p>'}
-      <div id="gres" aria-live="polite">${resHTML()}</div>${M.pushAsk ? M.pushAsk('¿Te avisamos cuando tengas tu próximo giro gratis? Así no pierdes tu racha.') : ''}</section>
+${enCard()}
     <section class="card" id="gpts" aria-labelledby="gpt"><div class="row between"><h3 id="gpt">⭐ MachiPuntos</h3><b class="gbig">${pts(r.points)}</b></div>
       ${top ? `<div class="prog"><div class="row between small"><span>${next ? `Te faltan <b>${pts(next.cost - r.points)} puntos</b> para <b>${esc(next.title)}</b>` : '¡Ya puedes canjear cualquier premio!'}</span><span class="mut">${pts(r.points)}/${pts(top.cost)}</span></div><i style="--p:${pct}%"></i></div>` : ''}
       <div class="streak${r.streak_active ? ' on' : ''}"><div><b>${r.streak_active ? '🔥 ¡Racha activa!' : '🔥 Activa tu racha'}</b>
@@ -165,9 +303,9 @@ function html() {
     <section class="card" id="gcups" aria-labelledby="gct"><h3 id="gct">🎟️ Mis cupones</h3>
       <div class="list">${(r.coupons || []).map(c => `<div class="it gcup"><div class="row between"><b>${esc(c.title)}</b><span class="badge">${esc(offTxt(c))}</span></div>
         <p class="mut small">Código <b class="code">${esc(c.code)}</b> · ${SVC[c.service]}${VEHS[c.vehicle]} · ${venceTxt(c.expires_at)}</p>
-        <button type="button" class="btn2" data-a="mguse" data-v="${esc(c.code)}">Usar</button></div>`).join('') || '<p class="mut">Todavía no tienes cupones. ¡Gira la ruleta o canjea tus puntos!</p>'}</div></section>
+        <button type="button" class="btn2" data-a="mguse" data-v="${esc(c.code)}">Usar</button></div>`).join('') || '<p class="mut">Todavía no tienes cupones. ¡Haz tu lección de inglés y canjea tus puntos!</p>'}</div></section>
     <details class="card"><summary style="cursor:pointer;font-weight:700">¿Cómo funciona?</summary>
-      <ul class="small glist"><li>🎡 Tienes <b>1 giro gratis cada 24 horas</b> y <b>1 giro extra</b> el día que completes un viaje o pedido.</li>
+      <ul class="small glist"><li>🇺🇸 Cada día se abre <b>1 lección de inglés de 2 minutos</b>. Al terminarla ganas <b>${(g.en && g.en.points) || 10} puntos</b>. Al día siguiente sigue la próxima.</li>
       <li>⭐ Cada viaje o envío completado suma <b>${rules.per_service} puntos</b>.</li>
       <li>🔥 Con tu racha activa ganas <b>+${rules.bonus_pct}%</b>. Si pasas más de un día sin entrar, la racha se reinicia.</li>
       <li>🎟️ Los cupones son tuyos, de un solo uso y tienen fecha de vencimiento. El descuento lo pone MachiGo: el conductor cobra completo.</li></ul></details>
@@ -346,6 +484,7 @@ panel.addEventListener('click', async e => {
   if (a === 'mggo') M.goView('g');
   else if (a === 'mgback') M.goView('p');
   else if (a === 'mgspin') spin();
+  else if (a.startsWith('mgen')) enAct(a, v, b);
   else if (a === 'mguse') useCoupon(v);
   else if (a === 'mgcup') { S.code = v; S.codeInput = v; S.cupMsg = ''; M.requote(); M.renderPanel(); }
   else if (a === 'mgredeem') {
@@ -453,5 +592,5 @@ panel.addEventListener('submit', async e => {
   if (btn && btn.isConnected) btn.disabled = false;
 });
 
-return { load, checkin, bar, cupChips, doneCard, html, enter, promo, ADMIN_TABS, loadAdmin, adminHTML, key: () => 'g' + (g.rw ? 1 : 0) };
+return { load, checkin, bar, cupChips, doneCard, html, enter, promo, ADMIN_TABS, loadAdmin, adminHTML, key: () => 'g' + (g.rw ? 1 : 0) + (g.ls ? 'L' + g.ls.i + (g.ls.ans ? 'a' : '') + g.ls.built.length : '') };
 };
