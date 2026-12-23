@@ -2389,6 +2389,9 @@ function aHTML() {
     const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
     const earned = S.aDrivers.filter(d => uniform(d).earned && !d.uniform_delivered).length;
     const dq = norm(S.aDq || '');
+    const altP = S.aDrivers.filter(d => d.alt_status === 'pendiente');
+    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${altP.length ? altP.length + ' vehículo(s) extra por aprobar · ' : ''}${earned} con uniforme por entregar</p>`;
+    if (altP.length) h += `<div class="card" style="border:3px solid var(--acc);margin:10px 0"><h3>🛵🚗 Vehículos extra por aprobar (${altP.length})</h3>${altP.map(d => `<p class="small" style="margin-top:10px"><b>${esc((d.profiles || {}).full_name || 'Conductor')}</b> · trabaja en ${VEH[d.vehicle_type].toLowerCase()} y quiere agregar su ${VEH[d.alt_vehicle_type].toLowerCase()}</p>${altAdminHTML(d)}`).join('')}</div>`;
     h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${earned} con uniforme por entregar</p>
       <label class="dsearch"><span class="sr">Buscar conductor</span><input id="dq" type="search" value="${esc(S.aDq || '')}" placeholder="🔍 Buscar por nombre, placa, teléfono o estado" autocomplete="off"></label>
       <p class="mut small" id="dqn"></p>
