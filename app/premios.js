@@ -23,7 +23,8 @@ const pts = n => Number(n || 0).toLocaleString('es-VE');
 /* ---------- Datos ---------- */
 async function loadEn() { if (EN) { const d = await EN.load(); if (d) g.en = d; } }
 async function load() {
-  const [{ data, error }] = await Promise.all([sb.rpc('my_rewards'), loadEn()]);
+  const [{ data, error }, lf] = await Promise.all([sb.rpc('my_rewards'), sb.rpc('redeem_left'), loadEn()]);
+  if (lf && !lf.error) g.left = lf.data;
   if (error) { console.warn('premios', error.message); return null; }
   set(data); return data;
 }
@@ -160,6 +161,7 @@ ${enCard()}
         <div class="sdots" aria-label="${r.week_services} de ${rules.week_services} servicios esta semana">${weekDots}</div></div>
       <p class="mut small">Ganas ${rules.per_service} puntos por cada viaje o envío completado.${r.best_streak > 1 ? ` Tu mejor racha: ${r.best_streak} días.` : ''}</p>
       <h3>Cambia tus puntos</h3>
+      ${g.left ? `<p class="note small">🎁 Premios limitados: quedan <b>${g.left.left} de ${g.left.cap}</b> este mes para todo MachiGo, y cada persona puede canjear <b>${g.left.user_cap === 1 ? '1 vez' : g.left.user_cap + ' veces'} al mes</b>.${g.left.mine >= g.left.user_cap ? ' Ya hiciste tu canje de este mes; tus puntos se guardan.' : ''}</p>` : ''}
       <div class="list">${(r.rewards || []).map(x => { const ok = x.cost <= r.points, ask = g.confirm === x.id;
         return `<div class="it grw${ok ? ' ok' : ''}"><div class="row between"><b>${esc(x.title)}</b><span class="badge ${ok ? '' : 'w'}">⭐ ${pts(x.cost)}</span></div>
           <p class="mut small">${SVC[x.service]}${VEHS[x.vehicle]}</p>
