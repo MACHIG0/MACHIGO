@@ -2731,6 +2731,7 @@ function render() {
   chatDock();
   if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
+  if (S.view !== 'g' && document.body.classList.contains('enlock') && G && G.closeEn) G.closeEn();
   if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
   else if (S.view === 'u') { showMap(false); setHint(''); panel.innerHTML = profileHTML(); }
   else if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
