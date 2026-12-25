@@ -2711,7 +2711,7 @@ function claveHTML() {
       return `<div class="it"><div class="row between"><b>${esc(x.full_name || 'Sin nombre')}</b><span class="badge">${x.driver ? 'Conductor · ' + esc(x.driver) : 'Pasajero'}</span></div>
         <p class="mut small" style="overflow-wrap:anywhere">${esc(x.email)}<br>${x.phone ? 'Tel. ' + esc(x.phone) : 'Sin teléfono registrado'}</p>
         ${msg ? `<p class="note small">✅ Enlace listo. Sirve una sola vez y vence en 1 hora.</p>
-          ${tel ? `<a class="btn" style="display:block;text-align:center;text-decoration:none" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Mandar por WhatsApp</a>` : ''}
+          ${tel ? `<a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Mandar por WhatsApp</a>` : ''}
           <button type="button" class="btn3" data-a="clavecopy">Copiar enlace</button>`
         : `<button type="button" class="btn2" data-a="clavelink" data-v="${x.id}" ${S.busy ? 'disabled' : ''}>${S.confirm === 'k' + x.id ? '¿Confirmaste que es la persona? Generar' : 'Enlace para cambiar contraseña'}</button>`}</div>`; }).join('') || '<p class="mut">No encontré ninguna cuenta. Prueba con el nombre o el teléfono.</p>'}</div>`;
 }
