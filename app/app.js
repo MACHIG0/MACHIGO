@@ -905,7 +905,10 @@ function trackVisit() {
     sb.rpc('log_visit', { p_visitor: id, p_source: standalone ? 'App instalada' : visitSource(), p_standalone: standalone }).then(() => {}, () => {});
   } catch (e) { /* las visitas nunca deben romper la app */ }
 }
+addEventListener('hashchange', () => { if (/^#clave=/.test(location.hash)) location.reload(); });   // enlace abierto con la app ya abierta
 async function boot() {
+  const ck = /^#clave=([\w-]{20,200})$/.exec(location.hash);
+  if (ck) { S.claveTok = ck[1]; S.recovery = true; history.replaceState(null, '', location.pathname + location.search); }
   const { data } = await sb.auth.getSession();
   S.session = data.session;
   trackVisit();
@@ -2490,7 +2493,7 @@ function actAdminHTML() {
     ${sec('⛔ Dados de baja', baja, 'baja', 'Nadie dado de baja.')}`;
 }
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(T ? T.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['clave', '🔑 Contraseñas'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(T ? T.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
   if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['places', 'Lugares'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p>';
@@ -2636,6 +2639,8 @@ function aHTML() {
         <button type="button" class="btn3 danger" data-a="idel" data-v="${x.user_id}">${S.confirm === 'i' + x.user_id ? (owed > 0 ? `¿Seguro? Le debes ${fx(owed)}. Eliminar` : '¿Seguro? Eliminar') : 'Eliminar influencer'}</button></div></div>`; }).join('') || '<p class="mut">Todavía no hay influencers.</p>'}</div>`;
   } else if (S.aTab === 'act') {
     h += actAdminHTML();
+  } else if (S.aTab === 'clave') {
+    h += claveHTML();
   } else if (S.aTab === 'staff') {
     h += `<form id="fstaff" class="card"><h2>Ayudantes</h2>
       <p class="mut small">Un ayudante puede ver el En vivo, cancelar viajes, aprobar conductores que tengan todos sus requisitos, agregar y editar tiendas de la Vitrina y crear cupones. No ve cobros, tarifas ni ajustes, y no puede borrar nada ni suspender a nadie.</p>
@@ -2691,6 +2696,24 @@ function aHTML() {
         ${ACTIVE.includes(t.status) ? `<button type="button" class="btn3 danger" data-a="acancel" data-v="${t.id}">${S.confirm === 't' + t.id ? '¿Seguro? Cancelar' : 'Cancelar viaje'}</button>` : ''}</div>`).join('') || '<p class="mut">Todavía no hay viajes.</p>'}</div>`;
   }
   return h + '</div>';
+}
+
+/* ===== Enlace para cambiar la contraseña (solo admin; la contraseña nunca se ve) ===== */
+function claveHTML() {
+  const L = S.aClave, k = S.aLink;
+  return `<form id="fclave" class="card"><h2>🔑 Cambiar contraseña</h2>
+    <p class="mut small">Busca la cuenta, genera un enlace y mándaselo por WhatsApp. La persona pone su contraseña nueva; tú no la ves.</p>
+    <label>Correo, nombre o teléfono<input name="q" required minlength="3" maxlength="120" autocomplete="off" value="${esc(S.aClaveQ || '')}"></label>
+    <button class="btn">Buscar cuenta</button></form>
+    <p class="note small">⚠️ El enlace da acceso a la cuenta. Antes de mandarlo, confirma que es la persona dueña, y envíalo solo al teléfono registrado.</p>
+    <div class="list">${!L ? '' : L.map(x => { const tel = phoneDigits(x.phone);
+      const msg = k && k.id === x.id ? `Hola ${(x.full_name || '').split(' ')[0]}, este es tu enlace para poner una contraseña nueva en MachiGo. Sirve una sola vez y vence en 1 hora. No se lo pases a nadie:\n${k.url}\n\nTu correo en MachiGo es: ${x.email}` : '';
+      return `<div class="it"><div class="row between"><b>${esc(x.full_name || 'Sin nombre')}</b><span class="badge">${x.driver ? 'Conductor · ' + esc(x.driver) : 'Pasajero'}</span></div>
+        <p class="mut small" style="overflow-wrap:anywhere">${esc(x.email)}<br>${x.phone ? 'Tel. ' + esc(x.phone) : 'Sin teléfono registrado'}</p>
+        ${msg ? `<p class="note small">✅ Enlace listo. Sirve una sola vez y vence en 1 hora.</p>
+          ${tel ? `<a class="btn" style="display:block;text-align:center;text-decoration:none" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Mandar por WhatsApp</a>` : ''}
+          <button type="button" class="btn3" data-a="clavecopy">Copiar enlace</button>`
+        : `<button type="button" class="btn2" data-a="clavelink" data-v="${x.id}" ${S.busy ? 'disabled' : ''}>${S.confirm === 'k' + x.id ? '¿Confirmaste que es la persona? Generar' : 'Enlace para cambiar contraseña'}</button>`}</div>`; }).join('') || '<p class="mut">No encontré ninguna cuenta. Prueba con el nombre o el teléfono.</p>'}</div>`;
 }
 
 /* ================= Registro / entrada ================= */
@@ -3103,6 +3126,21 @@ panel.addEventListener('click', async e => {
   else if (a === 'icopy') {
     try { await navigator.clipboard.writeText(v); toast('Código copiado.', 'ok'); } catch (e) { toast('Tu código es ' + v); }
   }
+  else if (a === 'clavelink') {
+    if (S.confirm !== 'k' + v) { S.confirm = 'k' + v; render(); return; }
+    S.confirm = null; S.aLink = null; S.busy = true; render();
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(C.supabaseUrl + '/functions/v1/enlace-clave', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseKey, Authorization: 'Bearer ' + (session && session.access_token) }, body: JSON.stringify({ user_id: v }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.token) toast(j.error || 'No se pudo generar el enlace. Intenta de nuevo.', 'err');
+      else S.aLink = { id: v, url: location.origin + location.pathname + '#clave=' + j.token };
+    } catch (e) { toast('Sin conexión. Revisa tu internet e intenta de nuevo.', 'err'); }
+    S.busy = false; render();
+  }
+  else if (a === 'clavecopy') {
+    try { await navigator.clipboard.writeText(S.aLink.url); toast('Enlace copiado.', 'ok'); } catch (e) { toast('No se pudo copiar. Usa el botón de WhatsApp.', 'err'); }
+  }
   else if (a === 'unstaff') {
     if (S.confirm !== 's' + v) { S.confirm = 's' + v; render(); return; }
     S.confirm = null; const x = (S.aStaff || []).find(y => y.id === v);
@@ -3222,6 +3260,16 @@ panel.addEventListener('submit', async e => {
     if (error) toastErr(error); else { toast('Te enviamos un enlace para cambiar la contraseña.'); S.authMode = 'login'; render(); }
   } else if (f.id === 'frec') {
     lock(true);
+    if (S.claveTok) {   // enlace que mandó el administrador: se gasta aquí, al guardar
+      const { error: ve } = await sb.auth.verifyOtp({ type: 'recovery', token_hash: S.claveTok });
+      if (ve) {
+        lock(false);
+        if (/expired|invalid|not found/i.test(ve.message || '')) { S.claveTok = null; S.recovery = false; S.authMode = 'login'; toast('Ese enlace ya se usó o venció. Pide uno nuevo.', 'err'); render(); }
+        else toastErr(ve);
+        return;
+      }
+      S.claveTok = null; resetAll();
+    }
     const { error } = await sb.auth.updateUser({ password: F.get('password') });
     lock(false);
     if (error) toastErr(error); else { S.recovery = false; toast('Contraseña cambiada.'); loadAll(); }
@@ -3298,6 +3346,10 @@ panel.addEventListener('submit', async e => {
   } else if (f.id.startsWith('fipay-')) {
     lock(true); const { error } = await sb.rpc('admin_influencer_pay', { p_user: f.dataset.u, p_amount: parseFloat(val('amount')), p_note: val('note') || null }); lock(false);
     if (error) toastErr(error); else { toast('Pago registrado.', 'ok'); loadAdmin(); }
+  } else if (f.id === 'fclave') {
+    S.aClaveQ = val('q'); S.aLink = null; S.confirm = null;
+    lock(true); const { data, error } = await sb.rpc('admin_find_accounts', { p_q: S.aClaveQ }); lock(false);
+    if (error) toastErr(error); else { S.aClave = data || []; render(); }
   } else if (f.id === 'fstaff') {
     const email = val('email').trim();
     lock(true); const { error } = await sb.rpc('admin_set_staff', { p_email: email, p_on: true }); lock(false);
