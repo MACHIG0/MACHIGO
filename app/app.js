@@ -968,7 +968,7 @@ async function loadAll() {
 async function enterView() {
   render();
   if (S.view === 'p') await loadPassenger();
-  else if (S.view === 'h' || S.view === 'u') { await loadPassenger(); if (S.view === 'h' || S.view === 'u') render(); }
+  else if (S.view === 'h' || S.view === 'u') { if (S.view === 'h') homeLive(); await loadPassenger(); if (S.view === 'h' || S.view === 'u') render(); }
   else if (S.view === 'd') await loadDriverView();
   else if (S.view === 'v') { if (V) await V.load(); }
   else if (S.view === 'g') { if (G) await G.enter(); }
@@ -1571,30 +1571,38 @@ function inflHome() {
   </button>`;
 }
 function homeHTML() {
-  const p = S.profile || {}, n = first(p.full_name);
+  const p = S.profile || {}, n = first(p.full_name), h = new Date().getHours();
   const last = S.history.find(x => x.dest_label);
+  const [hi, em] = h >= 5 && h < 12 ? ['Buenos días', '☀️'] : h >= 12 && h < 19 ? ['Buenas tardes', '🌤️'] : ['Buenas noches', '🌙'];
+  const tile = (a, v, ico, t, s) => `<button type="button" class="htile" data-a="${a}" data-v="${v}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
   return `<div class="pad home">
-    <div><h2 class="hi">Hola${n ? ', ' + esc(n) : ''} 👋</h2><p class="mut">¿A dónde vamos hoy?</p></div>
+    <div><h2 class="hi">${hi}${n ? ', ' + esc(n) : ''} ${em}</h2><p class="mut" id="hnow">${homeNow()}</p></div>
     <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
-    ${inflHome()}
-    ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
-    ${nudgeCard()}
-    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>LÍNEAS DE TRANSPORTE</b><small>Aparta tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
-    ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
+    <div id="hstories">${V ? V.storiesHTML() : ''}</div>
     <div class="hcard go">
-      <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
+      <div class="hc-top"><div><h3>¿A dónde vamos?</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
       ${last ? `<p class="hc-meta">Último destino: <b>${esc(last.dest_label)}</b></p>` : '<p class="hc-meta">Elige tu destino en el mapa y te decimos el precio.</p>'}
       <button type="button" class="hc-btn" data-a="goview" data-v="p">Pedir viaje</button>
     </div>
-    <div class="hcard shop">
-      <div class="hc-top"><div><h3>Comprar desde casa</h3><p>Tiendas, comida y delivery</p></div><span class="hc-ico" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span></div>
-      <p class="hc-meta">Paga en efectivo, Pago Móvil o Zelle (donde lo acepten).</p>
-      <button type="button" class="hc-btn" data-a="goview" data-v="v">Ver tiendas</button>
-    </div>
-    <button type="button" class="hcard env" data-a="goenv"><span class="hc-ico sm" aria-hidden="true">📦</span><span><b>Envíos y mandados</b><small>Te llevamos comida, ropa o paquetes</small></span><span class="chev" aria-hidden="true">›</span></button>
+    <div class="htiles">${tile('goview', 'v', '🛍️', 'Comprar', 'Tiendas y comida')}${tile('goenv', '', '📦', 'Envíos', 'Y mandados')}${T ? tile('goview', 't', '🚌', 'Líneas', 'Buseta y carro') : ''}</div>
+    ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
+    ${inflHome()}
+    ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
+    ${nudgeCard()}
+    <div id="hlive">${homeLiveHTML()}</div>
   </div>`;
+}
+// Lo que cambia durante el día: se pinta al instante con lo que ya hay y se actualiza por partes, sin repintar la pantalla
+const homeNow = () => { const k = V ? V.openCount() : 0; return k > 1 ? `<span class="hdot" aria-hidden="true"></span><b>${k} negocios abiertos</b> ahora en Machiques` : 'Esto es lo que hay hoy en Machiques'; };
+const homeLiveHTML = () => (V ? V.homeOpenHTML() + V.promoHTML() : '') + (T ? T.homeDeps() : '');
+async function homeLive() {
+  if (!V || !S.session) return;
+  await Promise.all([V.loadPromos(), V.loadStories(), T ? T.load(false, true) : null].map(x => Promise.resolve(x).catch(() => {})));
+  if (S.view !== 'h') return;
+  const set = (id, html) => { const e = $(id); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
+  set('#hnow', homeNow()); set('#hlive', homeLiveHTML());
 }
 const prow = (a, v, ico, t, sub) => `<button type="button" class="prow" data-a="${a}" data-v="${v}"><span class="pr-ico" aria-hidden="true">${ico}</span><span class="pr-t"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
 function profileHTML() {
@@ -2838,6 +2846,7 @@ panel.addEventListener('click', async e => {
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
+  else if (a === 'hdep') { if (T) T.pick(+v); goView('t'); }
   else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
   else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }
   else if (a === 'theme') { setTheme(v); renderAccount(); }

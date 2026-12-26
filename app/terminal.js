@@ -20,11 +20,11 @@ const free = d => d.seats - (d.taken || []).length - (d.hold || []).length;
 const R = () => M.render();
 
 /* ---------- Datos ---------- */
-async function load(force) {
+async function load(force, quiet) {
   if (!S.session) return null;
   if (!force && t.d && Date.now() - t.at < 20000) return t.d;
   const { data, error } = await sb.rpc('term_list');
-  if (error) { toastErr(error); return t.d; }
+  if (error) { if (!quiet) toastErr(error); return t.d; }
   t.d = data; t.at = Date.now();
   if (t.sel) t.sel = (data.deps || []).find(x => x.id === t.sel.id) || t.sel;
   if (t.bk) { const b = (data.mine || []).find(x => x.id === t.bk.id); if (b) t.bk = { ...t.bk, ...b }; }
@@ -69,6 +69,13 @@ function depCard(d) {
     <span class="tdep-m"><b>${esc(d.origin)} → ${esc(d.dest)}</b><small>${when(d)}</small><small class="mut">${esc(d.line)} · ${esc(d.vehicle)}</small></span>
     <span class="tdep-p"><b>${fx(d.price)}</b><small class="${f ? 'ok' : 'bad'}">${f ? f + (f === 1 ? ' puesto' : ' puestos') : 'Lleno'}</small></span></button>`;
 }
+// Portada de Inicio: las próximas salidas con puestos libres
+function homeDeps() {
+  const L = ((t.d && t.d.deps) || []).filter(d => free(d) > 0 && (d.fill || new Date(d.depart_at) > Date.now())).slice(0, 3); if (!L.length) return '';
+  return `<section class="hsec"><div class="hsec-h"><div><h3>Próximas salidas 🚌</h3><p class="mut small">Aparta tu puesto desde aquí</p></div><button type="button" class="btn3" data-a="goview" data-v="t">Ver todas</button></div>
+    <div class="list">${L.map(d => depCard(d).replace('data-a="tdep"', 'data-a="hdep"')).join('')}</div></section>`;
+}
+const pick = id => { t.sel = ((t.d && t.d.deps) || []).find(x => x.id === id) || null; t.seat = null; t.tab = 'buy'; t.entered = true; };
 function buyHTML() {
   const deps = (t.d && t.d.deps) || [];
   if (t.sel) return depHTML(t.sel);
@@ -355,5 +362,5 @@ panel.addEventListener('submit', async e => {
   });
 });
 
-return { load, enter, html, key, route, ADMIN_TABS, loadAdmin, adminHTML, peek: () => t.d };
+return { homeDeps, pick, load, enter, html, key, route, ADMIN_TABS, loadAdmin, adminHTML, peek: () => t.d };
 };

@@ -209,7 +209,7 @@ async function qrDownload(b) {
 async function loadList() {
   const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
   if (error) { toastErr(error); return; }
-  st.list = data || []; st.loaded = true;
+  st.list = data || []; st.loaded = true; st.listAt = Date.now();
   loadFeatP(); loadSocial(); if (H) H.load();
   if (S.session && Date.now() - st.newAt > 120000) { st.newAt = Date.now(); loadNew().then(() => { if (S.view === 'v' && st.tab === 'shop' && !st.biz && st.newP.length) rr(); }); }
 }
@@ -510,7 +510,7 @@ function promoHTML() {
 async function loadPromos() {
   if (!S.session || Date.now() - st.promoAt < 120000) return false;
   st.promoAt = Date.now();
-  if (!st.loaded) await loadList();
+  if (!st.loaded || Date.now() - (st.listAt || 0) > 180000) await loadList();
   const { data } = await sb.from('products').select('id, name, price, old_price, photo_url, business_id').eq('available', true).not('photo_url', 'is', null).not('old_price', 'is', null)
     .order('created_at', { ascending: false }).limit(80);
   const per = {};
@@ -518,6 +518,24 @@ async function loadPromos() {
   if (!st.promoP.length && !st.newP.length) await loadNew();
   if (gcOn() && M.gc().peek) await M.gc().peek().catch(() => {});
   return true;
+}
+// Portada de Inicio: lo que está abierto a esta hora (la comida primero, según el momento del día)
+const MOMENTS = [[5, '🌙', 'Abierto a esta hora', 0], [11, '🍳', 'Hora de desayunar', 1], [15, '🍽️', 'Hora de almorzar', 1], [18, '🧁', 'Algo para merendar', 1], [22, '🍔', '¿Qué cenamos hoy?', 1], [24, '🌙', 'Abierto a esta hora', 0]];
+const openCount = () => st.list.filter(b => !b.is_mall && isOpen(b) === true).length;
+function openCard(b) {
+  const img = b.cover_url || b.logo_url;
+  return `<button type="button" class="hop" data-a="vpromo" data-v="${b.id}|"><span class="hop-i${b.cover_url ? '' : ' lg'}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`}</span>
+    <span class="hop-t"><b>${esc(b.name)}</b><small><i aria-hidden="true"></i>Abierto hasta las ${t12(b.hours.c)}</small></span></button>`;
+}
+function homeOpenHTML() {
+  if (!st.loaded) return '<div class="hsk" aria-hidden="true"><i></i><i></i><i></i></div>';
+  const all = st.list.filter(b => !b.is_mall && isOpen(b) === true); if (!all.length) return '';
+  const now = new Date(), m = MOMENTS.find(x => now.getHours() < x[0]), food = all.filter(b => b.category === 'comida'), isF = !!m[3] && food.length > 1;
+  // El orden rota cada hora para que todos los negocios tengan su turno; primero los que ya reciben pedidos
+  const turn = b => (b.id * 7919 + now.getDate() * 131 + now.getHours() * 977) % 1009;
+  const L = (isF ? food : all).sort((a, b) => isFull(b) - isFull(a) || turn(a) - turn(b)).slice(0, 10);
+  return `<section class="hsec"><div class="hsec-h"><div><h3>${isF ? m[2] + ' ' + m[1] : 'Abierto a esta hora 🟢'}</h3><p class="mut small">${isF ? 'Comida abierta ahora en Machiques' : 'Negocios que te atienden ahora mismo'}</p></div><button type="button" class="btn3" data-a="vabre" data-v="${isF ? 'comida' : ''}">Ver todos</button></div>
+    <div class="hops">${L.map(openCard).join('')}</div></section>`;
 }
 function focusProd() {
   const id = st.focusP; st.focusP = null; if (!id) return;
@@ -568,7 +586,7 @@ const vidLen = file => new Promise(res => { const v = document.createElement('vi
   const u = URL.createObjectURL(file); v.onloadedmetadata = () => { const d = v.duration; URL.revokeObjectURL(u); res(isFinite(d) ? d : 999); }; v.onerror = () => { URL.revokeObjectURL(u); res(-1); }; v.src = u; });
 // Historias de los negocios (historias.js)
 const H = window.MGH ? window.MGH({ ...M, st, rr, logoIn, isFull, vidLen,
-  goShop: async (id, prod) => { st.tab = 'shop'; st.mall = null; await openBiz(id); if (prod && st.biz && st.biz.id === id) openProd(prod); } }) : null;
+  goShop: async (id, prod) => { st.tab = 'shop'; st.mall = null; if (S.view !== 'v') { st.biz = null; st.checkout = false; M.goView('v'); } await openBiz(id); if (prod && st.biz && st.biz.id === id) openProd(prod); } }) : null;
 function pmHTML() {
   const L = st.pm || [], ni = L.filter(m => m.t === 'img').length, nv = L.filter(m => m.t === 'vid').length;
   return `<div class="vpm" id="vpm"><b>📸 Más fotos y videos <small class="mut">(opcional)</small></b>
@@ -1335,6 +1353,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'vful') { st.ful = v; rr(); autoLoc(); }
   else if (a === 'vnewp') { const [bid, pid] = v.split('|'); st.tab = 'shop'; st.focusP = +pid; await openBiz(+bid); focusProd(); }
   else if (a === 'vgcp') { st.tab = 'gc'; M.goView('v'); await M.gc().load(true); M.gc().pick(v); rr(); return; }
+  else if (a === 'vabre') { st.tab = 'shop'; st.mall = null; st.biz = null; st.checkout = false; st.q = ''; st.cat = v; st.openNow = true; M.goView('v'); }
   else if (a === 'vpromo') {
     const [bid, pid] = (v || '').split('|');
     st.tab = 'shop'; st.mall = null; st.checkout = false; st.cat = ''; st.q = ''; st.biz = null;
@@ -1739,7 +1758,8 @@ async function scanQR() {
 }
 
 return {
-  html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
+  html, load, loadAdmin, adminHTML, promoHTML, loadPromos, homeOpenHTML, openCount,
+  storiesHTML: () => H ? H.rowHTML() : '', loadStories: () => H && st.loaded ? H.load() : null,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },
   cartN: () => Object.values(cart.items || {}).reduce((s, n) => s + (+n || 0), 0),
