@@ -1519,3 +1519,16 @@ body.enlock{overflow:hidden}
 .hsk i{flex:0 0 208px;height:176px;border-radius:18px;background:var(--line);opacity:.6}
 @media(prefers-reduced-motion:no-preference){.hsk i{animation:hsk 1.3s ease-in-out infinite alternate}}
 @keyframes hsk{to{opacity:.25}}
+
+/* Seguimiento del pedido */
+.vtrk{list-style:none;display:flex;margin:6px 0 4px;padding:0}
+.vtrk li{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;color:var(--mut);text-align:center}
+.vtrk li+li::before{content:"";position:absolute;top:13px;right:calc(50% + 17px);left:calc(-50% + 17px);height:3px;border-radius:3px;background:var(--line)}
+.vtrk li.ok::before,.vtrk li.on::before{background:var(--ok)}
+.vtrk i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 13px Inter,sans-serif;background:var(--soft);border:2px solid var(--line);color:var(--mut)}
+.vtrk .ok i{background:var(--pri);border-color:var(--pri);color:#fff}
+.vtrk .on i{background:var(--acc);border-color:var(--acc-d);color:#3B2A00}
+.vtrk .on span{color:var(--ink);font-weight:700}
+.vhd summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.vhd p .mut{font-size:13px}.vhd .vhm-i{padding:6px 0}.vhd .btn3{flex:none;width:auto}
+.vorder>.row>.badge{flex:none}

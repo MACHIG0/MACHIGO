@@ -88,6 +88,15 @@ function hoursText(b) {
   const all = d.length === 7 ? 'Todos los días' : d.map(x => DAYS[x]).join(', ');
   return `${all} · ${t12(h.o)} a ${t12(h.c)}`;
 }
+// ¿Cuándo vuelve a abrir? «hoy a las 6 p. m.», «mañana a las 8 a. m.», «el lunes a las…»
+function nextOpen(b) {
+  const h = b.hours || {}; if (b.closed_now || !Array.isArray(h.d) || !h.o) return '';
+  const n = new Date(), t = n.toTimeString().slice(0, 5);
+  for (let i = 0; i < 8; i++) { const d = (n.getDay() + i) % 7; if (!h.d.includes(d) || (!i && t >= h.o)) continue;
+    return (i === 0 ? 'hoy' : i === 1 ? 'mañana' : 'el ' + ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d]) + ' a las ' + t12(h.o); }
+  return '';
+}
+const opensTxt = b => { const x = nextOpen(b); return x ? 'Abre ' + x + (x.endsWith('.') ? '' : '.') : 'Pide cuando abra.'; };
 function openBadge(b) {
   const o = isOpen(b);
   if (o === true) return '<span class="badge">Abierto</span>';
@@ -634,6 +643,7 @@ function bizHTML() {
   if (full && tab === 'prod') {
     const ps = st.products;
     if (b.closed_now) h += '<p class="note">El negocio está cerrado ahora. Puedes ver el catálogo y pedir cuando abra.</p>';
+    else if (isOpen(b) === false) h += `<p class="note">🌙 Cerrado a esta hora. <b>${opensTxt(b)}</b>${b.pickup ? ' Puedes dejar tu pedido para retirar y lo confirman al abrir.' : ''}</p>`;
     const secs = [...new Set(ps.map(p => p.section || ''))];
     if (ps.length > 8 || secs.filter(Boolean).length > 1) h += `<div class="vpnav">${ps.length > 8 ? `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vbq" type="search" value="${esc(st.bq)}" placeholder="Buscar en ${esc(b.name)}" aria-label="Buscar productos" autocomplete="off"></div>` : ''}
       ${secs.filter(Boolean).length > 1 ? `<div class="vsecs">${secs.map((x, i) => x ? `<button type="button" class="chip" data-a="vsec" data-v="${i}">${esc(x)}</button>` : '').join('')}</div>` : ''}</div>`;
@@ -721,7 +731,7 @@ function checkoutHTML() {
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
     ${summary}
-    ${st.ful === 'delivery' ? coDrvHTML(b) : `<button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>`}
+    ${st.ful !== 'delivery' && isOpen(b) === false ? `<p class="note small">🌙 La tienda está cerrada a esta hora. ${opensTxt(b)} Ahí confirma tu pedido.</p>` : ''}${st.ful === 'delivery' ? coDrvHTML(b) : `<button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>`}
     <p class="mut small">${st.ful === 'delivery' ? 'Cuando el conductor acepte, la tienda confirma tu pedido. Al estar listo, el conductor lo recoge y te lo lleva.' : 'El negocio confirma tu pedido. Te avisamos cuando esté listo.'}</p>`;
   const G = gcOn() && M.gc().teaser ? M.gc().teaser() : [];
   if (G.length) h += `<div class="promo gcco"><div class="promo-h"><div><h3>Aprovecha y lleva 🎁</h3><p class="mut small">Gift cards pagando en bolívares. Tu código llega aquí en minutos.</p></div></div>
@@ -769,6 +779,7 @@ function requoteDel() {
   }, 200);
 }
 function coDrvHTML(b) {
+  if (isOpen(b) === false) return `<div class="card soft vcodrv"><h3>🌙 ${esc(b.name)} está cerrado a esta hora</h3><p>${opensTxt(b)} El delivery se pide con la tienda abierta, para que no pierdas tiempo ni dinero.</p><p class="mut small">Tu carrito se queda guardado.${b.pickup ? ' También puedes elegir “Lo retiro en la tienda” y dejar el pedido listo desde ya.' : ''}</p></div>`;
   const ok = !!st.dest && !!st.quote, dis = st.busy || !ok ? 'disabled' : '';
   let near = '';
   if (true && ok && b.lat != null) {
@@ -820,25 +831,44 @@ async function placeOrder(drv) {
 function itemsHTML(o) {
   return `<ul class="vitems">${(o.order_items || []).map(i => `<li><b>${i.qty}×</b> ${esc(i.name)} <span class="mut">${fx(i.price * i.qty)}</span></li>`).join('')}</ul>`;
 }
+const CWHY = ['La tienda no responde', 'Está tardando mucho', 'Me equivoqué', 'Cambié de opinión'];
+// Barra de seguimiento: en qué paso va el pedido
+function trackHTML(o) {
+  if (!OPEN.includes(o.status)) return '';
+  const del = o.fulfillment === 'delivery', L = del ? ['Conductor', 'Tienda', 'Preparando', 'En camino'] : ['Tienda', 'Preparando', 'Listo'];
+  const i = del ? { nuevo: hasDrv(o) ? 1 : 0, aceptado: 2, listo: 2, en_camino: 3 }[o.status] : { nuevo: 0, aceptado: 1, listo: 2 }[o.status];
+  return `<ol class="vtrk" aria-label="Paso ${i + 1} de ${L.length}: ${L[i]}">${L.map((t, k) => `<li class="${k < i ? 'ok' : k === i ? 'on' : ''}"><i aria-hidden="true">${k < i ? '✓' : k + 1}</i><span>${t}</span></li>`).join('')}</ol>`;
+}
+// Mientras la tienda no confirma: cuánto lleva, qué estamos haciendo y cómo llamarla
+function waitBizHTML(o, b) {
+  if (o.status !== 'nuevo' || (o.fulfillment === 'delivery' && !hasDrv(o))) return '';
+  const full = st.list.find(x => x.id === o.business_id), n = esc(b.name || 'la tienda');
+  if (full && isOpen(full) === false) return `<div class="vpay wait"><b>🌙 ${n} está cerrado a esta hora</b><p class="small">${opensTxt(full)} Ahí confirma tu pedido y te avisamos.</p></div>`;
+  const m = Math.floor((Date.now() - new Date(o.updated_at)) / 6e4), tel = b.phone ? String(b.phone).replace(/\D/g, '') : '';
+  return `<div class="vpay wait"><b>⏳ Esperando que ${n} confirme${m >= 1 ? ` · ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h'}` : ''}</b>
+    <p class="small">${m >= 2 ? (tel ? 'Está tardando. Una llamada suele resolverlo:' : 'Está tardando un poco. Le estamos avisando otra vez.') : 'Le acabamos de avisar. Si tarda, le insistimos por ti.'}</p>
+    ${tel && m >= 2 ? `<div class="row wrap2"><a class="btn2" href="tel:${esc(tel)}">📞 Llamar a la tienda</a></div>` : ''}</div>`;
+}
 function ordersHTML() {
   if (!st.ordersLoaded) return '<p class="mut">Cargando tus pedidos…</p>';
   if (!st.orders.length) return '<div class="card soft"><p>Todavía no has hecho pedidos.</p><button type="button" class="btn2" data-a="vtab" data-v="shop">Explorar la Vitrina</button></div>';
   return '<h2>Mis pedidos</h2>' + (st.orders.some(o => OPEN.includes(o.status)) ? pushAsk('Activa las notificaciones y te avisamos cuando el negocio confirme y cuando llegue tu pedido, aunque estés lejos o con la app cerrada.') : '') + '<div class="list">' + st.orders.map(o => {
     const b = o.businesses || {}, [sn, sc] = OST[o.status] || [o.status, ''];
     const msg = {
-      nuevo: o.fulfillment === 'delivery' && !hasDrv(o) ? '' : 'Esperando que el negocio lo confirme.', aceptado: 'El negocio lo está preparando.',
+      nuevo: '', aceptado: 'El negocio lo está preparando.',
       listo: o.fulfillment === 'retiro' ? 'Ya puedes retirarlo en la tienda.' : 'Listo. Tu conductor va a buscarlo.',
-      en_camino: 'Un conductor MachiGo lo lleva a tu casa.', entregado: '', cancelado: '', rechazado: o.reject_reason ? 'Motivo: ' + o.reject_reason : ''
+      en_camino: 'Un conductor MachiGo lo lleva a tu casa.', entregado: '', cancelado: o.cancel_reason ? 'Motivo: ' + o.cancel_reason : '', rechazado: o.reject_reason ? 'Motivo: ' + o.reject_reason : ''
     }[o.status];
     const r = st.rateFor[o.id] || 0;
     return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
-      ${msg ? `<p class="small">${esc(msg)}</p>` : ''}${itemsHTML(o)}
+      ${trackHTML(o)}${msg ? `<p class="small">${esc(msg)}</p>` : ''}${waitBizHTML(o, b)}${itemsHTML(o)}
       <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
       ${o.delivery_prepaid && OPEN.includes(o.status) ? '<p class="ok small">✅ La tienda confirmó que también le pagaste el delivery. <b>No le pagues nada al conductor.</b></p>' : ''}${custDrvHTML(o)}${o.fulfillment !== 'delivery' || hasDrv(o) || o.pay_status ? payHTML(o, b) : ''}
       <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
       ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina MachiGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
-      ${o.status === 'nuevo' ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">${st.confirm === 'oc' + o.id ? '¿Seguro? Cancelar' : 'Cancelar pedido'}</button>` : ''}
-      ${['entregado', 'cancelado', 'rechazado'].includes(o.status) && b.id ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}">Pedir otra vez</button>` : ''}</div>
+      ${o.status === 'nuevo' && st.confirm !== 'oc' + o.id ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">Cancelar pedido</button>` : ''}
+      ${['entregado', 'cancelado', 'rechazado'].includes(o.status) && b.id ? `<button type="button" class="${o.status === 'entregado' ? 'btn2' : 'btn3'}" data-a="vagain" data-v="${o.id}">🔁 Pedir lo mismo</button>` : ''}</div>
+      ${o.status === 'nuevo' && st.confirm === 'oc' + o.id ? `<div class="vpay"><b>¿Por qué lo cancelas?</b><p class="small">Toca una opción y se cancela.</p><div class="chips">${CWHY.map(w => `<button type="button" class="chip" data-a="vocwhy" data-v="${o.id}|${w}">${w}</button>`).join('')}</div><button type="button" class="linkbtn" data-a="vocno">No, seguir esperando</button></div>` : ''}
       ${o.status === 'entregado' && !o.rating ? `<div class="vrate"><span class="small">¿Qué tal ${esc(b.name || 'el negocio')}?</span><div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === r}" class="${n <= r ? 'on' : ''}" data-a="vstar" data-v="${o.id}|${n}" aria-label="${n} estrellas">★</button>`).join('')}</div>${r ? `<button type="button" class="btn3" data-a="vrate" data-v="${o.id}">Enviar</button>` : ''}</div>` : o.rating ? `<p class="mut small">Calificaste ${'★'.repeat(o.rating)}</p>` : ''}
       ${o.status === 'entregado' && o.rating >= 4 && b.id ? testiAsk('cliente', o.id, `¿Nos cuentas en una línea cómo te fue con ${esc(b.name || 'tu pedido')}?`, 'Con tu permiso lo ponemos en la app para que otros vecinos se animen. Si no quieres, no pasa nada.') : ''}
     </div>`;
@@ -977,6 +1007,7 @@ function homeHTML() {
   const b = st.mine, S7 = bizSteps(b), done = S7.filter(s => s.ok).length, todo = S7.filter(s => !s.ok);
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length, nOpen = st.mOrders.filter(o => OPEN.includes(o.status)).length;
   let h = nNew ? `<button type="button" class="vnewo" data-a="vmtab" data-v="orders"><span aria-hidden="true">🛍️</span><span><b>Tienes ${nNew} pedido${nNew === 1 ? '' : 's'} nuevo${nNew === 1 ? '' : 's'}</b><small>Tócalo para aceptarlo</small></span><span aria-hidden="true">›</span></button>` : '';
+  if (isFull(b) && !st.asAdmin && !S.pushOn) h += `<div class="vpay hot"><b>🔕 No te estamos pudiendo avisar de los pedidos</b><p class="small">Si te compran con la app cerrada no te enteras, y el cliente cancela. Actívalas en este teléfono: es un toque.</p><button type="button" class="btn vbig" data-a="vpush">🔔 Activar notificaciones</button></div>`;
   if (H) h += H.mineHTML();
   if (todo.length) {
     h += `<div class="card vsteps"><div class="row between"><h3>Completa tu tienda</h3><b class="vst-n">${done} de ${S7.length}</b></div>
@@ -1029,7 +1060,7 @@ function inboxHTML() {
       ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
       ${dline}${bizPayHTML(o)}${o.pay_status === 'reportado' || o.pay_status === 'confirmado' ? prepHTML(o) : ''}
       ${del && o.dest_label ? `<p class="small">📍 ${esc(o.dest_label)}</p>` : ''}${o.notes ? `<p class="note small">${esc(o.notes)}</p>` : ''}
-      ${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
+      ${o.cancel_reason ? `<p class="mut small">El cliente canceló: ${esc(o.cancel_reason)}</p>` : ''}${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
   };
   return `${pushAsk('Activa las notificaciones para que te llegue un aviso con sonido apenas te hagan un pedido, aunque tengas la app cerrada.')}
@@ -1140,6 +1171,7 @@ async function loadAdmin() {
   st.aBiz = b.data || []; st.aPays = p.data || [];
   if (isAdmin()) { const v = await sb.rpc('biz_views_admin'); st.aViews = Object.fromEntries((v.data || []).map(x => [x.business_id, x])); await loadATesti(); }
   st.list = st.aBiz.filter(x => x.status === 'activo');
+  const oh = await sb.rpc('orders_health'); st.aHealth = oh.data || null;
   if (H) await H.loadAdmin();
 }
 async function loadATesti() { const { data, error } = await sb.rpc('admin_testimonials'); if (!error) st.aTesti = data || []; }
@@ -1149,6 +1181,15 @@ function aTestiHTML() {
   return `<div class="card"><h3>💬 Opiniones ${pend.length ? `<span class="badge w">${pend.length} por revisar</span>` : ''}</h3><p class="mut small">Solo se muestran las que apruebes. Revisa que no tengan teléfonos, groserías ni datos de otras personas.</p>
     ${L.slice(0, 30).map(t => `<div class="it"><p>“${esc(t.body)}”</p><p class="mut small">${TKIND[t.kind] || t.kind} · ${esc(t.author || 'Sin nombre')}${t.show_name ? '' : ' (pidió solo iniciales)'}${t.business_name ? ' · ' + esc(t.business_name) : ''} · ${esc(timeAgo(t.created_at))} · <b>${t.status}</b></p>
       <div class="row">${t.status !== 'aprobado' ? `<button type="button" class="btn2" data-a="vatset" data-v="${t.id}|aprobado">Publicar</button>` : ''}${t.status !== 'rechazado' ? `<button type="button" class="btn3 danger" data-a="vatset" data-v="${t.id}|rechazado">No publicar</button>` : `<button type="button" class="btn3" data-a="vatset" data-v="${t.id}|pendiente">Volver a revisar</button>`}</div></div>`).join('')}</div>`;
+}
+// Pedidos que se perdieron y tiendas a las que no les llega el aviso (con el mensaje listo para WhatsApp)
+function aHealthHTML() {
+  const x = st.aHealth; if (!x) return '';
+  const msg = b => `Hola, te escribe MachiGo 👋 Tu tienda "${b.name}" ya recibe pedidos por la app, pero las notificaciones están apagadas y no te vas a enterar cuando te compren.\n\nActívalas en 1 minuto:\n1. Abre MachiGo y entra a Comprar → Mi negocio\n2. Toca "Activar notificaciones" y luego "Permitir"\n\nSi algo no te sale, escríbeme y te ayudo.`;
+  return `<div class="card vhm"><h3>🧾 Salud de los pedidos</h3><p class="small">Últimos 30 días: <b>${x.ok} entregados de ${x.n}</b>.</p>
+    ${x.nopush.length ? `<details class="vhd" ${st.aHd ? 'open' : ''}><summary><b>🔕 ${x.nopush.length} de ${x.full} tiendas sin notificaciones</b></summary><p class="mut small">No se enteran cuando les compran. Toca el botón y sale el mensaje escrito.</p>
+      ${x.nopush.map(b => `<div class="vhm-i"><span class="vhm-x"><b>${esc(b.name)}</b></span>${b.phone ? `<a class="btn3" href="${waLink(b.phone, msg(b))}" target="_blank" rel="noopener">WhatsApp</a>` : '<small class="mut">Sin teléfono</small>'}</div>`).join('')}</details>` : '<p class="ok small">✅ Todas las tiendas tienen las notificaciones activadas.</p>'}
+    ${x.lost.length ? `<details class="vhd"><summary><b>Pedidos que no llegaron (${x.lost.length})</b></summary>${x.lost.map(o => `<p class="small">#${o.id} · <b>${esc(o.name)}</b> · ${o.status} a los ${o.mins < 60 ? o.mins + ' min' : Math.round(o.mins / 60) + ' h'}<br><span class="mut">${o.why ? esc(o.why) : o.drv ? 'Había conductor, pero la tienda no confirmó' : 'Sin motivo'}</span></p>`).join('')}</details>` : ''}</div>`;
 }
 function aEditHTML(b, malls) {
   return `<div class="card soft list vaed"><p style="font-weight:700">Fotos</p>
@@ -1176,6 +1217,7 @@ function adminHTML() {
   return `<h2>Negocios</h2><div class="stats"><div><b>${st.aBiz.filter(isFull).length}</b><span>Plan completo</span></div><div><b>${cnt('activo')}</b><span>En la Vitrina</span></div><div><b>${cnt('pendiente')}</b><span>Por aprobar</span></div></div>
     ${st.aPays.length ? `<div class="card"><h3>Pagos por confirmar</h3>${st.aPays.map(p => `<div class="it"><b>${esc(p.businesses && p.businesses.name)} · ${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}</p>
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
+    ${aHealthHTML()}
     ${H ? H.adminHTML() : ''}
     ${adm ? aTestiHTML() : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
@@ -1388,8 +1430,24 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'vtrack') M.goView('p');
   else if (a === 'vocancel') {
-    if (st.confirm !== 'oc' + v) { st.confirm = 'oc' + v; rr(); return; }
-    st.confirm = null; const { error } = await sb.rpc('cancel_order', { p_order: +v });
+    st.confirm = 'oc' + v; rr();
+  }
+  else if (a === 'vocno') { st.confirm = null; rr(); }
+  else if (a === 'vagain') {
+    const o = st.orders.find(x => x.id === +v); if (!o) return;
+    if (cartCount() && cart.biz !== o.business_id && !window.confirm('Tienes otro carrito empezado. ¿Lo cambias por este pedido?')) return;
+    st.tab = 'shop'; st.mall = null; await openBiz(o.business_id);
+    if (!st.biz || st.biz.id !== o.business_id) return;
+    if (!isFull(st.biz)) { toast('Esta tienda no está recibiendo pedidos por la app ahora.'); return; }
+    const items = {}; let miss = 0;
+    for (const i of o.order_items || []) { const p = st.products.find(x => x.id === i.product_id && x.available); if (p) items[p.id] = i.qty; else miss++; }
+    if (!Object.keys(items).length) { toast('Esos productos ya no están disponibles. Mira lo que hay hoy.'); return; }
+    cart = { biz: st.biz.id, items }; saveCart(); st.checkout = true; st.coStep = 'cart'; goTop(); rr();
+    toast(miss ? 'Armamos tu pedido con lo que hay hoy: algo ya no está disponible.' : 'Tu pedido está listo otra vez. Revisa y continúa.', 'ok');
+  }
+  else if (a === 'vocwhy') {
+    const k = v.indexOf('|'); st.confirm = null; b.disabled = true;
+    const { error } = await sb.rpc('cancel_order', { p_order: +v.slice(0, k), p_reason: v.slice(k + 1) });
     if (error) toastErr(error); else toast('Pedido cancelado.'); await loadOrders(); rr();
   }
   else if (a === 'vstar') { const [o, n] = v.split('|'); st.rateFor[o] = +n; rr(); }
@@ -1756,6 +1814,9 @@ async function scanQR() {
     tick();
   });
 }
+
+// Mientras el cliente espera a la tienda, el tiempo se actualiza solo
+setInterval(() => { const f = document.activeElement; if (S.view === 'v' && st.tab === 'orders' && !document.hidden && !st.confirm && !(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) && st.orders.some(o => o.status === 'nuevo')) rr(); }, 30000);
 
 return {
   html, load, loadAdmin, adminHTML, promoHTML, loadPromos, homeOpenHTML, openCount,
