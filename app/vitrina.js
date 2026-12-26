@@ -2,7 +2,7 @@
 // app.js llama a window.MGV(api) y usa lo que devuelve.
 window.MGV = function (M) {
 'use strict';
-const { S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, motoOk, NOMOTO } = M;
+const { B, S, sb, $, panel, esc, fx, bsf, toast, toastErr, uid, locate, distKm, toJpeg, pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, motoOk, NOMOTO } = M;
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 const set = () => S.settings || {};
 const CENTER = (window.MACHIGO_CONFIG && window.MACHIGO_CONFIG.center) || [10.0617, -72.5525];
@@ -801,7 +801,8 @@ function coDrvHTML(b) {
     const k = b.id + '|' + st.veh;
     if (st.coNearK !== k || Date.now() - (st.coNearAt || 0) > 30000) {
       st.coNearK = k; st.coNearAt = Date.now();
-      sb.rpc('nearby_drivers', { p_vehicle: st.veh, p_lat: b.lat, p_lng: b.lng }).then(({ data }) => { st.coNear = data || []; if (st.checkout) rr(); });
+      Promise.all([sb.rpc('nearby_drivers', { p_vehicle: st.veh, p_lat: b.lat, p_lng: b.lng }), sb.rpc('store_driver_card', { p_business: b.id, p_vehicle: st.veh })]).then(([n, o]) => {
+        st.coOwn = o.data || null; st.coNear = (n.data || []).filter(d => !st.coOwn || d.id !== st.coOwn.id); if (st.checkout) rr(); });
     }
     const L = st.coNear;
     near = L == null ? '<p class="mut small">Buscando conductores cerca de la tienda…</p>' : L.length ? `<p class="small" style="font-weight:600">Cerca de ${esc(b.name)}:</p>` + L.slice(0, 5).map(d => `<button type="button" class="nopt" data-a="vorder" data-v="${esc(d.id)}" ${dis}>
@@ -809,6 +810,8 @@ function coDrvHTML(b) {
       <span class="nt"><b>${esc(d.name || 'Conductor')}</b><small>${esc(d.vehicle_desc || '')}</small><small>Placa ${esc(d.plate || '')} · ★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')}</small></span>
       <em>a ${d.min} min</em></button>`).join('') + '<p class="mut small">Al que elijas le llega el aviso primero y tiene 90 segundos para aceptar; si no, pasa a todos.</p>' : '<p class="mut small">No hay conductores conectados cerca ahora. Toca “Pedir conductor” y le avisamos a todos.</p>';
   }
+  if (ok && st.coNear && st.coOwn) near = `<button type="button" class="nopt own" data-a="vorder" data-v="${esc(st.coOwn.id)}" ${dis}><span class="nph${st.coOwn.photo ? ' ph' : ''}">${st.coOwn.photo ? `<img src="${esc(st.coOwn.photo)}" alt="" loading="lazy" decoding="async">` : st.veh === 'carro' ? '🚗' : '🏍️'}</span>
+      <span class="nt"><b>${esc(st.coOwn.name || 'Repartidor')}</b><small>🏪 Repartidor de ${esc(b.name)}</small><small>Placa ${esc(st.coOwn.plate || '')} · ★ ${Number(st.coOwn.rating || 5).toFixed(1).replace('.', ',')}</small></span><em>de la tienda</em></button>` + (st.coNear.length ? near : '<p class="mut small">Tiene 90 segundos para aceptar; si no, les avisamos a todos.</p>');
   return `<div class="card soft vcodrv"><h3>🏍️ Tu conductor</h3>
     <p class="mut small">Primero aseguramos tu delivery. Cuando el conductor acepte, le pagas los productos a la tienda y ella empieza a prepararlo.</p>
     ${!ok ? '<p class="small">Ubica la entrega arriba para ver los conductores.</p>' : near}
@@ -1026,6 +1029,7 @@ function homeHTML() {
   if (b.status === 'activo' && !st.mProducts.some(p => p.available)) h += `<div class="vpay hot"><b>👀 Tu tienda está oculta en la Vitrina</b><p class="small">Todavía no tiene productos. Carga el primero y aparece al instante para todo Machiques.</p><label class="btn file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label></div>`;
   if (H) h += H.mineHTML();
   h += levelHTML();
+  if (B) h += B.bizCard(b);
   if (todo.length) {
     h += `<div class="card vsteps"><div class="row between"><h3>Completa tu tienda</h3><b class="vst-n">${done} de ${S7.length}</b></div>
       <div class="prog"><i style="--p:${Math.round(done / S7.length * 100)}%"></i></div>
@@ -1148,7 +1152,7 @@ function infoHTML() {
     <div class="chips"><button type="button" class="chip" data-a="vhpre" data-v="0123456">Todos los días</button><button type="button" class="chip" data-a="vhpre" data-v="123456">Lunes a sábado</button><button type="button" class="chip" data-a="vhpre" data-v="12345">Lunes a viernes</button></div>
     <div class="chips">${DAYS.map((d, i) => `<label class="chip vday"><input type="checkbox" name="d${i}" ${days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
     <div class="grid2"><label>Abre<input name="o" type="time" value="${esc(h.o || '08:00')}"></label><label>Cierra<input name="c" type="time" value="${esc(h.c || '18:00')}"></label></div>
-    <p class="small">🏍️ El delivery siempre lo hacen los conductores de MachiGo. Los negocios no hacen delivery propio.</p>
+    <p class="small">🏍️ El delivery lo hacen los conductores de MachiGo. ¿Tienes tu propio repartidor? Agrégalo en Inicio → «Mi repartidor».</p>
     <label class="chk"><input type="checkbox" name="pickup" ${b.pickup ? 'checked' : ''}> El cliente puede retirar en la tienda</label>
     <button class="btn">Guardar horario</button></form></div>
     <div id="vs-pay"><form id="vinfo3" class="card list"><h3>💳 Cómo te pagan</h3>

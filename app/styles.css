@@ -1577,3 +1577,11 @@ body.enlock{overflow:hidden}
 .ic-pay{background:var(--soft);border-radius:14px;padding:12px}.ic-pay summary{cursor:pointer;min-height:28px;font-weight:600}.ic-pay[open]>*+*{margin-top:10px}
 .ic .between>b,.ic .between>.badge,.ic summary .badge,.debt .between>b{flex:none;width:auto}.ic .list,.ic .it{gap:8px}
 .ic .between>b:first-child{flex:1}
+
+/* Repartidor de la tienda */
+.rp{display:flex;flex-direction:column;gap:12px}.rp p,.rp h3{margin:0}.rp.hot{box-shadow:inset 0 0 0 2px var(--acc)}
+.rp-it{display:flex;align-items:center;gap:12px}.rp-it>div{flex:1;min-width:0}.rp-it b,.rp-it small{display:block}.rp-it small{color:var(--mut);font-size:13px}.rp-it .badge{display:inline-block;width:auto;margin-top:4px}.rp-it button{flex:none}
+.rp-av{width:46px;height:46px;border-radius:14px;overflow:hidden;display:grid;place-items:center;flex:none;background:var(--soft);font-size:22px}.rp-av img{width:100%;height:100%;object-fit:cover}
+.rp-code{background:var(--soft);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}.rp-code>b{font:700 26px/1.1 "Space Grotesk",Inter,sans-serif;letter-spacing:.12em}
+.rp ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.nopt.own{box-shadow:inset 0 0 0 2px var(--acc)}

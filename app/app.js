@@ -960,7 +960,7 @@ async function loadAll() {
   const adm = isStaff();
   if (qv === 'a' && adm) S.aTab = 'live';
   if (qv === 'agc' && GC && S.profile && S.profile.role === 'admin') S.aTab = 'gc';
-  S.view = S.pickD && !qv ? 'p' : (qv === 'a' || (qv === 'agc' && S.aTab === 'gc')) && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : T && T.route(qv) ? 't' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
+  S.view = B && B.pending() && qv === 'd' ? 'd' : S.pickD && !qv ? 'p' : (qv === 'a' || (qv === 'agc' && S.aTab === 'gc')) && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : T && T.route(qv) ? 't' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
   if (G) G.checkin();
   await enterView();
   if (G) setTimeout(() => G.promo(), 600);
@@ -2063,6 +2063,7 @@ async function drvPoster(id) {
 function dHTML() {
   const d = S.driver;
   if (!d) return `<div class="pad"><div><h2>Maneja con MachiGo</h2><p class="mut">Regístrate como conductor o repartidor. Revisamos tus datos y te avisamos cuando estés aprobado.</p></div>
+    ${B ? B.driverCard() : ''}
     <form id="fdrv" class="card">
       <label>Tipo de vehículo<select name="vehicle_type" id="regveh"><option value="moto" ${S.regVeh === 'moto' ? 'selected' : ''}>Moto</option><option value="carro" ${S.regVeh === 'carro' ? 'selected' : ''}>Carro</option></select></label>
       <label>Marca, modelo y color<input name="vehicle_desc" required minlength="2" maxlength="80" placeholder="Ej. Bera SBR negra"></label>
@@ -2080,7 +2081,7 @@ function dHTML() {
     <p class="mut">${d.status === 'pendiente' ? 'Te avisaremos cuando estés aprobado. Mientras tanto puedes usar MachiGo como pasajero.' : d.act_baja_reason ? `Tu cuenta fue dada de baja por inactividad: ${d.act_baja_reason === 'viajes' ? `pasaron dos meses seguidos con menos de ${(S.act && S.act.min) || 3} viajes completados` : `pasaste ${(S.act && S.act.baja_days) || 14} días sin conectarte`}. Si quieres volver a manejar, comunícate con MachiGo para reactivarla.` : 'Comunícate con MachiGo para más información.'}</p>
     <p>${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}</p>
     <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}${S.profile && S.profile.avatar_url ? ' · ✓ Foto' : ''}</p>
-    <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div>
+    <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div>${B && d.status === 'pendiente' ? B.driverCard() : ''}
     ${d.status === 'pendiente' ? profileCard(d) : ''}</div>`;
   let h = `<div class="pad"><div class="card"><div class="row between"><div style="flex:1"><h2>${d.online ? 'Conectado' : 'Desconectado'}</h2>
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
@@ -2088,7 +2089,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += actCard() + (R ? R.card('conductor') : '') + profileCard(d) + (IC ? IC.card() : '') + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
+  if (!S.dTrip) h += actCard() + (R ? R.card('conductor') : '') + profileCard(d) + (B ? B.driverCard() : '') + (IC ? IC.card() : '') + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -2114,7 +2115,7 @@ function dHTML() {
     h += `<h3>Solicitudes esperando (${S.open.length})</h3><p class="mut small">📍 Tu zona: ${ZNAME[myZone()]}</p>`;
     h += S.open.length ? `<div class="list">${S.open.map(t => {
       const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
-      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.big_load ? '<p class="pickme">👥 Pedido grande: lleva a alguien que te ayude a cargarlo</p>' : ''}${t.requested_driver === uid() ? `<p class="pickme">🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
+      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.big_load ? '<p class="pickme">👥 Pedido grande: lleva a alguien que te ayude a cargarlo</p>' : ''}${t.requested_driver === uid() ? `<p class="pickme">${t.store_driver ? '🏪 Pedido de tu tienda: tienes 90 segundos para aceptar' : `🎯 Este pasajero te eligió ${t.requested_until ? 'a ti: tienes 1 minuto para aceptar' : 'por tu QR'}`}</p>` : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
         <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
         ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${paxTxt(t) ? `<p class="small"><b>${paxTxt(t)}</b></p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
         <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y MachiGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
@@ -3500,7 +3501,8 @@ document.addEventListener('visibilitychange', () => {
 setNet();
 /* ================= Vitrina (vitrina.js) ================= */
 function goView(v) { S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
-const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
+const B = window.MGB ? window.MGB({ S, sb, $, panel, esc, toast, toastErr, render, uid }) : null;
+const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
