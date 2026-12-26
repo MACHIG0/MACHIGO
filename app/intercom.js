@@ -3,7 +3,7 @@
 window.MGIC = function (M) {
 'use strict';
 const { S, sb, $, panel, esc, fx, toast, toastErr, render } = M;
-const r = { me: null, ask: null, busy: false, adm: null };
+const r = { me: null, ask: null, ref: null, open: null, busy: false, adm: null };
 const n = x => Number(x || 0), pc = x => String(n(x)).replace('.', ',') + '%';
 async function load() {
   if (!S.driver) { r.me = null; return; }
@@ -33,7 +33,7 @@ function card() {
       ${opt('normal', !ab, 'Modo normal', pc(m.com), 'Solo tu comisión de siempre')}
       ${opt('abono', ab, 'Modo abono', pc(n(m.com) + n(m.pct)), `${pc(m.com)} de comisión + ${pc(m.pct)} para tu fondo`)}</div>`;
   if (r.ask) h += confirmBox(m);
-  h += `<p class="mut small">🪖 Requisito: dos cascos cerrados, el tuyo y el del pasajero. <b>No es obligatorio:</b> entras cuando quieras y pausas cuando quieras, sin perder lo abonado.</p></section>`;
+  h += `<p class="mut small">🪖 Requisito: dos cascos cerrados, el tuyo y el del pasajero. <b>No es obligatorio:</b> entras cuando quieras y pausas cuando quieras, sin perder lo abonado. Si te retiras antes de instalarlo, <b>MachiGo te devuelve lo que ya entregaste</b>.</p></section>`;
   return h;
 }
 function confirmBox(m) {
@@ -43,7 +43,7 @@ function confirmBox(m) {
     <div class="row wrap2"><button type="button" class="btn2" data-a="ic-go" data-v="normal">Sí, pausar</button><button type="button" class="btn3" data-a="ic-no">Seguir abonando</button></div></div>`;
   return `<div class="ic-ask" role="group" aria-label="Confirmar modo abono"><b>Así queda una carrera de ${fx(p)}</b>
     <ul><li><span>Comisión de siempre (${pc(m.com)})</span><b>${fx(c)}</b></li><li><span>Abono a tu intercomunicador (${pc(m.pct)})</span><b>${fx(a)}</b></li><li class="t"><span>Te queda a ti</span><b>${fx(p - c - a)}</b></li></ul>
-    <p class="small">Cobras completo al pasajero, como siempre. El abono se suma a lo que le entregas a MachiGo, en una cuenta aparte. Al llegar a ${fx(m.goal)} vuelves solo al ${pc(m.com)}.</p>
+    <p class="small">Cobras completo al pasajero, como siempre. El abono se suma a lo que le entregas a MachiGo, en una cuenta aparte. Al llegar a ${fx(m.goal)} vuelves solo al ${pc(m.com)}. Si te retiras antes de instalarlo, te devolvemos lo que ya hayas entregado.</p>
     <label class="chk"><input type="checkbox" id="ic-hel"${m.helmets ? ' checked' : ''}> Tengo dos cascos cerrados: el mío y el del pasajero</label>
     <div class="row wrap2"><button type="button" class="btn2" data-a="ic-go" data-v="abono">Activar modo abono</button><button type="button" class="btn3" data-a="ic-no">Ahora no</button></div></div>`;
 }
@@ -56,9 +56,10 @@ async function loadAdmin() {
 }
 const admOwed = id => { const x = (r.adm || []).find(q => q.id === id); return x ? n(x.owed) : 0; };
 function adminHTML() {
-  const L = r.adm; if (!L) return '';
+  const A = r.adm; if (!A) return '';
+  const L = A.filter(x => !x.left_at), gone = A.filter(x => x.left_at);
   const sum = k => L.reduce((a, x) => a + n(x[k]), 0), ready = L.filter(x => !x.installed_at && n(x.paid) >= n(x.goal));
-  return `<details class="card ic"${ready.length ? ' open' : ''}><summary style="cursor:pointer;font-weight:700;min-height:28px">🎧 Intercomunicadores · ${L.length}${ready.length ? ` <span class="badge w">${ready.length} por instalar</span>` : ''}</summary>
+  return `<details class="card ic" id="icadm"${(r.open === null ? ready.length : r.open) ? ' open' : ''}><summary style="cursor:pointer;font-weight:700;min-height:28px">🎧 Intercomunicadores · ${L.length}${ready.length ? ` <span class="badge w">${ready.length} por instalar</span>` : ''}</summary>
     ${L.length ? `<div class="stats"><div><b>${fx(sum('saved'))}</b><span>Abonado</span></div><div><b>${fx(sum('paid'))}</b><span>Ya recibido</span></div><div><b>${fx(sum('owed'))}</b><span>Por recibir</span></div></div>
     <p class="mut small">Esta plata es de los intercomunicadores, no es comisión. Aporte de MachiGo si todos completan: <b>${fx(sum('mg'))}</b>.</p>
     <div class="list">${L.map(x => { const ok = n(x.paid) >= n(x.goal), tel = String(x.phone || '').replace(/\D/g, '').replace(/^(58)?0?/, '');
@@ -66,8 +67,13 @@ function adminHTML() {
         <div class="ic-bar"><i style="width:${Math.min(100, n(x.saved) / n(x.goal) * 100)}%"></i></div>
         <p class="small">Abonado <b>${fx(x.saved)}</b> de ${fx(x.goal)} en ${x.trips} ${x.trips === 1 ? 'carrera' : 'carreras'} · recibido <b>${fx(x.paid)}</b> · por recibir <b>${fx(x.owed)}</b></p>
         <p class="mut small">Comisión de esas mismas carreras: ${fx(x.commission)} (cuenta aparte)</p>
-        <div class="row wrap2">${tel ? `<a class="btn3" href="https://wa.me/58${esc(tel)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${x.installed_at ? `<button type="button" class="btn3" data-a="ic-inst" data-v="${x.id}|0">Deshacer instalado</button>` : ok ? `<button type="button" class="btn2" data-a="ic-inst" data-v="${x.id}|1">Marcar instalado</button>` : ''}</div></div>`; }).join('')}</div>` : '<p class="mut small">Todavía ningún conductor ha activado el modo abono.</p>'}</details>`;
+        <div class="row wrap2">${tel ? `<a class="btn3" href="https://wa.me/58${esc(tel)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${x.installed_at ? `<button type="button" class="btn3" data-a="ic-inst" data-v="${x.id}|0">Deshacer instalado</button>` : ok ? `<button type="button" class="btn2" data-a="ic-inst" data-v="${x.id}|1">Marcar instalado</button>` : ''}${!x.installed_at && r.ref !== x.id ? `<button type="button" class="btn3 danger" data-a="ic-ref" data-v="${x.id}">Se retira</button>` : ''}</div>
+        ${r.ref === x.id ? `<div class="ic-ask"><b>${n(x.paid) > 0 ? `Devuélvele ${fx(x.paid)}` : 'No hay nada que devolver'}</b>
+          <p class="small">${n(x.paid) > 0 ? 'Es lo que ya te entregó. Hazle primero el pago y después regístralo aquí.' : 'Todavía no te ha entregado nada de su abono.'}${n(x.owed) > 0 ? ` Los ${fx(x.owed)} que tenía por entregar se anulan.` : ''} Su comisión pendiente no cambia.</p>
+          <div class="row wrap2"><button type="button" class="btn2" data-a="ic-refgo" data-v="${x.id}">${n(x.paid) > 0 ? `Ya le devolví ${fx(x.paid)}` : 'Retirarlo'}</button><button type="button" class="btn3" data-a="ic-ref" data-v="">Cancelar</button></div></div>` : ''}</div>`; }).join('')}</div>` : '<p class="mut small">Todavía ningún conductor está en el plan.</p>'}
+    ${gone.length ? `<p class="mut small">Se retiraron: ${gone.map(x => `${esc(x.name || 'Conductor')} (devuelto ${fx(x.refunded)})`).join(', ')}.</p>` : ''}</details>`;
 }
+panel.addEventListener('toggle', e => { if (e.target.id === 'icadm') r.open = e.target.open; }, true);
 panel.addEventListener('click', async e => {
   const b = e.target.closest('[data-a^="ic-"]'); if (!b || r.busy) return;
   const a = b.dataset.a, v = b.dataset.v;
@@ -80,6 +86,13 @@ panel.addEventListener('click', async e => {
     r.busy = false; b.disabled = false;
     if (error) { toastErr(error); return; }
     r.me = data; r.ask = null; toast(v === 'abono' ? 'Modo abono activado. Empieza con tu próxima carrera.' : 'Abono en pausa. Lo que llevas sigue guardado.', 'ok'); render();
+  } else if (a === 'ic-ref') { r.ref = v || null; render();
+  } else if (a === 'ic-refgo') {
+    const x = (r.adm || []).find(q => q.id === v); if (!x) return;
+    r.busy = true; b.disabled = true;
+    const { error } = await sb.rpc('admin_intercom_refund', { p_driver: v, p_amount: x.paid });
+    r.busy = false; b.disabled = false; if (error) toastErr(error); else { r.ref = null; toast('Retiro registrado.', 'ok'); }
+    await loadAdmin(); render();
   } else if (a === 'ic-inst') {
     const [id, on] = v.split('|'); r.busy = true;
     const { error } = await sb.rpc('admin_intercom_installed', { p_driver: id, p_done: on === '1' });
