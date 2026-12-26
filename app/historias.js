@@ -1,4 +1,4 @@
-// MachiGo · Historias de los negocios ("Hoy en la Vitrina"): duran 24 horas, máximo 3 al día por negocio.
+// MachiGo · Historias de los negocios ("Hoy en la Vitrina"): duran 24 horas, máximo 10 al día por negocio (private.story_max).
 // vitrina.js llama a window.MGH(api). Los límites y permisos los controla la base de datos.
 window.MGH = function (A) {
 'use strict';
@@ -179,7 +179,7 @@ function mineHTML() {
   return `<div class="card vhm"><h3>📸 Historias de hoy</h3><p class="mut small">Muestra lo que tienes hoy. Salen arriba en la Vitrina por 24 horas.</p>
     ${mine.list.map(s => `<div class="vhm-i"><span class="vhm-t">${thumb(s)}</span><span class="vhm-x"><b>${s.caption ? esc(s.caption) : s.kind === 'vid' ? 'Video' : 'Foto'}</b><small class="mut">👁️ ${s.views} ${s.views === 1 ? 'persona' : 'personas'} · ${leftTxt(s.until)}</small>${s.hidden ? '<small class="badge x">En revisión</small>' : ''}</span>
       <button type="button" class="btn3 danger" data-a="vhisdel" data-v="${s.id}">${st.confirm === 'h' + s.id ? '¿Borrar?' : 'Borrar'}</button></div>`).join('')}
-    ${mine.left ? `<label class="btn file vhm-up">${mine.list.length ? 'Subir otra' : 'Subir historia'}<input type="file" accept="image/*,video/*" data-vhis="1"></label><p class="mut small">Te ${mine.left === 1 ? 'queda 1' : `quedan ${mine.left}`} hoy · foto, o video de hasta 7 segundos</p>` : '<p class="note small">Ya subiste tus 3 historias de hoy. Mañana puedes subir más.</p>'}</div>`;
+    ${mine.left ? `<label class="btn file vhm-up">${mine.list.length ? 'Subir otra' : 'Subir historia'}<input type="file" accept="image/*,video/*" data-vhis="1"></label><p class="mut small">Te ${mine.left === 1 ? 'queda 1' : `quedan ${mine.left}`} hoy · foto, o video de hasta 7 segundos</p>` : '<p class="note small">Ya subiste todas tus historias de hoy. Mañana puedes subir más.</p>'}</div>`;
 }
 
 /* ---------- Admin → Negocios ---------- */
@@ -187,7 +187,7 @@ function adminHTML() {
   const R = adm.filter(s => s.reports && !s.checked).length;
   return `<div class="card vhm"><h3>📸 Historias activas ${R ? `<span class="badge x">${R} reportada${R === 1 ? '' : 's'}</span>` : `<span class="mut small">· ${adm.length}</span>`}</h3>
     <p class="mut small">Con 3 reportes una historia se oculta sola hasta que la revises.</p>
-    ${adm.slice(0, 40).map(s => `<div class="vhm-i"><a class="vhm-t" href="${esc(url(s.path))}" target="_blank" rel="noopener" aria-label="Abrir historia de ${esc(s.name)}">${thumb(s)}</a><span class="vhm-x"><b>${esc(s.name)}</b><small>${esc(s.caption || '')}</small><small class="mut">${esc(timeAgo(s.at))} · 👁️ ${s.views}${s.reports ? ` · ⚑ ${s.reports}` : ''}${s.hidden ? ' · oculta' : ''}</small></span>
+    ${adm.slice(0, 120).map(s => `<div class="vhm-i"><a class="vhm-t" href="${esc(url(s.path))}" target="_blank" rel="noopener" aria-label="Abrir historia de ${esc(s.name)}">${thumb(s)}</a><span class="vhm-x"><b>${esc(s.name)}</b><small>${esc(s.caption || '')}</small><small class="mut">${esc(timeAgo(s.at))} · 👁️ ${s.views}${s.reports ? ` · ⚑ ${s.reports}` : ''}${s.hidden ? ' · oculta' : ''}</small></span>
       <span class="vhm-b">${s.reports && !s.checked ? `<button type="button" class="btn3" data-a="vhisok" data-v="${s.id}">Está bien</button>` : ''}<button type="button" class="btn3 danger" data-a="vhisdel" data-v="${s.id}">${st.confirm === 'h' + s.id ? '¿Borrar?' : 'Borrar'}</button></span></div>`).join('') || '<p class="mut small">Ahora no hay historias.</p>'}</div>`;
 }
 
