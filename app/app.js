@@ -1818,7 +1818,7 @@ function stopGps() { if (S.watchId != null) navigator.geolocation.clearWatch(S.w
 async function loadBal() {
   const [b, p] = await Promise.all([
     sb.rpc('driver_balances'),
-    sb.from('commission_payments').select('*').eq('driver_id', uid()).order('created_at', { ascending: false }).limit(5),
+    sb.from('commission_payments').select('*').eq('driver_id', uid()).eq('kind', 'comision').order('created_at', { ascending: false }).limit(5),
     IC ? IC.load() : null
   ]);
   S.bal = (b.data || []).find(x => x.driver_id === uid()) || null; S.pays = p.data || [];
@@ -1907,25 +1907,24 @@ function actCard() {
   return h;
 }
 function debtCard(d) {
-  const b = S.bal || { debt: 0, pending: 0 }, debt = Number(b.debt), lim = debtLimit(), s = S.settings || {}, ab = IC ? IC.owed() : 0, due = debt + ab;
+  const b = S.bal || { debt: 0, pending: 0 }, debt = Number(b.debt), lim = debtLimit(), s = S.settings || {};
   const pct = lim > 0 ? Math.min(100, debt / lim * 100) : (debt > 0 ? 100 : 0);
   const over = debt > lim;
   let h = `<div class="card debt${over ? ' over' : ''}"><div class="row between"><div><h3>Comisiones MachiGo</h3><p class="mut small">Cobras tú cada servicio; a MachiGo le toca su comisión.</p></div></div>
     <div class="debtnum"><b>${fx(debt)}</b><span>${debt > 0 ? 'por pagar · ' + bsf(debt, rate()) : '¡Estás al día!'}</span></div>
-    ${ab > 0 ? `<div class="ic-due"><div class="row between small"><span>Comisión</span><b>${fx(debt)}</b></div><div class="row between small"><span>🎧 Abono del intercomunicador</span><b>${fx(ab)}</b></div><div class="row between"><span>Total a entregar</span><b>${fx(due)}</b></div><p class="mut small">Primero se cubre la comisión y el resto va a tu fondo. El abono no cuenta para el límite.</p></div>` : ''}
     <div class="prog"><div class="row between small"><span>Límite para seguir conectado</span><b>${fx(lim)}</b></div><i style="--p:${pct}%"></i></div>
     ${over ? `<p class="bad" role="alert">Pasaste el límite: paga para volver a conectarte.</p>` : ''}
     ${Number(b.pending) > 0 ? `<p class="small">Reportaste ${fx(b.pending)}: MachiGo lo está revisando.</p>` : ''}
     ${Number(b.credit) > 0 ? `<p class="note small">🎟️ Tienes <b>${fx(b.credit)}</b> a tu favor por cupones de clientes. Se descuenta solo de tus próximas comisiones.</p>` : ''}`;
-  if (due > 0) {
-    h += s.mg_pm_phone ? pmBox('Paga por Pago Móvil a MachiGo', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, due, rate(), s.mg_pm_name ? `<p class="mut small">Titular: ${esc(s.mg_pm_name)}</p>` : '')
+  if (debt > 0) {
+    h += s.mg_pm_phone ? pmBox('Paga por Pago Móvil a MachiGo', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, debt, rate(), s.mg_pm_name ? `<p class="mut small">Titular: ${esc(s.mg_pm_name)}</p>` : '')
       : '<p class="note">Pregúntale a MachiGo cómo pagar.</p>';
     h += `<form id="fpay" class="list"><p style="font-weight:600">¿Ya pagaste? Repórtalo</p>
-      <div class="grid2"><label>Monto en $<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${due.toFixed(2)}" required></label>
+      <div class="grid2"><label>Monto en $<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${debt.toFixed(2)}" required></label>
       <label>Referencia<input name="reference" inputmode="numeric" maxlength="20" minlength="4" placeholder="Últimos dígitos" required></label></div>
       <button class="btn2">Reportar pago</button></form>`;
   }
-  if (S.pays.length) h += `<div class="list" style="gap:8px">${S.pays.map(p => `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${fx(p.amount)}${+p.abono ? ` (🎧 ${fx(p.abono)})` : ''}${p.reference ? ' · ref. ' + esc(p.reference) : ''}</span><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status}</span></div>${p.note ? `<p class="mut small">${esc(p.note)}</p>` : ''}`).join('')}</div>`;
+  if (S.pays.length) h += `<div class="list" style="gap:8px">${S.pays.map(p => `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${fx(p.amount)}${p.reference ? ' · ref. ' + esc(p.reference) : ''}</span><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status}</span></div>${p.note ? `<p class="mut small">${esc(p.note)}</p>` : ''}`).join('')}</div>`;
   h += '</div>';
   const has = d.pm_phone && d.pm_bank && d.pm_id;
   h += `<details class="card" id="pmacc" ${has ? '' : 'open'}><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Pago Móvil ${has ? '<span class="badge">listo</span>' : '<span class="badge w">falta</span>'}</summary>
@@ -2172,12 +2171,12 @@ async function loadAdmin() {
   } else if (tab === 'places') {
     const { data, error } = await sb.from('places').select('*').order('created_at', { ascending: false });
     if (error) toastErr(error); S.aPlaces = data || []; S.places = S.aPlaces.filter(p => p.active);
+  } else if (tab === 'ic') { if (IC) await IC.loadAdmin();
   } else if (tab === 'pay') {
     const [b, p, d] = await Promise.all([
       sb.rpc('driver_balances'),
-      sb.from('commission_payments').select('*').order('created_at', { ascending: false }).limit(40),
-      sb.from('drivers').select('id, plate, vehicle_type, online, pm_phone, profiles(full_name, avatar_url)').then(withPhones),
-      IC && isAdm() ? IC.loadAdmin() : null
+      sb.from('commission_payments').select('*').eq('kind', 'comision').order('created_at', { ascending: false }).limit(40),
+      sb.from('drivers').select('id, plate, vehicle_type, online, pm_phone, profiles(full_name, avatar_url)').then(withPhones)
     ]);
     if (b.error) toastErr(b.error);
     const dm = Object.fromEntries((d.data || []).map(x => [x.id, x]));
@@ -2504,7 +2503,7 @@ function actAdminHTML() {
     ${sec('⛔ Dados de baja', baja, 'baja', 'Nadie dado de baja.')}`;
 }
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['clave', '🔑 Contraseñas'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(T ? T.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
+  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['clave', '🔑 Contraseñas'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['ic', '🎧 Intercom.'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(T ? T.ADMIN_TABS : []), ...(R ? R.ADMIN_TABS : []), ...(GC ? GC.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
   if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['places', 'Lugares'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
   let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
   if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p>';
@@ -2555,22 +2554,22 @@ function aHTML() {
       <button class="btn">Subir sonido</button></form>
       <div class="list">${S.aHonks.map(s => `<div class="it"><div class="row between"><b>${esc(s.emoji)} ${esc(s.name)}</b><span class="row" style="gap:6px"><span class="badge">${s.for_pax ? 'pasajero' : 'conductor'}</span><span class="badge${s.active ? '' : ' w'}">${s.active ? 'Activo' : 'Pausado'}</span></span></div>
         <div class="row wrap2"><button type="button" class="btn3" data-a="hplay" data-v="${s.id}">▶ Escuchar</button><button type="button" class="btn3" data-a="htog" data-v="${s.id}">${s.active ? 'Pausar' : 'Activar'}</button><button type="button" class="btn3 danger" data-a="hdel" data-v="${s.id}">${S.confirm === 'h' + s.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div></div>`).join('') || '<p class="mut">No hay sonidos.</p>'}</div>`;
+  } else if (S.aTab === 'ic') { h += IC && isAdm() ? IC.adminHTML() : '';
   } else if (S.aTab === 'pay') {
     const lim = debtLimit(), tot = S.aBal.reduce((a, x) => a + +x.debt, 0), pend = S.aPays.filter(p => p.status === 'reportado');
     const nm = x => esc(x.d.profiles && x.d.profiles.full_name || 'Conductor') + (x.d.plate ? ' · ' + esc(x.d.plate) : '');
     h += `<h2>Cobros a conductores</h2>
       <div class="stats"><div><b>${fx(tot)}</b><span>Te deben</span></div><div><b>${pend.length}</b><span>Pagos por revisar</span></div><div><b>${S.aBal.filter(x => +x.debt > lim).length}</b><span>Bloqueados</span></div></div>
       <button type="button" class="btn3" data-a="areload">Actualizar</button>`;
-    if (IC && isAdm()) h += IC.adminHTML();
     h += `<h3>Pagos reportados</h3><div class="list">${pend.map(p => `<div class="it"><div class="row between"><b>${nm(p)}</b><b>${fx(p.amount)}</b></div>
         <p class="mut small">${esc(timeAgo(p.created_at))} · Referencia <b>${esc(p.reference || '—')}</b> · ${bsf(p.amount, rate())}</p>
         <p class="small mut">Revisa en tu banco que llegó antes de confirmar.</p>
         <div class="row wrap2"><button type="button" class="btn2" data-a="pconf" data-v="${p.id}">Confirmar</button><button type="button" class="btn3 danger" data-a="prej" data-v="${p.id}">${S.confirm === 'p' + p.id ? '¿Seguro? Rechazar' : 'Rechazar'}</button></div></div>`).join('') || '<p class="mut">No hay pagos por revisar.</p>'}</div>`;
     h += `<h3>Deuda por conductor</h3><div class="list">${S.aBal.map(x => `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(x.d.profiles)}</span><div style="flex:1;min-width:0">
         <div class="row between"><b>${nm(x)}</b>${+x.debt > lim ? '<span class="badge x">bloqueado</span>' : +x.debt > 0 ? '<span class="badge w">debe</span>' : +x.credit > 0 ? '<span class="badge">a favor ' + fx(x.credit) + '</span>' : '<span class="badge">al día</span>'}</div>
-        <p class="small"><b>${fx(x.debt)}</b> por pagar${+x.credit > 0 ? ' · <b>le debes ' + fx(x.credit) + ' por cupones</b> (se descuenta de sus próximas comisiones)' : ''} · ${fx(x.earned)} en comisiones · ${fx(x.paid)} pagado${+x.pending ? ' · ' + fx(x.pending) + ' por revisar' : ''}${IC && IC.admOwed(x.driver_id) ? ` · 🎧 <b>${fx(IC.admOwed(x.driver_id))}</b> de intercomunicador` : ''}</p>
+        <p class="small"><b>${fx(x.debt)}</b> por pagar${+x.credit > 0 ? ' · <b>le debes ' + fx(x.credit) + ' por cupones</b> (se descuenta de sus próximas comisiones)' : ''} · ${fx(x.earned)} en comisiones · ${fx(x.paid)} pagado${+x.pending ? ' · ' + fx(x.pending) + ' por revisar' : ''}</p>
         <p class="mut small">${x.d.pm_phone ? 'Tiene Pago Móvil' : 'Sin Pago Móvil'}${x.d.profiles && x.d.profiles.phone ? ' · ' + esc(x.d.profiles.phone) : ''}</p></div></div>
-        ${S.addPay === x.driver_id ? `<form class="fadd row" data-id="${x.driver_id}"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+x.debt + (IC ? IC.admOwed(x.driver_id) : 0)).toFixed(2)}" aria-label="Monto recibido en dólares" required><button class="btn2" style="flex:none">Guardar</button></form>`
+        ${S.addPay === x.driver_id ? `<form class="fadd row" data-id="${x.driver_id}"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+x.debt).toFixed(2)}" aria-label="Monto recibido en dólares" required><button class="btn2" style="flex:none">Guardar</button></form>`
           : `<button type="button" class="btn3" data-a="addpay" data-v="${x.driver_id}">Registrar pago recibido</button>`}</div>`).join('') || '<p class="mut">No hay conductores todavía.</p>'}</div>`;
     const done = S.aPays.filter(p => p.status !== 'reportado').slice(0, 15);
     if (done.length) h += `<h3>Historial</h3><p class="mut small">Toca "Editar" para corregir un pago registrado por error.</p><div class="list">${done.map(p => S.editPay === p.id
@@ -2578,7 +2577,7 @@ function aHTML() {
         <div class="row"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+p.amount).toFixed(2)}" aria-label="Monto en dólares" required>
         <select name="status" aria-label="Estado"><option value="confirmado"${p.status === 'confirmado' ? ' selected' : ''}>confirmado</option><option value="rechazado"${p.status === 'rechazado' ? ' selected' : ''}>rechazado</option><option value="reportado">por revisar</option></select></div>
         <div class="row wrap2"><button class="btn2">Guardar</button><button type="button" class="btn3" data-a="edpayx">Cancelar</button><button type="button" class="btn3 danger" data-a="delpay" data-v="${p.id}">${S.confirm === 'dp' + p.id ? '¿Seguro? Borrar' : 'Borrar pago'}</button></div></form>`
-      : `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${nm(p)} · ${fx(p.amount)}${+p.abono ? ` (comisión ${fx(p.amount - p.abono)} + 🎧 ${fx(p.abono)})` : ''}</span><span class="row" style="gap:6px"><span class="badge ${p.status === 'rechazado' ? 'x' : ''}">${p.status}</span>${isAdm() ? `<button type="button" class="btn3" style="padding:2px 8px" data-a="edpay" data-v="${p.id}">Editar</button>` : ''}</span></div>`).join('')}</div>`;
+      : `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${nm(p)} · ${fx(p.amount)}</span><span class="row" style="gap:6px"><span class="badge ${p.status === 'rechazado' ? 'x' : ''}">${p.status}</span>${isAdm() ? `<button type="button" class="btn3" style="padding:2px 8px" data-a="edpay" data-v="${p.id}">Editar</button>` : ''}</span></div>`).join('')}</div>`;
   } else if (S.aTab === 'coupons') {
     h += `<form id="fcup" class="card" novalidate><h2>Crear cupón</h2>
       <div class="grid2">
@@ -3407,6 +3406,13 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.rpc('admin_edit_payment', { p_payment: +f.dataset.id, p_amount: parseFloat(F.get('amount')), p_status: F.get('status') });
     lock(false);
     if (error) toastErr(error); else { S.editPay = null; toast('Pago corregido.', 'ok'); loadAdmin(); }
+  } else if (f.id === 'ficpay' || f.classList.contains('ficadd')) {
+    const adm = f.id !== 'ficpay', amt = parseFloat(F.get('amount'));
+    lock(true);
+    const { error } = await (adm ? sb.rpc('admin_add_payment', { p_driver: f.dataset.id, p_amount: amt, p_note: 'Abono del intercomunicador', p_kind: 'intercom' })
+      : sb.rpc('report_payment', { p_amount: amt, p_reference: val('reference'), p_kind: 'intercom' }));
+    lock(false);
+    if (error) toastErr(error); else { IC.paid(); toast(adm ? 'Abono registrado.' : 'Abono reportado. MachiGo lo confirmará pronto.', 'ok'); if (adm) loadAdmin(); else { await loadBal(); render(); } }
   } else if (f.classList.contains('fadd')) {
     lock(true);
     const { error } = await sb.rpc('admin_add_payment', { p_driver: f.dataset.id, p_amount: parseFloat(F.get('amount')), p_note: 'Pago recibido' });
@@ -3498,7 +3504,7 @@ const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, t
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
-const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render }) : null;
+const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
