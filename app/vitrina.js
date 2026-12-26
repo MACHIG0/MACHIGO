@@ -210,7 +210,7 @@ async function loadList() {
   const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
   if (error) { toastErr(error); return; }
   st.list = data || []; st.loaded = true;
-  loadFeatP(); loadSocial();
+  loadFeatP(); loadSocial(); if (H) H.load();
   if (S.session && Date.now() - st.newAt > 120000) { st.newAt = Date.now(); loadNew().then(() => { if (S.view === 'v' && st.tab === 'shop' && !st.biz && st.newP.length) rr(); }); }
 }
 // Prueba social REAL: solo opiniones aprobadas y contadores verdaderos (si el número es bajo, no se muestra)
@@ -309,7 +309,7 @@ async function loadMineTab() {
       sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0).order('created_at', { ascending: false }).limit(60),
       sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name')
     ]);
-    await loadOD(o.data); st.mOrders = o.data || []; (o.data || []).forEach(x => { if (!waitDrv(x)) seen.add(x.id); }); seen.ready = true; st.mProducts = p.data || [];
+    await Promise.all([loadOD(o.data), H ? H.loadMine() : null]); st.mOrders = o.data || []; (o.data || []).forEach(x => { if (!waitDrv(x)) seen.add(x.id); }); seen.ready = true; st.mProducts = p.data || [];
   } else if (st.mTab === 'orders') {
     const { data, error } = await sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0)
       .order('created_at', { ascending: false }).limit(60);
@@ -474,7 +474,7 @@ function shopHTML() {
     h += `<div class="vhero"><h2 class="hi2">Vitrina de Machiques</h2><p class="mut">Tiendas, comida y centros comerciales. Pide y te lo lleva MachiGo.</p></div>`;
   }
   h += `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vq" type="search" value="${esc(st.q)}" placeholder="Busca pizza, zapatos, farmacia…" aria-label="Buscar negocios" autocomplete="off"></div>
-    <h3 class="vsec">Categorías</h3>
+    ${H && !mall && !st.q && !st.cat ? H.rowHTML() : ''}<h3 class="vsec">Categorías</h3>
     <div class="vtiles" role="group" aria-label="Categorías"><button type="button" class="vtile" data-a="vcat" data-v="" aria-pressed="${!st.cat}"><span class="vt-ico" aria-hidden="true">🛍️</span><small>Todo</small></button>${cats.map(([k, [e, n]]) => `<button type="button" class="vtile" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}"><span class="vt-ico" aria-hidden="true">${e}</span><small>${n}</small></button>`).join('')}</div>
     <label class="vopen"><input type="checkbox" id="vopen" ${st.openNow ? 'checked' : ''}> Solo abiertos ahora</label>`;
   if (!mall && !st.q && !st.cat) h += newHTML();
@@ -566,6 +566,9 @@ function openProd(id) {
 const VMAX = 7.4;
 const vidLen = file => new Promise(res => { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
   const u = URL.createObjectURL(file); v.onloadedmetadata = () => { const d = v.duration; URL.revokeObjectURL(u); res(isFinite(d) ? d : 999); }; v.onerror = () => { URL.revokeObjectURL(u); res(-1); }; v.src = u; });
+// Historias de los negocios (historias.js)
+const H = window.MGH ? window.MGH({ ...M, st, rr, logoIn, isFull, vidLen,
+  goShop: async (id, prod) => { st.tab = 'shop'; st.mall = null; await openBiz(id); if (prod && st.biz && st.biz.id === id) openProd(prod); } }) : null;
 function pmHTML() {
   const L = st.pm || [], ni = L.filter(m => m.t === 'img').length, nv = L.filter(m => m.t === 'vid').length;
   return `<div class="vpm" id="vpm"><b>📸 Más fotos y videos <small class="mut">(opcional)</small></b>
@@ -956,6 +959,7 @@ function homeHTML() {
   const b = st.mine, S7 = bizSteps(b), done = S7.filter(s => s.ok).length, todo = S7.filter(s => !s.ok);
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length, nOpen = st.mOrders.filter(o => OPEN.includes(o.status)).length;
   let h = nNew ? `<button type="button" class="vnewo" data-a="vmtab" data-v="orders"><span aria-hidden="true">🛍️</span><span><b>Tienes ${nNew} pedido${nNew === 1 ? '' : 's'} nuevo${nNew === 1 ? '' : 's'}</b><small>Tócalo para aceptarlo</small></span><span aria-hidden="true">›</span></button>` : '';
+  if (H) h += H.mineHTML();
   if (todo.length) {
     h += `<div class="card vsteps"><div class="row between"><h3>Completa tu tienda</h3><b class="vst-n">${done} de ${S7.length}</b></div>
       <div class="prog"><i style="--p:${Math.round(done / S7.length * 100)}%"></i></div>
@@ -1118,6 +1122,7 @@ async function loadAdmin() {
   st.aBiz = b.data || []; st.aPays = p.data || [];
   if (isAdmin()) { const v = await sb.rpc('biz_views_admin'); st.aViews = Object.fromEntries((v.data || []).map(x => [x.business_id, x])); await loadATesti(); }
   st.list = st.aBiz.filter(x => x.status === 'activo');
+  if (H) await H.loadAdmin();
 }
 async function loadATesti() { const { data, error } = await sb.rpc('admin_testimonials'); if (!error) st.aTesti = data || []; }
 function aTestiHTML() {
@@ -1153,6 +1158,7 @@ function adminHTML() {
   return `<h2>Negocios</h2><div class="stats"><div><b>${st.aBiz.filter(isFull).length}</b><span>Plan completo</span></div><div><b>${cnt('activo')}</b><span>En la Vitrina</span></div><div><b>${cnt('pendiente')}</b><span>Por aprobar</span></div></div>
     ${st.aPays.length ? `<div class="card"><h3>Pagos por confirmar</h3>${st.aPays.map(p => `<div class="it"><b>${esc(p.businesses && p.businesses.name)} · ${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}</p>
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
+    ${H ? H.adminHTML() : ''}
     ${adm ? aTestiHTML() : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
     <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
@@ -1235,6 +1241,7 @@ panel.addEventListener('input', e => {
 panel.addEventListener('change', async e => {
   if (S.view !== 'v' && S.view !== 'a') return;
   const el = e.target;
+  if (el.dataset.vhis) { const file = el.files && el.files[0]; el.value = ''; if (H && file) H.pick(file); return; }
   if (el.dataset.vproof) {
     const id = +el.dataset.vproof, file = el.files && el.files[0]; el.value = ''; if (!file) return;
     if (!/^image\//.test(file.type)) { toast('Elige una foto de la captura.', 'err'); return; }
@@ -1297,6 +1304,7 @@ panel.addEventListener('change', async e => {
 panel.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || b.dataset.a[0] !== 'v' || !/^v[a-z]+$/.test(b.dataset.a)) return;
   const a = b.dataset.a, v = b.dataset.v;
+  if (H && /^vhis/.test(a)) { await H.act(a, v); return; }
   if (a === 'vtab') { st.tab = v; st.confirm = null; if (v === 'shop' && !st.mine) st.biz = st.biz || null; if (S.view !== 'v') { st.biz = null; M.goView('v'); return; } goTop(); rr(); await load(); }
   else if (a === 'vcat') { st.cat = v; rr(); }
   else if (a === 'vmall') { st.mall = v ? +v : null; st.biz = null; st.checkout = false; st.cat = ''; goTop(); rr(); }

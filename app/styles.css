@@ -1446,3 +1446,47 @@ body.enlock{overflow:hidden}
 @keyframes mwave{to{transform:rotate(-12deg)}}
 @keyframes msad{50%{transform:translateY(3px) rotate(-3deg)}}
 @media (prefers-reduced-motion:reduce){.enfs *,.encard::after,.machi *{animation:none!important;transition:none!important}}
+
+/* Historias de los negocios */
+.vhis-row{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;padding:4px 2px 6px;margin-top:8px}
+.vhis-row::-webkit-scrollbar{display:none}
+.vhis-c{position:relative;flex:0 0 74px;width:74px;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;padding:0;color:var(--ink);font:inherit;cursor:pointer}
+.vhis-c small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600}
+.vhis-o{position:relative;width:72px;height:72px;border-radius:50%;border:3px solid var(--acc-d);padding:3px;display:grid;place-items:center;font-size:30px;background:var(--card)}
+.vhis-o img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.vhis-c.seen .vhis-o{border-color:var(--line)}
+.vhis-c.seen small{color:var(--mut);font-weight:500}
+.vhis-c.add .vhis-o{border:2px dashed var(--mut)}
+.vhis-c.add i{position:absolute;right:-4px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;border:2px solid var(--card);display:grid;place-items:center;font:700 17px/1 Inter,sans-serif}
+.vhis-c input,.vhm-up input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.vhis-c.add:focus-within .vhis-o{outline:3px solid var(--prit);outline-offset:2px}
+.vhv{position:fixed;inset:0;z-index:9500;background:#000;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.vhv-box{position:relative;width:100%;height:100%;max-width:520px;overflow:hidden;background:#000;color:#fff}
+.vhv-m{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.vhv-t{position:absolute;top:0;bottom:0;background:none;border:0;padding:0;cursor:pointer}
+.vhv-t.l{left:0;width:34%}.vhv-t.r{right:0;width:66%}
+.vhv-h{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 12px 28px;background:linear-gradient(rgba(0,0,0,.65),transparent);pointer-events:none}
+.vhv-bars{display:flex;gap:4px}
+.vhv-bars i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.35);overflow:hidden}
+.vhv-bars b{display:block;height:100%;background:#fff}
+.vhv-u{display:flex;align-items:center;gap:10px;margin-top:10px}
+.vhv-u>span:nth-child(2){flex:1;min-width:0}
+.vhv-u b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vhv-u small{color:rgba(255,255,255,.85)}
+.vhv-u button{pointer-events:auto;width:44px;height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.4);color:#fff;font-size:18px;cursor:pointer;flex:none}
+.vhv-f{position:absolute;left:0;right:0;bottom:0;padding:48px 16px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.75));display:flex;flex-direction:column;gap:12px;pointer-events:none}
+.vhv-f p{margin:0;font-size:19px;font-weight:700;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.vhv-f .btn{pointer-events:auto;width:100%}
+.vhv-w{position:absolute;left:20px;right:20px;top:46%;text-align:center;margin:0;pointer-events:none}
+.vhc-p{background:#000;border-radius:22px 22px 0 0;height:min(46vh,420px);flex:none}
+.vhc-p img,.vhc-p video{width:100%;height:100%;object-fit:contain;display:block}
+.vhc-b{padding:4px 18px 10px;display:flex;flex-direction:column;gap:12px}
+.vhc-b h2,.vhc-b p{margin:0}
+.vhm{display:flex;flex-direction:column;gap:12px}
+.vhm h3,.vhm p{margin:0}
+.vhm-i{display:flex;align-items:center;gap:12px}
+.vhm-t{flex:0 0 52px;width:52px;height:70px;border-radius:12px;overflow:hidden;background:#000}
+.vhm-t img,.vhm-t video{width:100%;height:100%;object-fit:cover;display:block}
+.vhm-x{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start;overflow-wrap:anywhere}
+.vhm-b{display:flex;flex-direction:column;gap:6px}
+.vhm-up{position:relative;overflow:hidden}
