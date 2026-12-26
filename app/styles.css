@@ -1544,3 +1544,15 @@ body.enlock{overflow:hidden}
 .vqk-i input.err{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-soft)}
 .vqk-r{background:none;color:var(--mut)}
 .vqk>*{flex-shrink:0}.vqk .vprin input{font-size:18px;min-height:46px}.vqk .vprin b{font-size:20px}
+
+/* Niveles de los negocios */
+.badge.lv{align-self:flex-start;color:#3B2A00}
+.badge.lv.b{background:linear-gradient(135deg,#E8B98A,#D49A63)}
+.badge.lv.p{background:linear-gradient(135deg,#EEF2F6,#BCC7D3);color:#1F2937}
+.badge.lv.o{background:linear-gradient(135deg,#FDE68A,#F5B301)}
+.vlv{display:flex;flex-direction:column;gap:10px}.vlv h3,.vlv p{margin:0}
+.vlv ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.vlv li{display:flex;gap:10px;align-items:baseline;font-size:14px}.vlv li span{flex:1}.vlv li b{text-align:right}
+.vlv li i{font-style:normal;color:var(--mut)}.vlv li.ok i{color:var(--ok);font-weight:800}
+.vlv summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.vlv details p{margin-bottom:8px}

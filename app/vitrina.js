@@ -320,7 +320,7 @@ async function loadMineTab() {
       sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0).order('created_at', { ascending: false }).limit(60),
       sb.from('products').select('*').eq('business_id', b.id).order('section', { nullsFirst: true }).order('sort').order('name')
     ]);
-    await Promise.all([loadOD(o.data), H ? H.loadMine() : null]); st.mOrders = o.data || []; (o.data || []).forEach(x => { if (!waitDrv(x)) seen.add(x.id); }); seen.ready = true; st.mProducts = p.data || [];
+    await Promise.all([loadOD(o.data), H ? H.loadMine() : null, sb.rpc('biz_level', { p_business: b.id }).then(({ data }) => { st.mLevel = data ? { ...data, biz: b.id } : null; })]); st.mOrders = o.data || []; (o.data || []).forEach(x => { if (!waitDrv(x)) seen.add(x.id); }); seen.ready = true; st.mProducts = p.data || [];
   } else if (st.mTab === 'orders') {
     const { data, error } = await sb.from('orders').select('*, order_items(*)').eq('business_id', b.id).gt('items_count', 0)
       .order('created_at', { ascending: false }).limit(60);
@@ -451,12 +451,25 @@ function filtered() {
     && (!q || norm(b.name + ' ' + (b.description || '') + ' ' + (b.address || '') + ' ' + (CAT[b.category] || [])[1]).includes(q)));
 }
 const ZL_TAG = '<span class="zltag"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Acepta Zelle</span>';
+// Niveles: los mismos números que private.biz_level_calc en la base de datos
+const LV = [null, { e: '🥉', n: 'Bronce', c: 'b', sales: 5, att: 70, rate: 4 }, { e: '🥈', n: 'Plata', c: 'p', sales: 20, att: 80, rate: 4.2 }, { e: '🥇', n: 'Oro', c: 'o', sales: 50, att: 90, rate: 4.5 }];
+const lvBadge = b => LV[b.level] ? `<span class="badge lv ${LV[b.level].c}">${LV[b.level].e} Nivel ${LV[b.level].n}</span>` : '';
+function levelHTML() {
+  const x = st.mLevel, b = st.mine; if (!x || x.biz !== b.id || !isFull(b)) return '';
+  const cur = LV[x.level], nx = LV[x.level + 1], dec = n => String(n).replace('.', ',');
+  const row = (ok, t, v) => `<li class="${ok ? 'ok' : ''}"><i aria-hidden="true">${ok ? '✓' : '○'}</i><span>${t}</span><b>${v}</b></li>`;
+  return `<div class="card vlv"><div class="row between"><h3>${cur ? `${cur.e} Eres nivel ${cur.n}` : '🏅 Niveles MachiGo'}</h3>${cur ? '' : '<span class="badge w">Aún sin nivel</span>'}</div>
+    ${nx ? `<p class="small">${x.sales >= nx.sales ? `Ya tienes las ventas para <b>${nx.e} ${nx.n}</b>. Mejora la atención y lo ganas.` : `Te falta${nx.sales - x.sales === 1 ? '' : 'n'} <b>${nx.sales - x.sales} venta${nx.sales - x.sales === 1 ? '' : 's'}</b> para llegar a <b>${nx.e} ${nx.n}</b>.`}</p><div class="prog"><i style="--p:${Math.min(100, Math.round(x.sales / nx.sales * 100))}%"></i></div>
+      <ul>${row(x.sales >= nx.sales, 'Ventas entregadas', `${x.sales} de ${nx.sales}`)}${row(x.att >= nx.att, 'Pedidos atendidos', `${x.att}% (mínimo ${nx.att}%)`)}${row(x.ratings < 3 || x.rating >= nx.rate, 'Calificación', x.ratings < 3 ? 'Cuenta desde 3 opiniones' : `${dec(Number(x.rating).toFixed(1))} (mínimo ${dec(nx.rate)})`)}</ul>`
+      : '<p class="small">¡Llegaste a lo más alto! Sigue atendiendo así para conservarlo.</p>'}
+    <details><summary>¿Cómo funciona?</summary><p class="small">🥉 Bronce: 5 ventas · 🥈 Plata: 20 · 🥇 Oro: 50. Se cuentan los últimos 90 días y máximo 3 ventas por cliente.</p><p class="small"><b>Qué ganas:</b> una insignia que ven todos los clientes y salir más arriba en la Vitrina.</p><p class="small"><b>Qué te baja:</b> rechazar pedidos o dejar al cliente esperando hasta que cancela.</p></details></div>`;
+}
 function bizCard(b, i) {
   const mall = b.mall_id && st.list.find(x => x.id === b.mall_id), full = isFull(b);
   return `<button type="button" class="vbiz2${i % 2 ? ' rev' : ''}${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
     <span class="vb-tx">${full && b.zelle_id || featured(b) ? `<span class="vtags">${full && b.zelle_id ? ZL_TAG : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</span>` : ''}
       <b class="vb-n">${esc(b.name)}</b>
-      ${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}
+      ${lvBadge(b)}${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}
       <small>${CAT[b.category] ? CAT[b.category].join(' ') : ''}${mall ? ' · ' + esc(mall.name) : ''}</small>
       <span class="vtags">${full ? '<span class="badge">🛵 Pide en la app</span>' : ''}${openBadge(b)}</span></span>
     <span class="vb-img">${b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" loading="lazy" decoding="async">` : logoIn(b)}</span></button>`;
@@ -464,7 +477,7 @@ function bizCard(b, i) {
 function listHTML() {
   const L = filtered();
   const feat = L.filter(featured), rest = L.filter(b => !featured(b));
-  rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || (Math.min(b.items_n, 5) - Math.min(a.items_n, 5)) || a.name.localeCompare(b.name));
+  rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || ((b.level || 0) - (a.level || 0)) || (Math.min(b.items_n, 5) - Math.min(a.items_n, 5)) || a.name.localeCompare(b.name));
   if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
   if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
   const top = feat.length ? feat : [];
@@ -544,7 +557,7 @@ function homeOpenHTML() {
   const now = new Date(), m = MOMENTS.find(x => now.getHours() < x[0]), food = all.filter(b => b.category === 'comida'), isF = !!m[3] && food.length > 1;
   // El orden rota cada hora para que todos los negocios tengan su turno; primero los que ya reciben pedidos
   const turn = b => (b.id * 7919 + now.getDate() * 131 + now.getHours() * 977) % 1009;
-  const L = (isF ? food : all).sort((a, b) => isFull(b) - isFull(a) || turn(a) - turn(b)).slice(0, 10);
+  const L = (isF ? food : all).sort((a, b) => isFull(b) - isFull(a) || (b.level || 0) - (a.level || 0) || turn(a) - turn(b)).slice(0, 10);
   return `<section class="hsec"><div class="hsec-h"><div><h3>${isF ? m[2] + ' ' + m[1] : 'Abierto a esta hora 🟢'}</h3><p class="mut small">${isF ? 'Comida abierta ahora en Machiques' : 'Negocios que te atienden ahora mismo'}</p></div><button type="button" class="btn3" data-a="vabre" data-v="${isF ? 'comida' : ''}">Ver todos</button></div>
     <div class="hops">${L.map(openCard).join('')}</div></section>`;
 }
@@ -629,7 +642,7 @@ function bizHTML() {
   let h = `<div class="vbhead">${b.cover_url ? `<img class="vcover2" src="${esc(b.cover_url)}" alt="">` : `<div class="vcover2 ph" aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</div>`}
     <button type="button" class="vback2" data-a="vback" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
     <div class="card vinfo"><div class="vtop"><span class="vlogo xl round">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2>
-      ${b.rating_count ? `<p class="small vb-r">${stars(b)} calificaciones</p>` : ''}
+      ${lvBadge(b)}${b.rating_count ? `<p class="small vb-r">${stars(b)} calificaciones</p>` : ''}
       <p class="mut small">${b.address ? '📍 ' + esc(b.address) : CAT[b.category] ? CAT[b.category].join(' ') : ''}${hrs ? ' · 🕒 ' + esc(hrs) : ''}</p>
       <p class="vtags">${openBadge(b)}${full ? b.delivery && b.lat != null ? '<span class="badge">🏍️ Delivery</span>' : '<span class="badge w">🏪 Solo retiro en tienda</span>' : ''}${full && b.zelle_id ? ZL_TAG : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</p></div></div>
     <div class="row">${b.phone ? `<a class="btn acc" href="${waLink(b.phone, `Hola, te escribo desde la Vitrina MachiGo.`)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}${b.lat != null ? '<button type="button" class="btn3 out" data-a="vride">🛵 Llévame</button>' : ''}</div></div></div>
@@ -1012,6 +1025,7 @@ function homeHTML() {
   if (isFull(b) && !st.asAdmin && !S.pushOn) h += `<div class="vpay hot"><b>🔕 No te estamos pudiendo avisar de los pedidos</b><p class="small">Si te compran con la app cerrada no te enteras, y el cliente cancela. Actívalas en este teléfono: es un toque.</p><button type="button" class="btn vbig" data-a="vpush">🔔 Activar notificaciones</button></div>`;
   if (b.status === 'activo' && !st.mProducts.some(p => p.available)) h += `<div class="vpay hot"><b>👀 Tu tienda está oculta en la Vitrina</b><p class="small">Todavía no tiene productos. Carga el primero y aparece al instante para todo Machiques.</p><label class="btn file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label></div>`;
   if (H) h += H.mineHTML();
+  h += levelHTML();
   if (todo.length) {
     h += `<div class="card vsteps"><div class="row between"><h3>Completa tu tienda</h3><b class="vst-n">${done} de ${S7.length}</b></div>
       <div class="prog"><i style="--p:${Math.round(done / S7.length * 100)}%"></i></div>
@@ -1229,7 +1243,7 @@ function adminHTML() {
     ${H ? H.adminHTML() : ''}
     ${adm ? aTestiHTML() : ''}
     <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
-    <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
+    <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${LV[b.level] ? LV[b.level].e + ' ' : ''}${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó días gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
       <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : b.status === 'activo' ? `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
