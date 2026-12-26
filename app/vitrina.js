@@ -59,6 +59,8 @@ const DAYS = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
 const MEDIA = 'business-media';
 const today = () => new Date().toLocaleDateString('en-CA');
 const isFull = b => !!b && b.status === 'activo' && b.plan === 'completo' && !!b.paid_until && b.paid_until >= today();
+// Las tiendas sin productos no salen en la Vitrina hasta que carguen el primero
+const shown = b => !b.is_mall && b.items_n !== 0;
 const daysLeft = d => Math.max(0, Math.round((new Date(d + 'T23:59:59') - Date.now()) / 864e5));
 const dfmt = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }) : '';
 const featured = b => !!b.featured_until && b.featured_until >= today();
@@ -442,7 +444,7 @@ ${gcOn() ? `
 /* ---------- Explorar ---------- */
 function filtered() {
   const q = norm(st.q).trim();
-  return st.list.filter(b => !b.is_mall
+  return st.list.filter(b => shown(b)
     && (!st.mall || b.mall_id === st.mall)
     && (!st.cat || b.category === st.cat)
     && (!st.openNow || isOpen(b) === true)
@@ -462,7 +464,7 @@ function bizCard(b, i) {
 function listHTML() {
   const L = filtered();
   const feat = L.filter(featured), rest = L.filter(b => !featured(b));
-  rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || a.name.localeCompare(b.name));
+  rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || (Math.min(b.items_n, 5) - Math.min(a.items_n, 5)) || a.name.localeCompare(b.name));
   if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
   if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
   const top = feat.length ? feat : [];
@@ -474,7 +476,7 @@ function listHTML() {
 function shopHTML() {
   const malls = st.list.filter(b => b.is_mall);
   const mall = st.mall && malls.find(m => m.id === st.mall);
-  const cats = Object.entries(CAT).filter(([k]) => k !== 'centro_comercial' && st.list.some(b => b.category === k && !b.is_mall));
+  const cats = Object.entries(CAT).filter(([k]) => k !== 'centro_comercial' && st.list.some(b => b.category === k && shown(b)));
   let h = '';
   if (mall) {
     h += `<button type="button" class="linkbtn" data-a="vmall" data-v="">← Toda la Vitrina</button>
@@ -530,7 +532,7 @@ async function loadPromos() {
 }
 // Portada de Inicio: lo que está abierto a esta hora (la comida primero, según el momento del día)
 const MOMENTS = [[5, '🌙', 'Abierto a esta hora', 0], [11, '🍳', 'Hora de desayunar', 1], [15, '🍽️', 'Hora de almorzar', 1], [18, '🧁', 'Algo para merendar', 1], [22, '🍔', '¿Qué cenamos hoy?', 1], [24, '🌙', 'Abierto a esta hora', 0]];
-const openCount = () => st.list.filter(b => !b.is_mall && isOpen(b) === true).length;
+const openCount = () => st.list.filter(b => shown(b) && isOpen(b) === true).length;
 function openCard(b) {
   const img = b.cover_url || b.logo_url;
   return `<button type="button" class="hop" data-a="vpromo" data-v="${b.id}|"><span class="hop-i${b.cover_url ? '' : ' lg'}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`}</span>
@@ -538,7 +540,7 @@ function openCard(b) {
 }
 function homeOpenHTML() {
   if (!st.loaded) return '<div class="hsk" aria-hidden="true"><i></i><i></i><i></i></div>';
-  const all = st.list.filter(b => !b.is_mall && isOpen(b) === true); if (!all.length) return '';
+  const all = st.list.filter(b => shown(b) && isOpen(b) === true); if (!all.length) return '';
   const now = new Date(), m = MOMENTS.find(x => now.getHours() < x[0]), food = all.filter(b => b.category === 'comida'), isF = !!m[3] && food.length > 1;
   // El orden rota cada hora para que todos los negocios tengan su turno; primero los que ya reciben pedidos
   const turn = b => (b.id * 7919 + now.getDate() * 131 + now.getHours() * 977) % 1009;
@@ -974,7 +976,7 @@ function mineInner() {
   else if (b.status === 'suspendido') banner = '<div class="card soft"><span class="badge x">Suspendido</span><p class="small">Tu negocio no aparece en la Vitrina. Escríbele a MachiGo.</p></div>';
   else if (full) banner = `<div class="card soft"><div class="row between"><div><span class="badge">Plan completo</span><p class="small">Activo hasta el ${dfmt(b.paid_until)} · quedan ${daysLeft(b.paid_until)} días.</p></div>
       <div class="row" style="flex:none;gap:8px"><span class="small">${b.closed_now ? 'Cerrado' : 'Abierto'}</span><button type="button" class="switch" role="switch" aria-checked="${!b.closed_now}" aria-label="Recibir pedidos ahora" data-a="vclosed"></button></div></div></div>`;
-  else banner = `<div class="card soft"><span class="badge w">Plan gratis</span><p class="small">Ya apareces en la Vitrina. Activa el plan completo para recibir pedidos con tu catálogo y delivery MachiGo.</p>
+  else banner = `<div class="card soft"><span class="badge w">Plan gratis</span><p class="small">${st.mProducts.some(p => p.available) ? 'Ya apareces en la Vitrina.' : 'Carga tu primer producto para aparecer en la Vitrina.'} Activa el plan completo para recibir pedidos con tu catálogo y delivery MachiGo.</p>
       ${!canTrial(b) ? `<button type="button" class="btn" data-a="vmtab" data-v="plan">Pagar ${fx(price)} al mes</button>` : `<button type="button" class="btn" data-a="vtrial">Activar mis ${trialD()} días gratis</button>`}</div>`;
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
   const tabs = st.asAdmin ? [['products', 'Catálogo'], ['info', 'Datos']] : [['home', 'Inicio'], ['orders', `Pedidos${nNew ? ` <b class="vnum">${nNew}</b>` : ''}`], ['products', 'Catálogo'], ['info', 'Mis datos'], ['plan', 'Plan']];
@@ -995,7 +997,7 @@ function bizSteps(b) {
   const hr = b.hours || {}, n = st.mProducts.length;
   return [
     { ok: !!b.logo_url, t: 'Sube tu logo', d: 'Así te reconocen en la Vitrina.', act: '<label class="btn3 file">📷 Subir logo<input type="file" accept="image/*" data-vup="logo"></label>' },
-    { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Solo necesitas una foto, el nombre y el precio.', act: '<button type="button" class="btn2" data-a="vpnew">➕ Agregar producto</button>' },
+    { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Elige las fotos juntas y ponle a cada una su nombre y precio.', act: '<label class="btn2 file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label><button type="button" class="btn3" data-a="vpnew">➕ Agregar uno solo</button>' },
     { ok: b.lat != null, t: 'Marca dónde está tu negocio', d: 'Sin esto no te pueden pedir delivery. Tócalo estando dentro del negocio.', act: '<button type="button" class="btn3" data-a="vinfogps">📍 Estoy en el negocio</button><button type="button" class="btn3" data-a="vmapbiz" data-v="info">🗺️ Marcar en el mapa</button>' },
     { ok: Array.isArray(hr.d) && hr.d.length > 0, t: 'Pon tu horario', d: 'Los clientes ven si estás abierto.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-hours">🕒 Poner horario</button>' },
     { ok: !!pmOf(b), t: 'Agrega tu Pago Móvil', d: 'Para que te paguen directo. MachiGo no cobra comisión.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-pay">📱 Agregar Pago Móvil</button>' },
@@ -1008,6 +1010,7 @@ function homeHTML() {
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length, nOpen = st.mOrders.filter(o => OPEN.includes(o.status)).length;
   let h = nNew ? `<button type="button" class="vnewo" data-a="vmtab" data-v="orders"><span aria-hidden="true">🛍️</span><span><b>Tienes ${nNew} pedido${nNew === 1 ? '' : 's'} nuevo${nNew === 1 ? '' : 's'}</b><small>Tócalo para aceptarlo</small></span><span aria-hidden="true">›</span></button>` : '';
   if (isFull(b) && !st.asAdmin && !S.pushOn) h += `<div class="vpay hot"><b>🔕 No te estamos pudiendo avisar de los pedidos</b><p class="small">Si te compran con la app cerrada no te enteras, y el cliente cancela. Actívalas en este teléfono: es un toque.</p><button type="button" class="btn vbig" data-a="vpush">🔔 Activar notificaciones</button></div>`;
+  if (b.status === 'activo' && !st.mProducts.some(p => p.available)) h += `<div class="vpay hot"><b>👀 Tu tienda está oculta en la Vitrina</b><p class="small">Todavía no tiene productos. Carga el primero y aparece al instante para todo Machiques.</p><label class="btn file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label></div>`;
   if (H) h += H.mineHTML();
   if (todo.length) {
     h += `<div class="card vsteps"><div class="row between"><h3>Completa tu tienda</h3><b class="vst-n">${done} de ${S7.length}</b></div>
@@ -1082,6 +1085,7 @@ function productsHTML() {
   const n = st.mProducts.length;
   return `${isFull(st.mine) ? '' : '<p class="note small">Tu catálogo se muestra a los clientes cuando el plan completo está activo.</p>'}
     <button type="button" class="btn vbig" data-a="vpnew">➕ Agregar producto</button>
+    <label class="btn2 file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label>
     ${n ? `<div class="row between"><p class="mut small">${n} producto${n === 1 ? '' : 's'} · toca uno para cambiarlo</p></div>` : `<div class="card soft"><p style="font-weight:600">Aún no tienes productos</p><p class="small">Toca <b>➕ Agregar producto</b>. Solo necesitas una foto, el nombre y el precio. Los clientes compran más cuando ven la foto.</p></div>`}
     ${n > 6 ? `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vpq" type="search" value="${esc(st.pq)}" placeholder="Buscar en mi catálogo" aria-label="Buscar en mi catálogo" autocomplete="off"></div>` : ''}
     <div class="vmgrid" id="vmgrid">${mGridHTML()}</div>`;
@@ -1186,9 +1190,13 @@ function aTestiHTML() {
 function aHealthHTML() {
   const x = st.aHealth; if (!x) return '';
   const msg = b => `Hola, te escribe MachiGo 👋 Tu tienda "${b.name}" ya recibe pedidos por la app, pero las notificaciones están apagadas y no te vas a enterar cuando te compren.\n\nActívalas en 1 minuto:\n1. Abre MachiGo y entra a Comprar → Mi negocio\n2. Toca "Activar notificaciones" y luego "Permitir"\n\nSi algo no te sale, escríbeme y te ayudo.`;
+  const empty = st.aBiz.filter(b => b.status === 'activo' && !b.is_mall && b.items_n === 0).sort((a, b) => a.name.localeCompare(b.name));
+  const msg2 = b => `Hola, te escribe MachiGo 👋 Tu tienda "${b.name}" todavía no tiene productos, así que por ahora no sale en la Vitrina.\n\nAhora es mucho más rápido cargarla:\n1. Entra a MachiGo → Comprar → Mi negocio\n2. Toca "Subir varias fotos a la vez" y elige hasta 10\n3. Ponle nombre y precio a cada una y toca Publicar\n\nApenas cargues el primero, tu tienda aparece para todos. Si quieres, mándame las fotos con los precios y te ayudo.`;
   return `<div class="card vhm"><h3>🧾 Salud de los pedidos</h3><p class="small">Últimos 30 días: <b>${x.ok} entregados de ${x.n}</b>.</p>
     ${x.nopush.length ? `<details class="vhd" ${st.aHd ? 'open' : ''}><summary><b>🔕 ${x.nopush.length} de ${x.full} tiendas sin notificaciones</b></summary><p class="mut small">No se enteran cuando les compran. Toca el botón y sale el mensaje escrito.</p>
       ${x.nopush.map(b => `<div class="vhm-i"><span class="vhm-x"><b>${esc(b.name)}</b></span>${b.phone ? `<a class="btn3" href="${waLink(b.phone, msg(b))}" target="_blank" rel="noopener">WhatsApp</a>` : '<small class="mut">Sin teléfono</small>'}</div>`).join('')}</details>` : '<p class="ok small">✅ Todas las tiendas tienen las notificaciones activadas.</p>'}
+    ${empty.length ? `<details class="vhd"><summary><b>📦 ${empty.length} tiendas ocultas por no tener productos</b></summary><p class="mut small">Aparecen solas en la Vitrina cuando carguen el primero. También puedes cargarles tú el catálogo desde la lista de abajo.</p>
+      ${empty.map(b => `<div class="vhm-i"><span class="vhm-x"><b>${esc(b.name)}</b></span>${b.phone ? `<a class="btn3" href="${waLink(b.phone, msg2(b))}" target="_blank" rel="noopener">WhatsApp</a>` : '<small class="mut">Sin teléfono</small>'}</div>`).join('')}</details>` : ''}
     ${x.lost.length ? `<details class="vhd"><summary><b>Pedidos que no llegaron (${x.lost.length})</b></summary>${x.lost.map(o => `<p class="small">#${o.id} · <b>${esc(o.name)}</b> · ${o.status} a los ${o.mins < 60 ? o.mins + ' min' : Math.round(o.mins / 60) + ' h'}<br><span class="mut">${o.why ? esc(o.why) : o.drv ? 'Había conductor, pero la tienda no confirmó' : 'Sin motivo'}</span></p>`).join('')}</details>` : ''}</div>`;
 }
 function aEditHTML(b, malls) {
@@ -1268,6 +1276,42 @@ async function upMedia(file, max, square, prefix, bizId) {
   if (error) throw error;
   return sb.storage.from(MEDIA).getPublicUrl(path).data.publicUrl;
 }
+// Carga rápida: varias fotos a la vez, cada una con su nombre y precio
+function quickAdd(files) {
+  const b = st.mine, all = [...files].filter(f => /^image\//.test(f.type)), L = all.slice(0, 10).map((f, i) => ({ f, i, url: URL.createObjectURL(f) }));
+  if (!b || !L.length) { toast('Elige fotos de tus productos.', 'err'); return; }
+  if (all.length > 10) toast('Vamos de 10 en 10: tomamos las primeras 10 fotos.');
+  const ov = document.createElement('div'); let busy = false, ok = 0;
+  ov.className = 'vpov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Carga rápida');
+  ov.innerHTML = `<form class="vpov-box vqk" novalidate><div class="vqk-h"><div><h2>Carga rápida</h2><p class="mut small">Ponle nombre y precio a cada foto.</p></div><button type="button" class="vqk-x" data-q="x" aria-label="Cerrar">✕</button></div>
+    ${L.map(x => `<div class="vqk-i" data-i="${x.i}"><img src="${x.url}" alt="Foto ${x.i + 1}"><div><input name="n${x.i}" maxlength="80" placeholder="Nombre" aria-label="Nombre de la foto ${x.i + 1}" autocomplete="off"><span class="vprin"><b aria-hidden="true">$</b><input name="p${x.i}" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" aria-label="Precio de la foto ${x.i + 1} en dólares"></span></div><button type="button" class="vqk-r" data-q="r" aria-label="Quitar la foto ${x.i + 1}">✕</button></div>`).join('')}
+    <button class="btn">Publicar ${L.length === 1 ? 'producto' : L.length + ' productos'}</button><p class="mut small">Precios en dólares. Después puedes agregarles descripción, sección u oferta.</p></form>`;
+  document.body.appendChild(ov);
+  const rows = () => [...ov.querySelectorAll('.vqk-i')], btn = ov.querySelector('.btn');
+  const label = () => { const n = rows().length; btn.textContent = 'Publicar ' + (n === 1 ? 'producto' : n + ' productos'); };
+  const done = async () => { L.forEach(x => URL.revokeObjectURL(x.url)); ov.remove(); document.removeEventListener('keydown', key); if (ok) { await loadMineTab(); rr(); } };
+  const ask = () => { if (busy) return; if (rows().some(e => e.querySelector('input').value.trim()) && !window.confirm('¿Salir sin publicar lo que falta?')) return; done(); };
+  const key = e => { if (e.key === 'Escape') ask(); }; document.addEventListener('keydown', key);
+  ov.addEventListener('click', e => { const q = e.target.closest('[data-q]'); if (e.target === ov || (q && q.dataset.q === 'x')) ask(); else if (q && !busy) { q.closest('.vqk-i').remove(); if (rows().length) label(); else done(); } });
+  ov.addEventListener('input', e => e.target.classList.remove('err'));
+  ov.addEventListener('submit', async e => {
+    e.preventDefault(); e.stopPropagation(); if (busy) return;
+    const J = rows().map(el => { const x = L[+el.dataset.i], [n, p] = el.querySelectorAll('input'), pr = Number(String(p.value).replace(',', '.')); const bn = n.value.trim().length < 2, bp = !(pr > 0 && pr <= 100000); n.classList.toggle('err', bn); p.classList.toggle('err', bp); return { el, x, name: n.value.trim(), price: Math.round(pr * 100) / 100, bad: bn ? n : bp ? p : null }; });
+    const bad = J.find(j => j.bad); if (bad) { toast('Falta el nombre o el precio en una foto. Si no la quieres, quítala con la ✕.', 'err'); bad.bad.focus(); return; }
+    busy = true; btn.disabled = true; let fail = null; const base = st.mProducts.length, total = J.length, n0 = ok;
+    for (const [i, j] of J.entries()) {
+      btn.textContent = `Subiendo ${i + 1} de ${total}…`; let u = null;
+      try {
+        u = await upMedia(j.x.f, 900, true, 'p' + j.x.i, b.id);
+        const { error } = await sb.from('products').insert({ business_id: b.id, name: j.name, price: j.price, photo_url: u, available: true, media: [], sort: base + i });
+        if (error) throw error; ok++; j.el.remove();
+      } catch (err) { if (u) rmMedia(u); fail = err; j.el.classList.add('bad'); }
+    }
+    busy = false; btn.disabled = false;
+    if (fail) { label(); toastErr(fail); if (ok > n0) toast(`Se publicaron ${ok - n0}. Quedaron ${rows().length} por subir: toca Publicar otra vez.`); return; }
+    sfx('ok'); toast(ok === 1 ? '¡Producto publicado!' : `¡${ok} productos publicados!`, 'ok'); await done();
+  });
+}
 const rmMedia = url => { const p = pathOf(url); if (p) sb.storage.from(MEDIA).remove([p]); };
 
 function addToCart(id, d) {
@@ -1301,6 +1345,7 @@ panel.addEventListener('input', e => {
 panel.addEventListener('change', async e => {
   if (S.view !== 'v' && S.view !== 'a') return;
   const el = e.target;
+  if (el.dataset.vquick) { const fs = [...(el.files || [])]; el.value = ''; if (fs.length) quickAdd(fs); return; }
   if (el.dataset.vhis) { const file = el.files && el.files[0]; el.value = ''; if (H && file) H.pick(file); return; }
   if (el.dataset.vproof) {
     const id = +el.dataset.vproof, file = el.files && el.files[0]; el.value = ''; if (!file) return;

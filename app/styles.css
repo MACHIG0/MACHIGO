@@ -1532,3 +1532,15 @@ body.enlock{overflow:hidden}
 .vhd summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 .vhd p .mut{font-size:13px}.vhd .vhm-i{padding:6px 0}.vhd .btn3{flex:none;width:auto}
 .vorder>.row>.badge{flex:none}
+
+/* Carga rápida de productos */
+.vqk{padding:16px 16px calc(20px + env(safe-area-inset-bottom));gap:12px}
+.vqk-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.vqk-h h2,.vqk-h p{margin:0}
+.vqk-x,.vqk-r{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--soft);color:var(--ink);font-size:16px;cursor:pointer}
+.vqk-i{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:16px}
+.vqk-i.bad{border-color:var(--bad)}
+.vqk-i img{flex:none;width:84px;height:84px;border-radius:12px;object-fit:cover}
+.vqk-i>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.vqk-i input.err{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-soft)}
+.vqk-r{background:none;color:var(--mut)}
+.vqk>*{flex-shrink:0}.vqk .vprin input{font-size:18px;min-height:46px}.vqk .vprin b{font-size:20px}
