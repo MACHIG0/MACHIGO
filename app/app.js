@@ -2652,11 +2652,11 @@ function aHTML() {
   } else if (S.aTab === 'fares') {
     const s = S.settings || {};
     h += `<form id="ffare" class="card"><h2>Tarifas</h2>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
-      <div class="grid3"><label>Base $<input name="${f.vehicle_type}_base" type="number" step="0.05" min="0" value="${f.base}"></label>
-      <label>Por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.05" min="0" value="${f.per_km}"></label>
-      <label>Mínimo $<input name="${f.vehicle_type}_minimum" type="number" step="0.05" min="0" value="${f.minimum}"></label></div>
+      <div class="grid3"><label>Base $<input name="${f.vehicle_type}_base" type="number" step="0.01" min="0" value="${f.base}"></label>
+      <label>Por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.01" min="0" value="${f.per_km}"></label>
+      <label>Mínimo $<input name="${f.vehicle_type}_minimum" type="number" step="0.01" min="0" value="${f.minimum}"></label></div>
       <div class="grid2"><label>Viaje largo desde (km)<input name="${f.vehicle_type}_far_km" type="number" step="0.5" min="0" placeholder="No aplica" value="${f.far_km ?? ''}"></label>
-      <label>Por km después $<input name="${f.vehicle_type}_far_per_km" type="number" step="0.05" min="0" placeholder="No aplica" value="${f.far_per_km ?? ''}"></label></div>`).join('')}
+      <label>Por km después $<input name="${f.vehicle_type}_far_per_km" type="number" step="0.01" min="0" placeholder="No aplica" value="${f.far_per_km ?? ''}"></label></div>`).join('')}
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión MachiGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
       <p style="font-weight:700">Uniforme oficial MachiGo</p>
