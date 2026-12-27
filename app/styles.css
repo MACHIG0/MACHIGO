@@ -2012,3 +2012,4 @@ details.ndg{display:block;padding:0}details.ndg summary{list-style:none;display:
 @keyframes vfsp{from{transform:scale(0)}}@keyframes vfsg{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 60%,transparent)}70%,to{box-shadow:0 0 0 12px transparent}}
 .vhm-x small{display:block;color:var(--mut)}
 @media (prefers-reduced-motion:reduce){.vfs i{animation:none!important}}
+.vlista.zcb{background:linear-gradient(120deg,#17324D,#0B1F33)}.vlista+.vlista{margin-top:0}

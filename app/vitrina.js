@@ -1034,7 +1034,7 @@ function bizSteps(b) {
   const hr = b.hours || {}, n = st.mProducts.length;
   return [
     { ok: !!b.logo_url, t: 'Sube tu logo', d: 'Así te reconocen en la Vitrina.', act: '<label class="btn3 file">📷 Subir logo<input type="file" accept="image/*" data-vup="logo"></label>' },
-    { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Pega tu lista de precios y se cargan todos juntos.', act: '<button type="button" class="vlista" data-a="vlista"><span aria-hidden="true">📋</span><span><b>Pega tu lista</b><small>Todos tus productos de una vez</small></span><span aria-hidden="true">›</span></button><label class="btn2 file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label><button type="button" class="btn3" data-a="vpnew">➕ Agregar uno solo</button>' },
+    { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Escanea sus códigos o pega tu lista de precios.', act: '<button type="button" class="vlista zcb" data-a="vscan"><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3B2A00" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg></span><span><b>Escanea el código</b><small>La cámara llena el nombre por ti</small></span><span aria-hidden="true">›</span></button><button type="button" class="vlista" data-a="vlista"><span aria-hidden="true">📋</span><span><b>Pega tu lista</b><small>Todos tus productos de una vez</small></span><span aria-hidden="true">›</span></button><label class="btn2 file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label><button type="button" class="btn3" data-a="vpnew">➕ Agregar uno solo</button>' },
     { ok: b.lat != null, t: 'Marca dónde está tu negocio', d: 'Sin esto no te pueden pedir delivery. Tócalo estando dentro del negocio.', act: '<button type="button" class="btn3" data-a="vinfogps">📍 Estoy en el negocio</button><button type="button" class="btn3" data-a="vmapbiz" data-v="info">🗺️ Marcar en el mapa</button>' },
     { ok: Array.isArray(hr.d) && hr.d.length > 0, t: 'Pon tu horario', d: 'Los clientes ven si estás abierto.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-hours">🕒 Poner horario</button>' },
     { ok: !!pmOf(b), t: 'Agrega tu Pago Móvil', d: 'Para que te paguen directo. MachiGo no cobra comisión.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-pay">📱 Agregar Pago Móvil</button>' },
@@ -1123,6 +1123,7 @@ function productsHTML() {
   if (st.editP) return prodFormHTML();
   const n = st.mProducts.length;
   return `${isFull(st.mine) ? '' : `<p class="note small">${st.mine.status === 'pendiente' ? 'Tu catálogo se muestra cuando MachiGo apruebe tu negocio.' : 'Tu catálogo se muestra a los clientes cuando tu plan está activo.'}</p>`}
+    <button type="button" class="vlista zcb" data-a="vscan"><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3B2A00" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg></span><span><b>Escanea el código</b><small>La cámara llena el nombre por ti</small></span><span aria-hidden="true">›</span></button>
     <button type="button" class="vlista" data-a="vlista"><span aria-hidden="true">📋</span><span><b>Pega tu lista</b><small>Todos tus productos de una vez</small></span><span aria-hidden="true">›</span></button>
     <button type="button" class="btn2" data-a="vpnew">➕ Agregar uno solo</button>
     <label class="btn2 file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label>
@@ -1360,15 +1361,31 @@ const lpLoad = () => lpP || (lpP = new Promise((ok, no) => {
 }));
 async function openLista(btn) {
   const b = st.mine; if (!b || document.querySelector('.lp-ov')) return; if (btn) btn.disabled = true;
-  try { await lpLoad(); window.MGLP({ app: 'MachiGo', pre: 'mg_', sb, b, have: [...st.mProducts], rate: rate(), esc, fx, bsf, norm, toast, toastErr, sfx, up: (f, p) => upMedia(f, 900, true, p, b.id), rm: u => rmMedia(u), done: async () => { await loadMineTab(); rr(); } }); }
+  try { await lpLoad(); listaUI(); }
   catch (e) { toastErr(e); }
   if (btn) btn.disabled = false;
+}
+function listaUI(items) {
+  const b = st.mine;
+  window.MGLP({ items, app: 'MachiGo', pre: 'mg_', sb, b, have: [...st.mProducts], rate: rate(), esc, fx, bsf, norm, toast, toastErr, sfx, up: (f, p) => upMedia(f, 900, true, p, b.id), rm: u => rmMedia(u), done: async () => { await loadMineTab(); rr(); } });
 }
 // Foto directa desde el catálogo, sin abrir el producto
 async function prodFoto(id, f, box) {
   const p = st.mProducts.find(x => String(x.id) === id); if (!p || !box || box.classList.contains('up')) return; box.classList.add('up'); let u = null;
   try { u = await upMedia(f, 900, true, 'p' + id.slice(0, 6)); const { error } = await sb.from('products').update({ photo_url: u }).eq('id', p.id); if (error) throw error; p.photo_url = u; sfx('ok'); toast('Foto guardada.', 'ok'); rr(); }
   catch (e) { if (u) rmMedia(u); toastErr(e); box.classList.remove('up'); }
+}
+// «Escanea tus productos»: código de barras con la cámara; revisión y fotos las pone la misma pantalla de la lista
+let scP = null;
+const scLoad = () => scP || (scP = new Promise((ok, no) => {
+  const c = document.createElement('link'), j = document.createElement('script'); c.rel = 'stylesheet'; c.href = 'escaner.css'; j.src = 'escaner.js'; let n = 0;
+  const done = () => { if (++n === 2) ok(); }, bad = () => { scP = null; c.remove(); j.remove(); no(new Error('No se pudo abrir. Revisa tu conexión e intenta otra vez.')); };
+  c.onload = j.onload = done; c.onerror = j.onerror = bad; document.head.append(c, j);
+}));
+async function openScan(btn) {
+  const b = st.mine; if (!b || document.querySelector('.vpov')) return; if (btn) btn.disabled = true;
+  try { await Promise.all([scLoad(), lpLoad()]); window.MGSC({ app: 'MachiGo', sb, b, have: st.mProducts, esc, fx, toast, buzz, next: I => listaUI(I) }); } catch (e) { toastErr(e); }
+  if (btn) btn.disabled = false;
 }
 const rmMedia = url => { const p = pathOf(url); if (p) sb.storage.from(MEDIA).remove([p]); };
 
@@ -1721,6 +1738,7 @@ panel.addEventListener('click', async e => {
     if (navigator.share) { try { await navigator.share({ title: x.name, text, url }); } catch (err) { /* lo cerró */ } }
     else { try { await navigator.clipboard.writeText(text + ' ' + url); toast('Enlace copiado. Pégalo en tus estados y grupos.', 'ok'); } catch (err) { window.open(waLink('', text + ' ' + url), '_blank'); } }
   }
+  else if (a === 'vscan') openScan(b);
   else if (a === 'vlista') openLista(b);
   else if (a === 'vptog') {
     const p = st.mProducts.find(x => x.id === +v);
