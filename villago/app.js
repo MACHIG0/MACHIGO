@@ -707,8 +707,8 @@ async function loadDShops() {
 // Navegar en la carrera: primero a buscar al pasajero (o el pedido) y, cuando ya va con él, al destino
 function tripNav(t) {
   const env = isEnv(t), go = t.status === 'en_viaje', n = first((S.dPass || {}).full_name) || 'el pasajero';
-  return go ? { lat: t.dest_lat, lng: t.dest_lng, trip: t.id, ico: env ? '📦' : '🏁', name: t.dest_label || (env ? 'Punto de entrega' : 'Destino'), intro: env ? 'Vamos a entregar el pedido' : 'Vamos al destino', fin: env ? 'Llegaste al punto de entrega' : 'Llegaste al destino', a: env ? 'al punto de entrega' : 'al destino' }
-    : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, ico: env ? '📦' : '🙋', img: env ? '' : (S.dPass || {}).avatar_url, name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
+  return go ? { lat: t.dest_lat, lng: t.dest_lng, trip: t.id, k: env ? 'entrega' : 'destino', ico: env ? '📦' : '🏁', name: t.dest_label || (env ? 'Punto de entrega' : 'Destino'), intro: env ? 'Vamos a entregar el pedido' : 'Vamos al destino', fin: env ? 'Llegaste al punto de entrega' : 'Llegaste al destino', a: env ? 'al punto de entrega' : 'al destino' }
+    : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, k: env ? 'recoger' : 'pasajero', ico: env ? '📦' : '🙋', img: env ? '' : (S.dPass || {}).avatar_url, name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
 }
 const navLbl = t => `Cómo llegar ${t.status === 'en_viaje' ? (isEnv(t) ? 'a la entrega' : 'al destino') : isEnv(t) ? 'al pedido' : 'al pasajero'}`;
 const navOk = () => { if (!NAV.trip()) return drvIdle(); const t = S.dTrip; return S.view === 'd' && !!t && t.id === NAV.trip() && t.status !== 'llego' && NAV.at(tripNav(t)); };

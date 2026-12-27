@@ -78,19 +78,54 @@ function mark(n) {
 let vz = null;
 const pickV = () => { try { const v = speechSynthesis.getVoices(); vz = ['es-VE', 'es-CO', 'es-MX', 'es-US', 'es-419'].map(c => v.find(x => x.lang.replace('_', '-') === c)).find(Boolean) || v.find(x => /^es/i.test(x.lang)) || null; } catch (e) { /* sin voz */ } };
 try { if ('speechSynthesis' in window) { pickV(); speechSynthesis.addEventListener('voiceschanged', pickV); } } catch (e) { /* sin voz */ }
-function say(t) {
-  if (mute() || !('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/\s*\([^)]*\)/g, '')); if (vz) u.voice = vz; u.lang = vz ? vz.lang : 'es-ES'; speechSynthesis.speak(u); } catch (e) { /* sin voz */ }
+// Voz grabada (Puck): un solo archivo con todas las frases, [inicio, duración] en segundos. Si no carga, habla la voz del teléfono.
+const CL = {d50:[0.2,1.232],d100:[1.682,0.902],d150:[2.834,1.32],d200:[4.405,1.034],d250:[5.689,1.372],d300:[7.311,1.015],d400:[8.576,1.091],d500:[9.917,0.998],d600:[11.165,1.052],d700:[12.467,1.13],d800:[13.847,1.062],d900:[15.158,1.019],d1000:[16.427,0.722],d1500:[17.399,1.037],d2000:[18.686,0.949],d3000:[19.886,0.916],d4000:[21.052,1.036],d5000:[22.338,1.08],left:[23.668,1.004],right:[24.921,0.897],sleft:[26.068,1.189],sright:[27.507,1.075],xleft:[28.832,1.404],xright:[30.486,1.277],uturn:[32.013,0.852],derecho:[33.114,0.665],redoma:[34.029,0.91],r1:[35.19,1.859],r2:[37.298,1.675],r3:[39.224,1.867],r4:[41.34,1.746],buscando:[43.336,1.095],otra:[44.681,1.059],nueva:[45.99,0.618],'v-destino':[46.858,0.862],'v-pasajero':[47.97,1.171],'v-tienda':[49.391,0.69],'v-recoger':[50.332,1.071],'v-entrega':[51.653,1.159],'a-destino':[53.061,0.941],'a-pasajero':[54.252,1.202],'a-tienda':[55.704,0.756],'a-recoger':[56.71,1.132],'a-entrega':[58.091,1.149],'f-destino':[59.49,0.971],'f-pasajero':[60.712,1.304],'f-tienda':[62.266,0.839],'f-recoger':[63.355,1.242],'f-entrega':[64.847,1.146],activada:[66.243,0.766]};
+const DK = Object.keys(CL).filter(k => /^d\d/.test(k)).map(k => +k.slice(1));
+const dKey = m => m < 35 || m > 5500 ? null : 'd' + DK.reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a);
+let ac = null, raw = null, buf = null, vid = 0, srcs = [];
+const ases = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) { /* solo iPhone nuevo */ } };
+const grab = () => raw || (raw = fetch('voz-gps.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(() => { raw = null; return null; }));
+async function clips() {
+  if (buf) return buf;
+  const b = await grab(); if (!b) return null;
+  try { return buf = await new Promise((ok, no) => { const p = ac.decodeAudioData(b.slice(0), ok, no); if (p && p.catch) p.catch(no); }); } catch (e) { return null; }
+}
+const late = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+function hush() { vid++; srcs.forEach(s => { try { s.onended = null; s.stop(); } catch (e) { /* ya terminó */ } }); srcs = []; try { speechSynthesis.cancel(); } catch (e) { /* sin voz */ } }
+function phone(t) {
+  if (!('speechSynthesis' in window)) return;
+  try { const u = new SpeechSynthesisUtterance(t.replace(/\s*\([^)]*\)/g, '')); if (vz) u.voice = vz; u.lang = vz ? vz.lang : 'es-ES'; speechSynthesis.speak(u); } catch (e) { /* sin voz */ }
+}
+async function say(t, keys) {
+  if (mute()) return;
+  hush(); const id = vid;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!ac && AC) ac = new AC();
+    if (ac && keys) {
+      ases('playback'); // se oye aunque el iPhone esté en silencio
+      const go = ac.state === 'running' ? null : ac.resume();
+      const b = await late(clips(), 4000); if (go) await late(go, 800);
+      if (id !== vid) return;
+      if (b && ac.state === 'running') {
+        let at = ac.currentTime + 0.05;
+        srcs = keys.filter(k => CL[k]).map(k => { const [o, d] = CL[k], s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(at, Math.max(0, o - 0.03), d + 0.1); at += d + 0.12; return s; });
+        if (srcs.length) { srcs[srcs.length - 1].onended = () => { if (id === vid) ases('auto'); }; return; }
+      }
+    }
+  } catch (e) { /* habla el teléfono */ }
+  if (id === vid) { ases('auto'); phone(t); }
 }
 
 /* ---------- Instrucciones ---------- */
 const TURN = { left: 'Cruza a la izquierda', right: 'Cruza a la derecha', 'slight left': 'Toma un poco a la izquierda', 'slight right': 'Toma un poco a la derecha', 'sharp left': 'Cruza cerrado a la izquierda', 'sharp right': 'Cruza cerrado a la derecha', straight: 'Sigue derecho', uturn: 'Da la vuelta en U' };
+const TKEY = { left: 'left', right: 'right', 'slight left': 'sleft', 'slight right': 'sright', 'sharp left': 'xleft', 'sharp right': 'xright', uturn: 'uturn' };
+const kd = () => N.x.k || 'tienda'; // a dónde va: tienda, pasajero, destino, recoger o entrega
 const ORD = ['', 'primera', 'segunda', 'tercera', 'cuarta', 'quinta', 'sexta'];
 function mkStep(s, at) {
   const m = s.maneuver || {}, t = m.type, w = m.modifier || 'straight', r = /roundabout|rotary/.test(t || '');
   if (t === 'arrive' || t === 'depart' || /^exit r/.test(t || '')) return null;
   if (!r && w === 'straight') return null; // seguir derecho no se avisa
-  return { at, ic: r ? 'redoma' : w, tx: r ? (ORD[m.exit] ? `En la redoma, toma la ${ORD[m.exit]} salida` : 'Entra en la redoma') : TURN[w] || TURN.straight, st: s.name || '' };
+  return { at, ic: r ? 'redoma' : w, tx: r ? (ORD[m.exit] ? `En la redoma, toma la ${ORD[m.exit]} salida` : 'Entra en la redoma') : TURN[w] || TURN.straight, st: s.name || '', k: r ? (m.exit > 0 && m.exit < 5 ? 'r' + m.exit : 'redoma') : TKEY[w] || 'derecho' };
 }
 const svg = d => `<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const flip = d => `<g transform="translate(24 0) scale(-1 1)">${d}</g>`;
@@ -124,7 +159,7 @@ async function route(again) {
   const f = acc ? N.len / acc : 1; N.steps.forEach(s => { s.at *= f; });
   N.sec = r.duration * 1.15;
   if (!again) { map().fitBounds(L.latLngBounds([S.me, ...N.pts]), { padding: [60, 130], maxZoom: 17, animate: false }); draw(); setTimeout(() => { if (N.on && N.id === id && N.follow) { if (calm()) center(true); else { map().flyTo(shown || S.me, 18, { duration: 1.5 }); setTimeout(() => { if (N.on && N.id === id) { N.zoomed = true; if (N.follow) center(false); } }, 1600); } } }, Math.max(0, introEnd - Date.now()) + 1900); } else flow(5000);
-  const n = N.steps[0]; say(`${again ? 'Nueva ruta. ' : `${N.x.intro || `Vamos a ${N.name}`}. `}${n ? `En ${dSay(n.at)}, ${low(n)}` : 'Sigue derecho'}.`);
+  const n = N.steps[0]; say(`${again ? 'Nueva ruta. ' : `${N.x.intro || `Vamos a ${N.name}`}. `}${n ? `En ${dSay(n.at)}, ${low(n)}` : 'Sigue derecho'}.`, [again ? 'nueva' : 'v-' + kd(), ...(n && n.at <= 5500 ? [dKey(n.at), n.k] : ['derecho'])]);
   if (n && n.at < 260) N.said[n.at + 'a'] = 1;
   tick();
 }
@@ -174,21 +209,21 @@ function tick(acc) {
       N.off = 0; N.d = p.d; show = p.q; N.brg = bearing(N.pts[p.i], N.pts[p.i + 1]);
       rest = N.pts.slice(p.i + 1);
     } else if (p.off > Math.max(50, (acc || 0) * 1.3)) {
-      if (++N.off >= 2 && !N.done && Date.now() - N.at > 8000) { say('Buscando otra ruta.'); route(true); }
+      if (++N.off >= 2 && !N.done && Date.now() - N.at > 8000) { say('Buscando otra ruta.', ['otra']); route(true); }
     }
   } else if (N.err && !N.busy && Date.now() - N.at > 15000) route(true);
   if (!me) { shown = show; me = L.marker(show, { keyboard: false, interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [64, 64], iconAnchor: [32, 32], html: `<div class="nv-me"><i></i><i></i><div class="nv-top3"><u></u>${veh(TOPV)}</div></div>` }) }).addTo(map()); }
   goal = show; glide(show, rest);
   ang += ((N.brg - ang) % 360 + 540) % 360 - 180; const el = me.getElement(), a = el && el.querySelector('.nv-top3'); if (a) a.style.transform = `rotate(${ang}deg)`;
   const left = N.len - N.d;
-  if (!N.done && (real < 35 || (N.pts.length > 1 && !N.err && left < 20 && real < 120))) { N.done = true; confetti(); const fe = flag && flag.getElement(); if (fe) fe.firstChild.classList.add('ok'); say(`${N.x.fin || `Llegaste a ${N.name}`}.`); try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* sin vibración */ } }
+  if (!N.done && (real < 35 || (N.pts.length > 1 && !N.err && left < 20 && real < 120))) { N.done = true; confetti(); const fe = flag && flag.getElement(); if (fe) fe.firstChild.classList.add('ok'); say(`${N.x.fin || `Llegaste a ${N.name}`}.`, ['f-' + kd()]); try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* sin vibración */ } }
   if (!N.done) {
     const n = next();
     if (n && !N.err) {
       const m = n.at - N.d, k = n.at;
-      if (m <= 60 && !N.said[k + 'b']) { N.said[k + 'b'] = N.said[k + 'a'] = 1; say(`${n.tx}${n.st ? ` en ${n.st}` : ''}.`); }
-      else if (m <= 260 && m > 60 && !N.said[k + 'a']) { N.said[k + 'a'] = 1; say(`En ${dSay(m)}, ${low(n)}.`); }
-    } else if (!n && !N.err && left < 220 && left > 50 && !N.said.fin) { N.said.fin = 1; say(`En ${dSay(left)} llegas ${N.x.a || `a ${N.name}`}.`); }
+      if (m <= 60 && !N.said[k + 'b']) { N.said[k + 'b'] = N.said[k + 'a'] = 1; say(`${n.tx}${n.st ? ` en ${n.st}` : ''}.`, [n.k]); }
+      else if (m <= 260 && m > 60 && !N.said[k + 'a']) { N.said[k + 'a'] = 1; say(`En ${dSay(m)}, ${low(n)}.`, [dKey(m), n.k]); }
+    } else if (!n && !N.err && left < 220 && left > 50 && !N.said.fin) { N.said.fin = 1; say(`En ${dSay(left)} llegas ${N.x.a || `a ${N.name}`}.`, [dKey(left), 'a-' + kd()]); }
   }
   if (N.follow && N.zoomed) center(false);
   paint();
@@ -237,14 +272,14 @@ box.addEventListener('click', e => {
   if (v === 'x') stop();
   else if (v === 's') { b.disabled = true; M.go(); setTimeout(() => { if (bot) bot._h = ''; paint(); }, 2500); }
   else if (v === 'c') { N.follow = true; center(true); paint(); }
-  else if (v === 'v') { try { localStorage.setItem(LSV, mute() ? '1' : '0'); } catch (e2) { /* sin cambio */ } if (mute()) { try { speechSynthesis.cancel(); } catch (e2) { /* sin voz */ } } else say('Voz activada.'); paint(); }
+  else if (v === 'v') { try { localStorage.setItem(LSV, mute() ? '1' : '0'); } catch (e2) { /* sin cambio */ } if (mute()) hush(); else say('Voz activada.', ['activada']); paint(); }
 });
 function start(x) {
   if (N.on) stop(true);
   if (!map()) return;
   Object.assign(N, { on: true, id: N.id + 1, to: [x.lat, x.lng], x, name: x.name, steps: [], pts: [], cum: [], len: 0, sec: 0, d: 0, follow: true, zoomed: false, busy: false, off: 0, at: 0, said: {}, done: false, err: false, brg: 0, gps: '' });
   shown = goal = null; ang = 0; turnK = '';
-  say('Buscando la mejor ruta.'); // el toque del botón habilita la voz en iPhone
+  say('Buscando la mejor ruta.', ['buscando']); // el toque del botón habilita la voz en iPhone
   map().closePopup(); M.clear(); box.classList.add('nav'); document.body.classList.add('navon');
   top = document.createElement('div'); top.className = 'nv-top'; top.setAttribute('role', 'status'); bot = document.createElement('div'); bot.className = 'nv-bot'; bot.innerHTML = `<div class="nv-tr" aria-hidden="true"><i></i><span>${veh(SIDE)}</span><em>${x.ico || '🏪'}</em></div><div></div>`; box.append(top, bot);
   layer = L.layerGroup().addTo(map());
@@ -264,7 +299,7 @@ function start(x) {
 function stop(quiet) {
   if (!N.on) return;
   N.on = false; N.id++; cancelAnimationFrame(raf); clearTimeout(flowT); if (intro) intro.remove(); intro = null; box.querySelectorAll('.nv-cf').forEach(e => e.remove()); if (N.watch != null) navigator.geolocation.clearWatch(N.watch); N.watch = null;
-  try { speechSynthesis.cancel(); } catch (e) { /* sin voz */ }
+  hush(); ases('auto');
   const m = map(); if (m) { m.off('dragstart', onDrag); for (const x of [layer, me, flag, turnM]) if (x) m.removeLayer(x); }
   layer = me = flag = lineA = lineB = lineC = turnM = shown = goal = null; if (top) top.remove(); if (bot) bot.remove(); top = bot = null;
   if (m) M.clear();
