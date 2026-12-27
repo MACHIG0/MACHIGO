@@ -913,11 +913,12 @@ function locate() {
 
 /* ================= Pantalla de carga ================= */
 const bootAt = performance.now();
-{ const m = $('#spmsg'); if (m && new Date().getMonth() === 11) m.textContent = '¡Feliz Navidad, Machiques!'; }
+// La animación se ve completa la primera vez del día; después la app abre más rápido
+const splashMs = (() => { try { const d = new Date().toDateString(), k = localStorage.getItem('mg_ent') === d; localStorage.setItem('mg_ent', d); return k ? 1300 : 2700; } catch (e) { return 1300; } })();
 function hideSplash() {
   const sp = $('#splash'); if (!sp || sp.dataset.out) return;
   sp.dataset.out = '1';
-  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 650); }, Math.max(0, 1100 - (performance.now() - bootAt)));
+  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 850); }, Math.max(0, splashMs - (performance.now() - bootAt)));
 }
 
 /* ================= Sesión ================= */
