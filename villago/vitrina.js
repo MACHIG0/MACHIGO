@@ -1541,7 +1541,7 @@ async function scanQR() {
 }
 
 return {
-  html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
+  isOpen, html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },
   cartN: () => Object.values(cart.items || {}).reduce((s, n) => s + (+n || 0), 0),

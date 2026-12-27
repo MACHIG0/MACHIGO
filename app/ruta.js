@@ -25,9 +25,17 @@ const TOPV = {
 };
 const veh = o => carro() ? o.carro : o.moto;
 // Tarjeta animada que abre el navegador (en la carrera aceptada)
-const hero = (t, a) => `<button type="button" class="nv-hero" data-a="${a}"><span class="nv-sc" aria-hidden="true"><i class="nv-sun"></i><i class="nv-h1"></i><i class="nv-h2"></i><i class="nv-rd"></i><i class="nv-wind"></i><span class="nv-vh">${veh(SIDE)}</span><span class="nv-pin"><i></i>📍</span></span><span class="nv-ht"><span><b>${esc(t)}</b><small>Te guía con voz, calle por calle</small></span><i class="nv-arr" aria-hidden="true">${`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`}</i></span></button>`;
+const hero = (t, a, cls) => `<button type="button" class="nv-hero ${cls || ''}" ${a}><span class="nv-sc" aria-hidden="true"><i class="nv-sun"></i><i class="nv-h1"></i><i class="nv-h2"></i><i class="nv-rd"></i><i class="nv-wind"></i><span class="nv-vh">${veh(SIDE)}</span><span class="nv-pin"><i></i>📍</span></span><span class="nv-ht"><span><b>${esc(t)}</b><small>Te guía con voz, calle por calle</small></span><i class="nv-arr" aria-hidden="true">${`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`}</i></span></button>`;
 // La pantalla se redibuja con cada actualización: así la animación sigue donde iba y no brinca
-const sync = () => { const h = document.querySelector('.nv-hero'); if (h) h.style.setProperty('--t', `-${Date.now() % 6000}ms`); };
+const chip = (t, a) => `<button type="button" class="nv-chip" ${a}><span aria-hidden="true">${veh(SIDE)}</span>${esc(t)}</button>`;
+// En la carrera, el botón también va flotando sobre el mapa
+let fb = null;
+const float = () => {
+  const l = N.on ? '' : M.float(); if (!l) { if (fb) fb.remove(); fb = null; return; }
+  if (!fb) { fb = document.createElement('div'); fb.className = 'nv-fb'; box.append(fb); fb.addEventListener('click', () => M.nav()); }
+  const h = chip(l, ''); if (fb._h !== h) { fb._h = h; fb.innerHTML = h; }
+};
+const sync = () => { document.querySelectorAll('.nv-hero').forEach(h => h.style.setProperty('--t', `-${Date.now() % 6000}ms`)); float(); };
 let intro = null, introEnd = 0;
 function splash() {
   introEnd = 0; if (calm()) return;
@@ -242,7 +250,7 @@ function start(x) {
   layer = L.layerGroup().addTo(map());
   flag = L.marker(N.to, { keyboard: false, interactive: false, zIndexOffset: 700, icon: L.divIcon({ className: '', iconSize: [52, 52], iconAnchor: [26, 58], html: `<div class="nv-fl"><i></i><i></i><span class="${x.img ? 'ph' : ''}">${x.img ? `<img src="${esc(x.img)}" alt="">` : `<em>${x.ico || '🏪'}</em>`}</span><b>${esc(x.name)}</b></div>` }) }).addTo(map());
   map().on('dragstart', onDrag); setTimeout(() => { if (N.on) { map().invalidateSize(); if (!S.me) map().setView(N.to, 16); } }, 60);
-  splash(); M.wake(); paint(); if (S.me) route();
+  float(); splash(); M.wake(); paint(); if (S.me) route();
   // El GPS del navegador solo mueve el mapa del conductor: si está desconectado, no se comparte su ubicación
   if (navigator.geolocation) N.watch = navigator.geolocation.watchPosition(p => {
     if (!N.on) return; const c = p.coords;
@@ -264,5 +272,5 @@ function stop(quiet) {
   setTimeout(() => { if (m && !box.hidden) m.invalidateSize(); }, 60);
   M.wake(); if (!quiet) M.render();
 }
-return { start, stop, paint, hero, sync, on: () => N.on, trip: () => N.x.trip || null, at: x => N.on && N.to[0] === x.lat && N.to[1] === x.lng };
+return { start, stop, paint, hero, chip, sync, on: () => N.on, trip: () => N.x.trip || null, at: x => N.on && N.to[0] === x.lat && N.to[1] === x.lng };
 };
