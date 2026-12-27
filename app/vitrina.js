@@ -528,8 +528,8 @@ function promoHTML() {
   if (!L.length && !G.length) return '';
   const gcC = p => `<button type="button" class="vnewit gcteas" data-a="vgcp" data-v="${p.id}"><span class="vn-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}<i>🎁</i></span>
     <b>${esc(p.brand)} ${esc(p.label)}</b><span class="vn-p">${M.gc().bs(p.price_bs)}</span><small>Gift card · llega en minutos</small></button>`;
-  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide 🔥</h3><p class="mut small">${G.length ? 'Gift cards y ' : ''}${promo.length ? 'ofertas de las tiendas de la Vitrina' : 'lo nuevo en las tiendas de la Vitrina'}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
-    <div class="vnew">${G.map(gcC).join('')}${L.map(p => pCard(p, 'vpromo')).join('')}</div></div>`;
+  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide 🔥</h3><p class="mut small">${promo.length ? 'Ofertas de los negocios de Machiques' : 'Lo nuevo de los negocios de Machiques'}${G.length ? ' y gift cards' : ''}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
+    <div class="vnew">${L.map(p => pCard(p, 'vpromo')).join('')}${G.map(gcC).join('')}</div></div>`;
 }
 async function loadPromos() {
   if (!S.session || Date.now() - st.promoAt < 120000) return false;
@@ -723,7 +723,7 @@ function checkoutHTML() {
   }
   const PICO = { efectivo_usd: '💵', efectivo_bs: '💴', pago_movil: '📱', zelle: '🏦' };
   const PSUB = { efectivo_usd: st.ful === 'delivery' ? 'Le pagas al repartidor al recibir' : 'Pagas al retirar', efectivo_bs: st.ful === 'delivery' ? 'Le pagas al repartidor al recibir' : 'Pagas al retirar', pago_movil: 'Envía la captura del pago', zelle: 'Envía la captura y el nombre del titular' };
-  let h = `<button type="button" class="linkbtn" data-a="vstep" data-v="cart">← Volver al carrito</button>${stepper}${store}
+  let h = `<button type="button" class="bkbtn" data-a="vstep" data-v="cart">Volver al carrito</button>${stepper}${store}
     <h3>¿Cómo lo recibes?</h3><div class="chips">
       ${canDel ? `<button type="button" class="chip" data-a="vful" data-v="delivery" aria-pressed="${st.ful === 'delivery'}">🏍️ Delivery MachiGo</button>` : ''}
       ${canPick ? `<button type="button" class="chip" data-a="vful" data-v="retiro" aria-pressed="${st.ful === 'retiro'}">🏪 Lo retiro en la tienda</button>` : ''}</div>`;
@@ -1112,7 +1112,7 @@ function prodFormHTML() {
   const isNew = st.editP === 'new', p = isNew ? {} : st.mProducts.find(x => x.id === st.editP) || {};
   const secs = [...new Set(st.mProducts.map(x => x.section).filter(Boolean))];
   const more = !!(p.old_price || p.section || p.description);
-  return `<button type="button" class="linkbtn" data-a="vpedit" data-v="">← Volver al catálogo</button>
+  return `<button type="button" class="bkbtn" data-a="vpedit" data-v="">Volver al catálogo</button>
     <form id="vprod" class="card list vpform"><h2>${isNew ? 'Nuevo producto' : 'Editar producto'}</h2>
     <label class="vphoto${p.photo_url ? ' has' : ''}"><input name="photo" type="file" accept="image/*"><img id="vphprev" src="${esc(p.photo_url || '')}" alt=""${p.photo_url ? '' : ' hidden'}>
       <span class="vph-ph"><b aria-hidden="true">📷</b>Toca aquí para tomar o elegir la foto</span><span class="vph-ch">📷 Cambiar foto</span></label>
@@ -1886,6 +1886,7 @@ return {
   storiesHTML: () => H ? H.rowHTML() : '', loadStories: () => H && st.loaded ? H.load() : null,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },
+  openCat: c => { st.tab = 'shop'; st.biz = null; st.mall = null; st.checkout = false; st.q = ''; st.cat = c || ''; },
   cartN: () => Object.values(cart.items || {}).reduce((s, n) => s + (+n || 0), 0),
   find: q => { st.tab = 'shop'; st.biz = null; st.mall = null; st.cat = ''; st.checkout = false; st.q = q || ''; },
   route: q => { const m = /^n(\d+)$/.exec(q || ''); if (m) { st.tab = 'shop'; st.openId = +m[1]; return true; } if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'gc' && gcOn()) { st.tab = 'gc'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }

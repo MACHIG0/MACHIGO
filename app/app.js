@@ -316,7 +316,7 @@ function routeHTML(env) {
   const field = (w, ph, lbl) => `<div class="sbox"><input id="q-${w}" data-q="${w}" value="${esc(w === 'o' ? S.oref : S.dref)}" placeholder="${ph}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug-${w}" aria-label="${lbl}">
     ${(w === 'o' ? S.oref : S.dref) ? `<button type="button" class="qx" data-a="qclear" data-v="${w}" aria-label="Borrar">×</button>` : ''}
     <div class="sug" id="sug-${w}" role="listbox" hidden></div></div>`;
-  return `<div class="route"><div class="rline" aria-hidden="true"><i class="o"></i><span></span><i class="d"></i></div><div class="rf">
+  return `<div class="route${S.origin && S.dest ? ' set' : ''}"><div class="rline" aria-hidden="true"><i class="o"></i><span></span><i class="d"></i></div><div class="rf">
     ${field('o', S.origin ? (env ? 'Dónde recogemos: punto en el mapa' : 'Mi ubicación actual') : (env ? '¿Dónde recogemos el pedido?' : '¿Dónde te recogemos?'), env ? 'Dónde recogemos' : 'Dónde te recogemos')}
     ${field('d', env ? '¿A dónde lo llevamos?' : '¿A dónde vas? Escribe calle, sitio o lugar', env ? 'Dónde entregamos' : 'A dónde vas')}</div></div>
     ${locLine('o', env)}${locLine('d', env)}
@@ -466,6 +466,14 @@ function pmBox(title, v, amountUsd, rateBs, extra) {
     <div class="pmrow"><span>Cédula</span><b>${esc(v.id)}</b>${copyBtn(v.id.replace('-', ''), 'cédula')}</div>
     ${amountUsd != null ? `<div class="pmrow tot"><span>Monto</span><b>${bsf(amountUsd, rateBs)}</b>${copyBtn((Number(amountUsd) * Number(rateBs)).toFixed(2).replace('.', ','), 'monto')}</div>` : ''}
     ${extra || ''}</div>`;
+}
+// Campo de contraseña con botón para verla
+const pwIn = ac => `<span class="pwf"><input name="password" type="password"${ac === 'new-password' ? ' minlength="6"' : ''} required autocomplete="${ac}"><button type="button" class="pweye" data-a="pweye" aria-label="Ver la contraseña" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="sl" d="M4 4l16 16"/></svg></button></span>`;
+// Error dentro del formulario, al lado del botón (se borra al volver a escribir)
+function formErr(f, m) {
+  let e = f.querySelector('.ferr'); if (!e) { e = document.createElement('p'); e.className = 'ferr'; e.setAttribute('role', 'alert'); f.querySelector('button.btn').before(e); }
+  e.textContent = m; f.classList.remove('shk'); void f.offsetWidth; f.classList.add('shk'); if (navigator.vibrate) navigator.vibrate(60);
+  f.addEventListener('input', () => { e.remove(); f.classList.remove('shk'); }, { once: true });
 }
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || '';
@@ -1553,7 +1561,7 @@ function pHTML() {
     ${S.pickD && S.svc === 'viaje' && S.pickD.src !== 'cerca' ? pickHTML() : ''}
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) + paxFee(v) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
-      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Fuera de la zona de moto' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
+      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}><span class="vh-i ${v}" aria-hidden="true">${v === 'moto' ? '🏍️' : '🚗'}</span><b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Fuera de la zona de moto' : p != null ? '<strong>' + fx(p) + '</strong> ≈ ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
     ${paxHTML()}
     ${statsHTML()}
@@ -1562,7 +1570,7 @@ function pHTML() {
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
     ${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}
-    <div><h3 class="steph" style="margin-bottom:10px"><span class="stepn">3</span>¿Cómo pagas?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>
+    <div><h3 class="steph" style="margin-bottom:10px"><span class="stepn">3</span>¿Cómo pagas?</h3><div class="payg">${[['efectivo_usd', '💵', 'Dólares', 'Efectivo'], ['efectivo_bs', '💰', 'Bolívares', 'Efectivo'], ['pago_movil', '📱', 'Pago Móvil', 'Desde tu banco']].map(([k, e, n, d]) => `<button type="button" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}"><span aria-hidden="true">${e}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div></div>
     <details class="pmore" id="pmas"${S.more || S.cupMsg ? ' open' : ''}><summary>Más opciones <small>${[nearOn() ? 'elegir conductor' : '', 'nota', 'cupón'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' y $1')}</small></summary><div class="pmas">
     ${nearHTML()}
     <label>📝 Nota para el ${env ? 'repartidor' : 'conductor'}<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
@@ -1587,7 +1595,9 @@ function pHTML() {
   }
   h += `${R ? R.card('pasajero') : ''}${G ? `<div id="rwbar">${G.bar()}</div>` : ''}`;
   if (V && V.promoHTML) h += `<div id="ppromo">${V.promoHTML()}</div>`;
-  return h + `</div><div class="pdock">${dock}</div>`;
+  // El botón solo se anima cuando cambia de verdad (precio o texto), no en cada repintado
+  const dk = q && S.dest ? q.total + S.veh : String(!!S.dest) + !!S.confirm, neu = S._dk !== dk; S._dk = dk;
+  return h + `</div><div class="pdock${neu ? ' neu' : ''}${q && S.dest && !S.confirm ? ' rdy' : ''}">${dock}</div>`;
 }
 /* ================= Inicio y Perfil ================= */
 const NAVI = {
@@ -1604,7 +1614,7 @@ function paintNav() {
   if (S.driver) t.push(['d', 'Conducir']);
   t.push(['u', 'Perfil']);
   const n = V && V.cartN ? V.cartN() : 0;
-  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && (S.view === 'a' || S.view === 'g' || S.view === 't'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
+  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && S.view === 'a') || ((S.view === 'g' || S.view === 't') && k === (['h', 'p'].includes(S.from) ? S.from : 'u'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
   const cn = $('#hcartn'); cn.hidden = !n; cn.textContent = n; $('#hcart').setAttribute('aria-label', n ? `Carrito: ${n} producto${n === 1 ? '' : 's'}` : 'Carrito vacío');
   $('#hav').innerHTML = avatarIn(S.profile);
 }
@@ -1641,7 +1651,7 @@ function homeHTML() {
       ${last ? `<p class="hc-meta">Último destino: <b>${esc(last.dest_label)}</b></p>` : '<p class="hc-meta">Elige tu destino en el mapa y te decimos el precio.</p>'}
       <button type="button" class="hc-btn" data-a="goview" data-v="p">Pedir viaje</button>
     </div>
-    <div class="htiles">${tile('goview', 'v', '🛍️', 'Comprar', 'Tiendas y comida')}${tile('goenv', '', '📦', 'Envíos', 'Y mandados')}${T ? tile('goview', 't', '🚌', 'Líneas', 'Buseta y carro') : ''}</div>
+    <div class="htiles">${tile('goview', 'v', '🛍️', 'Comprar', 'Tiendas y comida')}${tile('goenv', '', '📦', 'Envíos', 'Y mandados')}${T ? tile('goview', 't', '🚌', 'Líneas', T.hasDeps() ? 'Buseta y carro' : 'Pronto').replace('class="htile"', T.hasDeps() ? 'class="htile"' : 'class="htile pronto"') : ''}</div>
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
@@ -2789,7 +2799,7 @@ function claveHTML() {
 function authHTML() {
   const logo = '<img src="icons/icon.svg" width="88" height="88" alt="">';
   if (S.recovery) return `<div class="hero">${logo}<h2>Nueva contraseña</h2></div><form id="frec" class="pad">
-    <label>Nueva contraseña<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label>Nueva contraseña${pwIn('new-password')}</label>
     <button class="btn">Guardar contraseña</button></form>`;
   const m = S.authMode;
   let h = `<div class="hero hentry">${logo}<h2>Todo Machiques en una app</h2><p class="mut">Muévete, compra y envía desde tu teléfono.</p>
@@ -2800,7 +2810,7 @@ function authHTML() {
     ${cedField(true)}
     <label>Teléfono<input name="phone" type="tel" required maxlength="20" placeholder="0414-1234567" autocomplete="tel"></label>
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
-    <label>Contraseña<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label>Contraseña${pwIn('new-password')}</label>
     <button class="btn" ${S.busy ? 'disabled' : ''}>Crear cuenta</button></form>`;
   else if (m === 'forgot') h += `<form id="fforgot" class="list"><h3>Recuperar contraseña</h3>
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
@@ -2808,7 +2818,7 @@ function authHTML() {
     <button type="button" class="btn3" data-a="amode" data-v="login">Volver</button></form>`;
   else h += `<form id="flogin" class="list">
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
-    <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+    <label>Contraseña${pwIn('current-password')}</label>
     <button class="btn" ${S.busy ? 'disabled' : ''}>Entrar</button>
     <button type="button" class="btn3" data-a="amode" data-v="forgot">Olvidé mi contraseña</button></form>`;
   return h + `<div class="instslot">${instLine()}</div></div>`;
@@ -2863,7 +2873,19 @@ function animate() {
 
 /* ================= Eventos ================= */
 $('#hav').addEventListener('click', () => { if (S.view !== 'u') goView('u'); });
-$('#hcart').addEventListener('click', () => { if (V && V.openCart()) goView('v'); else { toast('Tu carrito está vacío. Agrega productos en la Vitrina.'); if (S.view !== 'v') goView('v'); } });
+$('#hcart').addEventListener('click', () => { if (V && V.openCart()) goView('v'); else emptyCart(); });
+function emptyCart() {
+  const el = document.createElement('div'), prev = document.activeElement; el.className = 'cempty';
+  const n = V ? V.openCount() : 0;
+  el.innerHTML = `<div class="cs-box" role="dialog" aria-modal="true" aria-labelledby="cs-t"><div class="cs-art" aria-hidden="true"><span class="cs-bag">🛍️</span><i>🍔</i><i>👕</i><i>💊</i><i>🎁</i></div>
+    <h3 id="cs-t">Tu carrito está esperando</h3><p class="mut">Elige lo que se te antoje y te lo llevamos.${n > 1 ? ` Hay <b>${n} negocios abiertos</b> ahora.` : ''}</p>
+    <div class="cs-cats">${[['comida', '🍔', 'Comida'], ['ropa', '👕', 'Ropa'], ['', '🛍️', 'Todo']].map(([k, e, l]) => `<button type="button" data-c="${k}"><span aria-hidden="true">${e}</span>${l}</button>`).join('')}</div>
+    <button type="button" class="btn" data-c="">Ver tiendas</button><button type="button" class="btn3" data-x="1">Ahora no</button></div>`;
+  const close = () => { el.classList.add('out'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 200); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  el.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) { close(); if (V) V.openCat(c.dataset.c); goView('v'); } else if (e.target === el || e.target.closest('[data-x]')) close(); });
+  document.addEventListener('keydown', key); document.body.appendChild(el); el.querySelector('.btn').focus({ preventScroll: true });
+}
 panel.addEventListener('submit', e => {
   if (e.target.id !== 'hsearch') return;
   e.preventDefault(); const q = new FormData(e.target).get('q').trim();
@@ -2910,7 +2932,8 @@ panel.addEventListener('click', async e => {
   if (sg) { const [w, i] = sg.dataset.sug.split('|'); pickSug(w, +i); return; }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, v = b.dataset.v;
-  if (a === 'amode') { S.authMode = v; render(); }
+  if (a === 'pweye') { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Ocultar la contraseña' : 'Ver la contraseña'); }
+  else if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
   else if (a === 'hdep') { if (T) T.pick(+v); goView('t'); }
   else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
@@ -3317,9 +3340,9 @@ panel.addEventListener('submit', async e => {
   if (f.id === 'flogin') {
     lock(true);
     const { error } = await sb.auth.signInWithPassword({ email: val('email'), password: F.get('password') });
-    lock(false); if (error) toastErr(error);
+    lock(false); if (error) formErr(f, errMsg(error) + (/invalid login/i.test(error.message || '') ? ' Revísalos, o toca «Olvidé mi contraseña».' : ''));
   } else if (f.id === 'fsignup') {
-    if (String(F.get('password')).length < 6) { toast('La contraseña debe tener al menos 6 caracteres.'); return; }
+    if (String(F.get('password')).length < 6) { formErr(f, 'La contraseña debe tener al menos 6 caracteres.'); return; }
     lock(true);
     // Registro sin verificación por correo: la cuenta se crea ya confirmada y entra de una vez.
     const email = val('email'), password = String(F.get('password'));
@@ -3332,7 +3355,7 @@ panel.addEventListener('submit', async e => {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) msg = j.error || 'No se pudo crear la cuenta. Intenta de nuevo.';
     } catch { msg = 'Sin conexión. Revisa tu internet e intenta de nuevo.'; }
-    if (msg) { lock(false); toast(msg, 'err'); return; }
+    if (msg) { lock(false); formErr(f, msg); return; }
     const { error } = await sb.auth.signInWithPassword({ email, password });
     lock(false);
     if (error) { S.authMode = 'login'; render(); toastErr(error); }
@@ -3571,7 +3594,7 @@ document.addEventListener('visibilitychange', () => {
 });
 setNet();
 /* ================= Vitrina (vitrina.js) ================= */
-function goView(v) { S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
+function goView(v) { if (S.view !== v) S.from = S.view; S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const B = window.MGB ? window.MGB({ S, sb, $, panel, esc, toast, toastErr, render, uid }) : null;
 const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;

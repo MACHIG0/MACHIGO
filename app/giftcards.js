@@ -114,7 +114,7 @@ function buyHTML(cat) {
   const box = pm
     ? (s.mg_pm_phone ? pmBox('Paga por Pago Móvil a MachiGo', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, p.price, cat.rate, s.mg_pm_name ? `<p class="mut small">Titular: ${esc(s.mg_pm_name)}</p>` : '') : '<p class="bad">Falta configurar el Pago Móvil de MachiGo.</p>')
     : zelleBox('Paga por Zelle', { id: s.gc_zelle_id, name: s.gc_zelle_name || '' }, p.price);
-  return `<button type="button" class="gcbtn2" data-a="gc-back">← Volver al catálogo</button>
+  return `<button type="button" class="bkbtn" data-a="gc-back">Volver al catálogo</button>
     <div class="gcpanel">${cardArt(p, true)}
       <div class="row between" style="margin-top:12px"><b>${esc(p.brand)} ${esc(p.label)} · ${esc(p.region)}</b><b class="gcneon">${pm ? bs(p.price_bs) : fx(p.price)}</b></div>
       ${p.note ? `<p class="small">${esc(p.note)}</p>` : ''}

@@ -138,7 +138,7 @@ const enAct = (a, v, b) => { if (EN) EN.act(a, v, b); };
 function html() {
   if (EN && EN.active()) return EN.html();
   const r = g.rw;
-  if (!r) return `<div class="pad"><button type="button" class="linkbtn" data-a="mgback">← Volver</button><p class="mut"><span class="spin" aria-hidden="true"></span> Cargando tus premios…</p></div>`;
+  if (!r) return `<div class="pad"><button type="button" class="bkbtn" data-a="mgback">Volver</button><p class="mut"><span class="spin" aria-hidden="true"></span> Cargando tus premios…</p></div>`;
   const list = r.prizes || [], rules = r.rules || {};
   const next = (r.rewards || []).find(x => x.cost > r.points);
   const top = next || (r.rewards || []).slice(-1)[0];
@@ -150,7 +150,7 @@ function html() {
     <p class="mut small">${r.extra_used ? 'Ya usaste tu giro extra de hoy.' : '💡 Completa un viaje o pedido hoy y ganas un giro extra.'}</p>`;
   const weekDots = Array.from({ length: rules.week_services || 3 }, (_, i) => `<i class="${i < r.week_services ? 'on' : ''}"></i>`).join('');
   return `<div class="pad prem">
-    <button type="button" class="linkbtn" data-a="mgback">← Volver</button>
+    <button type="button" class="bkbtn" data-a="mgback">Volver</button>
     <div><h2>🎁 Premios MachiGo</h2><p class="mut">Aprende inglés gratis, suma puntos y ahorra en tus viajes y deliverys.</p></div>
     <div class="stats gst"><div><b>⭐ ${pts(r.points)}</b><span>MachiPuntos</span></div><div class="${r.streak_active ? 'fire' : ''}"><b>🔥 ${r.streak}</b><span>${r.streak === 1 ? 'día' : 'días'} de racha</span></div><div><b>🎟️ ${(r.coupons || []).length}</b><span>Cupones</span></div></div>
 ${enCard()}
@@ -349,7 +349,7 @@ panel.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || !/^mg[a-z]+$/.test(b.dataset.a)) return;
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'mggo') M.goView('g');
-  else if (a === 'mgback') M.goView('p');
+  else if (a === 'mgback') M.goView(['h', 'p', 'v', 'd', 'u'].includes(S.from) ? S.from : 'h');
   else if (a === 'mgspin') spin();
   else if (a.startsWith('mgen')) enAct(a, v, b);
   else if (a === 'mguse') useCoupon(v);
