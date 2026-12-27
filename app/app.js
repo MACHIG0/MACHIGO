@@ -119,7 +119,7 @@ async function playHonk(s, vol = 1) {
 }
 
 /* ================= Avisos con voz (Puck): un archivo, [inicio, duración] de cada frase ================= */
-const AVC = {};
+const AVC = { carrera: [0.2, 1.264], envio: [1.714, 1.235], cancelo: [3.2, 1.564], terminada: [5.014, 2.07], conductor: [7.334, 1.07], camino: [8.654, 1.246], llego: [10.15, 1.123], placa: [11.523, 1.673], gracias: [13.446, 2.282], pedido: [15.978, 1.078], pedcamino: [17.306, 1.085], /* entregado: [18.641, 0.971] suena a pregunta, se graba de nuevo */ premio: [19.862, 1.741] };
 const AV_KEY = 'machigo-voz-avisos', avAt = {};
 let avOn = localStorage.getItem(AV_KEY) !== '0', avSrc = [], avId = 0;
 // Solo con la app en pantalla. La misma frase no se repite antes de 20 s.
