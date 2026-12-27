@@ -69,7 +69,9 @@ const igClean = v => String(v || '').trim().replace(/^https?:\/\/(www\.)?instagr
 const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const pathOf = url => { const m = String(url || '').match(/\/business-media\/([^?]+)/); return m ? decodeURIComponent(m[1]) : null; };
 const pmOf = b => b && b.pm_bank && b.pm_phone && b.pm_id ? { bank: b.pm_bank, phone: b.pm_phone, id: b.pm_id } : null;
-const logoIn = b => b.logo_url ? `<img src="${esc(b.logo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`;
+const PVK = window.MGPC.key, tn = window.MGPC.tn;
+const noCover = b => !b.cover_url || window.MGPC.weak.has(PVK(b.cover_url));
+const logoIn = b => b.logo_url ? `<img src="${esc(tn(b.logo_url))}" alt="" loading="lazy" decoding="async">` : window.MGPC.logo(b);
 const stars = b => b.rating_count ? `★ ${Number(b.rating).toFixed(1).replace('.', ',')} <span class="mut small">(${b.rating_count})</span>` : '';
 const waLink = (phone, text) => `https://wa.me/${phoneDigits(phone)}${text ? '?text=' + encodeURIComponent(text) : ''}`;
 
@@ -263,7 +265,7 @@ async function loadFeatP() {
 function featCard(b) {
   const p = st.featP[b.id], img = p ? p.photo_url : b.cover_url;
   return `<div class="vfc"><button type="button" class="vfc-b" data-a="vbiz" data-v="${b.id}" aria-label="Entrar a ${esc(b.name)}">
-    <span class="vfc-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="vfc-ph">${logoIn(b)}</span>`}</span><span class="vfc-shine" aria-hidden="true"></span>
+    <span class="vfc-img">${img ? `<img src="${esc(tn(img))}" alt="" loading="lazy" decoding="async">` : `<span class="vfc-ph">${logoIn(b)}</span>`}</span><span class="vfc-shine" aria-hidden="true"></span>
     <span class="vfc-tag">⭐ Destacado</span>${p ? '<span class="vfc-new">🆕 Lo más nuevo</span>' : ''}
     <span class="vfc-bot"><span class="vfc-logo">${logoIn(b)}</span><span class="vfc-t"><b>${esc(b.name)}</b>${p ? `<small>${esc(p.name)}${+p.price ? ' · ' + fx(p.price) : ''}</small>` : `<small>${CAT[b.category] ? CAT[b.category].join(' ') : ''}</small>`}</span><span class="vfc-go">Entrar →</span></span></button>
     ${isAdmin() ? `<button type="button" class="vfc-x" data-a="vfeatoff" data-v="${b.id}">✕ Quitar destacado</button>` : ''}</div>`;
@@ -273,7 +275,7 @@ async function loadNew() {
   const { data } = await sb.from('products').select('id, name, price, old_price, photo_url, business_id').eq('available', true).not('photo_url', 'is', null)
     .order('created_at', { ascending: false }).limit(80);
   const per = {};
-  st.newP = (data || []).filter(p => { const b = st.list.find(x => x.id === p.business_id); if (!b || !isFull(b)) return false; per[b.id] = (per[b.id] || 0) + 1; return per[b.id] <= 2; }).slice(0, 14);
+  st.newP = (data || []).filter(p => { const b = st.list.find(x => x.id === p.business_id); if (!b || !isFull(b) || window.MGPC.sober(b)) return false; per[b.id] = (per[b.id] || 0) + 1; return per[b.id] <= 2; }).slice(0, 14);
 }
 async function loadMine() {
   if (st.asAdmin) { st.mineLoaded = true; return; }
@@ -426,11 +428,11 @@ function html() {
   const nOpen = st.orders.filter(o => OPEN.includes(o.status)).length;
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length;
   let h = `<div class="pad"><div class="tabs2 vtabs">
-    <button type="button" class="chip" data-a="vtab" data-v="shop" aria-pressed="${st.tab === 'shop'}">🛍️ Explorar</button>
+    <button type="button" class="chip" data-a="vtab" data-v="shop" aria-pressed="${st.tab === 'shop'}">${MGK('todo', 18)}Explorar</button>
 ${gcOn() ? `
-    <button type="button" class="chip gcchip" data-a="vtab" data-v="gc" aria-pressed="${st.tab === 'gc'}">🎁 Gift Cards</button>` : ''}
-    <button type="button" class="chip" data-a="vtab" data-v="orders" aria-pressed="${st.tab === 'orders'}">🧾 Pedidos${nOpen ? ` <b class="vnum">${nOpen}</b>` : ''}</button>
-    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">🏪 Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button></div>`;
+    <button type="button" class="chip gcchip" data-a="vtab" data-v="gc" aria-pressed="${st.tab === 'gc'}">${MGK('regalo', 18)}Gift Cards</button>` : ''}
+    <button type="button" class="chip" data-a="vtab" data-v="orders" aria-pressed="${st.tab === 'orders'}">${MGK('recibo', 18)}Pedidos${nOpen ? ` <b class="vnum">${nOpen}</b>` : ''}</button>
+    <button type="button" class="chip" data-a="vtab" data-v="mine" aria-pressed="${st.tab === 'mine'}">${MGK('tienda', 18)}Mi negocio${nNew ? ` <b class="vnum">${nNew}</b>` : ''}</button></div>`;
   if (st.tab === 'gc' && gcOn()) h += M.gc().html();
   else if (st.tab === 'orders') h += ordersHTML();
   else if (st.tab === 'mine') h += mineHTML();
@@ -464,23 +466,25 @@ function levelHTML() {
       : '<p class="small">¡Llegaste a lo más alto! Sigue atendiendo así para conservarlo.</p>'}
     <details><summary>¿Cómo funciona?</summary><p class="small">🥉 Bronce: 5 ventas · 🥈 Plata: 20 · 🥇 Oro: 50. Se cuentan los últimos 90 días y máximo 3 ventas por cliente.</p><p class="small"><b>Qué ganas:</b> una insignia que ven todos los clientes y salir más arriba en la Vitrina.</p><p class="small"><b>Qué te baja:</b> rechazar pedidos o dejar al cliente esperando hasta que cancela.</p></details></div>`;
 }
-// Fotos de productos para las tarjetas (una sola consulta liviana, se guarda 10 minutos)
+// Fotos de productos para las tarjetas (una sola consulta liviana, se guarda 1 hora en el teléfono)
 async function loadPrev() {
-  if (Date.now() - (st.prevAt || 0) < 600000) return; st.prevAt = Date.now();
-  const { data, error } = await sb.from('products').select('business_id, photo_url, price').eq('available', true).not('photo_url', 'is', null).order('sort').order('created_at', { ascending: false }).limit(1000);
-  if (error) { st.prevAt = 0; return; }
-  const m = {}; (data || []).forEach(p => { (m[p.business_id] = m[p.business_id] || { n: 0, L: [] }).n++; if (m[p.business_id].L.length < 3) m[p.business_id].L.push(p); });
+  if (Date.now() - (st.prevAt || 0) < 3600000) return; st.prevAt = Date.now();
+  let m = null; try { const c = JSON.parse(localStorage.getItem('mg_prev')); if (c && Date.now() - c.t < 3600000) m = c.m; } catch (e) { /* */ }
+  if (!m) {
+    const { data, error } = await sb.rpc('shop_previews'); if (error) { st.prevAt = Date.now() - 3540000; m = {}; }
+    else { m = data || {}; try { localStorage.setItem('mg_prev', JSON.stringify({ t: Date.now(), m })); } catch (e) { /* */ } }
+  }
   st.prev = m;
   if (S.view === 'v' && st.tab === 'shop' && !st.biz) { const l = $('#vlist'); if (l) l.innerHTML = listHTML(); }
 }
-const pillHTML = b => { const o = isOpen(b), x = o === false ? String(nextOpen(b) || '').replace(/^hoy a las? /, '').replace(/^(.+?) a las? /, '$1 ') : ''; return o === true ? '<em class="sc-o on"><i></i>Abierto</em>' : o === false ? `<em class="sc-o">${x ? 'Abre ' + x : 'Cerrado'}</em>` : ''; };
+const pillHTML = b => { const o = isOpen(b), x = o === false ? String(nextOpen(b) || '').replace(/^hoy a las? /, '').replace(/^(.+?) a las? /, '$1 ') : ''; return o === true ? '<em class="sc-o on"><i></i>Abierto</em>' : o === false ? `<em class="sc-o">${x ? 'Abre ' + x : 'Cerrado'}</em>` : '<em class="sc-o q">Pregunta el horario</em>'; };
 function bizCard(b) {
   const mall = b.mall_id && st.list.find(x => x.id === b.mall_id), full = isFull(b), pv = (st.prev || {})[b.id], big = pv && pv.L.length > 2 && full;
   const c = CAT[b.category] || CAT.otros;
   return `<button type="button" class="stc${big ? '' : ' sm'}${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
-    <span class="sc-c c-${b.category}">${b.cover_url || b.logo_url ? `<img src="${esc(b.cover_url || b.logo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${c[0]}</span>`}${pillHTML(b)}</span>
-    <span class="sc-b"><span class="sc-l">${logoIn(b)}</span><span class="sc-t"><b>${esc(b.name)}</b><small>${c.join(' ')}${mall ? ' · ' + esc(mall.name) : ''}${big && b.delivery ? ' · 🛵 Delivery' : ''}</small>${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}</span>${big ? '<span class="sc-g" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>' : ''}</span>
-    ${big ? `${b.level || featured(b) || b.zelle_id ? `<span class="vtags sc-x">${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}${lvBadge(b)}${b.zelle_id ? ZL_TAG : ''}</span>` : ''}<span class="sc-p">${pv.L.map((p, k) => `<span><img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">${k === 2 && pv.n > 3 ? `<i class="m">+${pv.n - 2}</i>` : +p.price >= 0.1 ? `<i>${fx(p.price)}</i>` : ''}</span>`).join('')}</span>` : ''}</button>`;
+    <span class="sc-c c-${b.category}">${noCover(b) ? window.MGPC.html(b) : `<img src="${esc(tn(b.cover_url))}" alt="" loading="lazy" decoding="async">`}${pillHTML(b)}</span>
+    <span class="sc-b"><span class="sc-l">${logoIn(b)}</span><span class="sc-t"><b>${esc(b.name)}</b><small>${c[1]}${mall ? ' · ' + esc(mall.name) : ''}${big && b.delivery ? ' · Delivery' : ''}</small>${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}</span>${big ? '<span class="sc-g" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>' : ''}</span>
+    ${big ? `${b.level || featured(b) || b.zelle_id ? `<span class="vtags sc-x">${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}${lvBadge(b)}${b.zelle_id ? ZL_TAG : ''}</span>` : ''}<span class="sc-p">${pv.L.map((p, k) => `<span><img src="${esc(tn(p.photo_url))}" alt="" loading="lazy" decoding="async">${k === 2 && pv.n > 3 ? `<i class="m">+${pv.n - 2}</i>` : +p.price >= 0.1 ? `<i>${fx(p.price)}</i>` : ''}</span>`).join('')}</span>` : ''}</button>`;
 }
 // Primero las tiendas con catálogo (tarjeta grande); las demás en dos columnas, todas del mismo tamaño
 function gridHTML(L) {
@@ -491,12 +495,12 @@ function gridHTML(L) {
 function listHTML() {
   const L = filtered();
   const feat = L.filter(featured), rest = L.filter(b => !featured(b));
-  rest.sort((a, b) => (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || ((b.level || 0) - (a.level || 0)) || (Math.min(b.items_n, 5) - Math.min(a.items_n, 5)) || a.name.localeCompare(b.name));
+  rest.sort((a, b) => (window.MGPC.sober(a) - window.MGPC.sober(b)) || (isFull(b) - isFull(a)) || ((isOpen(b) === true) - (isOpen(a) === true)) || ((b.level || 0) - (a.level || 0)) || (Math.min(b.items_n, 5) - Math.min(a.items_n, 5)) || a.name.localeCompare(b.name));
   if (!st.loaded) return '<p class="mut">Cargando negocios…</p>';
   if (!L.length) return `<div class="card soft"><p>No encontramos negocios${st.q ? ` con “${esc(st.q)}”` : ''}${st.openNow ? ' abiertos ahora' : ''}.</p><p class="mut small">Prueba con otra categoría o quita los filtros.</p></div>`;
   const top = feat.length ? feat : [];
   const wk = st.week && st.week.delivered_7d >= 10 ? `<p class="vweek">✅ <b>${st.week.delivered_7d} pedidos</b> entregados por MachiGo en los últimos 7 días</p>` : '';
-  return wk + (top.length ? `<section class="vfeat"><div class="vf-h"><b>🔥 DESTACADOS</b><small>Lo más nuevo de las tiendas top · desliza 👉</small></div><div class="vf-row" id="vfrow">${top.map(featCard).join('')}</div></section>` : '')
+  return wk + (top.length ? `<section class="vfeat"><div class="vf-h"><b>DESTACADOS</b><small>Lo más nuevo de las tiendas top</small></div><div class="vf-row" id="vfrow">${top.map(featCard).join('')}</div></section>` : '')
     + testiRow(st.testi, '💬 Lo que dicen en Machiques')
     + `<h3 class="vsec">${top.length ? 'Todas las tiendas' : 'Tiendas'} <span class="mut small">· ${rest.length}</span></h3>${gridHTML(rest)}`;
 }
@@ -513,7 +517,7 @@ function shopHTML() {
   }
   h += `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vq" type="search" value="${esc(st.q)}" placeholder="Busca pizza, zapatos, farmacia…" aria-label="Buscar negocios" autocomplete="off"></div>
     ${H && !mall && !st.q && !st.cat ? H.rowHTML() : ''}<h3 class="vsec">Categorías</h3>
-    <div class="vtiles" role="group" aria-label="Categorías"><button type="button" class="vtile" data-a="vcat" data-v="" aria-pressed="${!st.cat}"><span class="vt-ico" aria-hidden="true">🛍️</span><small>Todo</small></button>${cats.map(([k, [e, n]]) => `<button type="button" class="vtile" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}"><span class="vt-ico c-${k}" aria-hidden="true">${e}</span><small>${n}</small></button>`).join('')}</div>
+    <div class="vtiles" role="group" aria-label="Categorías"><button type="button" class="vtile" data-a="vcat" data-v="" aria-pressed="${!st.cat}"><span class="vt-ico" aria-hidden="true">${MGK('todo', 27)}</span><small>Todo</small></button>${cats.map(([k, [e, n]]) => `<button type="button" class="vtile" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}"><span class="vt-ico c-${k}" aria-hidden="true">${MGK(k, 27)}</span><small>${n}</small></button>`).join('')}</div>
     <label class="vopen"><input type="checkbox" id="vopen" ${st.openNow ? 'checked' : ''}> Solo abiertos ahora</label>`;
   if (!mall && !st.q && !st.cat) h += newHTML();
   if (!mall && malls.length && !st.q && !st.cat) h += `<h3>Centros comerciales</h3><div class="vmalls">${malls.map(m => {
@@ -527,22 +531,22 @@ function shopHTML() {
 
 function pCard(p, act) {
   const b = st.list.find(x => x.id === p.business_id), off = p.old_price && +p.old_price > +p.price;
-  return `<button type="button" class="vnewit" data-a="${act}" data-v="${p.business_id}|${p.id}"><span class="vn-img"><img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">${off ? `<i>-${Math.round((1 - p.price / p.old_price) * 100)}%</i>` : ''}</span>
+  return `<button type="button" class="vnewit" data-a="${act}" data-v="${p.business_id}|${p.id}"><span class="vn-img"><img src="${esc(tn(p.photo_url))}" alt="" loading="lazy" decoding="async">${off ? `<i>-${Math.round((1 - p.price / p.old_price) * 100)}%</i>` : ''}</span>
     <b>${esc(p.name)}</b><span class="vn-p">${fx(p.price)}${off ? ` <s>${fx(p.old_price)}</s>` : ''}</span><small>${esc(b.name)}</small></button>`;
 }
 function newHTML() {
   const L = st.newP.filter(p => st.list.some(b => b.id === p.business_id)); if (!L.length) return '';
-  return `<h3 class="vsec">Lo nuevo en la Vitrina ✨</h3><div class="vnew">${L.map(p => pCard(p, 'vnewp')).join('')}</div>`;
+  return `<h3 class="vsec">Lo nuevo en la Vitrina</h3><div class="vnew">${L.map(p => pCard(p, 'vnewp')).join('')}</div>`;
 }
 // Para la pantalla de pedir viaje: ofertas de las tiendas (o lo nuevo si no hay ofertas)
 function promoHTML() {
-  const ok = p => st.list.some(b => b.id === p.business_id);
-  const promo = st.promoP.filter(ok), L = promo.length ? promo : st.newP.filter(ok);
+  const ok = p => st.list.some(b => b.id === p.business_id && !window.MGPC.sober(b));
+  const cat = p => (st.list.find(b => b.id === p.business_id) || {}).category || '', promo = st.promoP.filter(ok), L = [...(promo.length ? promo : st.newP.filter(ok))].sort((a, b) => cat(a).localeCompare(cat(b))); // juntas las del mismo rubro
   const G = gcOn() && M.gc().teaser ? M.gc().teaser() : [];
   if (!L.length && !G.length) return '';
   const gcC = p => `<button type="button" class="vnewit gcteas" data-a="vgcp" data-v="${p.id}"><span class="vn-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${esc(p.emoji || '🎁')}</span>`}<i>🎁</i></span>
     <b>${esc(p.brand)} ${esc(p.label)}</b><span class="vn-p">${M.gc().bs(p.price_bs)}</span><small>Gift card · llega en minutos</small></button>`;
-  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide 🔥</h3><p class="mut small">${promo.length ? 'Ofertas de los negocios de Machiques' : 'Lo nuevo de los negocios de Machiques'}${G.length ? ' y gift cards' : ''}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
+  return `<div class="promo"><div class="promo-h"><div><h3>Aprovecha y pide</h3><p class="mut small">${promo.length ? 'Ofertas de los negocios de Machiques' : 'Lo nuevo de los negocios de Machiques'}${G.length ? ' y gift cards' : ''}</p></div><button type="button" class="btn3" data-a="vpromo" data-v="">Ver tiendas</button></div>
     <div class="vnew">${L.map(p => pCard(p, 'vpromo')).join('')}${G.map(gcC).join('')}</div></div>`;
 }
 async function loadPromos() {
@@ -559,15 +563,16 @@ async function loadPromos() {
 }
 // Portada de Inicio: lo que está abierto a esta hora (la comida primero, según el momento del día)
 const MOMENTS = [[5, '🌙', 'Abierto a esta hora', 0], [11, '🍳', 'Hora de desayunar', 1], [15, '🍽️', 'Hora de almorzar', 1], [18, '🧁', 'Algo para merendar', 1], [22, '🍔', '¿Qué cenamos hoy?', 1], [24, '🌙', 'Abierto a esta hora', 0]];
+const MGK = (...a) => window.MGK(...a);
 const openCount = () => st.list.filter(b => shown(b) && isOpen(b) === true).length;
 function openCard(b) {
-  const img = b.cover_url || b.logo_url;
+  const img = tn(b.cover_url || b.logo_url);
   return `<button type="button" class="hop" data-a="vpromo" data-v="${b.id}|"><span class="hop-i${b.cover_url ? '' : ' lg'}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`}</span>
     <span class="hop-t"><b>${esc(b.name)}</b><small><i aria-hidden="true"></i>Abierto hasta las ${t12(b.hours.c)}</small></span></button>`;
 }
 function homeOpenHTML() {
   if (!st.loaded) return '<div class="hsk" aria-hidden="true"><i></i><i></i><i></i></div>';
-  const all = st.list.filter(b => shown(b) && isOpen(b) === true); if (!all.length) return '';
+  const all = st.list.filter(b => shown(b) && isOpen(b) === true && !window.MGPC.sober(b)); if (!all.length) return '';
   const now = new Date(), m = MOMENTS.find(x => now.getHours() < x[0]), food = all.filter(b => b.category === 'comida'), isF = !!m[3] && food.length > 1;
   // El orden rota cada hora para que todos los negocios tengan su turno; primero los que ya reciben pedidos
   const turn = b => (b.id * 7919 + now.getDate() * 131 + now.getHours() * 977) % 1009;
@@ -637,11 +642,9 @@ function prodCard(p, own) {
   const q = cart.biz === st.biz.id ? cart.items[p.id] || 0 : 0;
   const off = p.old_price && +p.old_price > +p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
   const hide = st.bq.trim() && !norm(p.name + ' ' + (p.description || '') + ' ' + (p.section || '')).includes(norm(st.bq).trim());
-  return `<div class="vprod2${p.available ? '' : ' off'}" id="vp-${p.id}" data-n="${esc(norm(p.name + ' ' + (p.description || '') + ' ' + (p.section || '')))}"${hide ? ' hidden' : ''}><button type="button" class="vp-img" data-a="vpview" data-v="${p.id}" aria-label="Ver ${esc(p.name)}">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${CAT[st.biz.category] ? CAT[st.biz.category][0] : '🛍️'}</span>`}${mediaBadge(p)}</button>
-    <div class="vptx"><button type="button" class="vp-n linkish" data-a="vpview" data-v="${p.id}">${esc(p.name)}</button>${p.description ? `<small>${esc(p.description)}</small>` : ''}
-    <button type="button" class="vp-more" data-a="vpview" data-v="${p.id}">Ver fotos y detalles ›</button>
-    <div class="vp-row"><span class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''}<span class="mut small">${bsf(p.price, rate())}</span></span>
-    ${own ? '' : !p.available ? '<span class="badge x">Agotado</span>' : q ? `<div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div>` : `<button type="button" class="vadd2" data-a="vplus" data-v="${p.id}">+ Agregar</button>`}</div></div></div>`;
+  return `<div class="vprod2 vp3${p.available ? '' : ' off'}" id="vp-${p.id}" data-n="${esc(norm(p.name + ' ' + (p.description || '') + ' ' + (p.section || '')))}"${hide ? ' hidden' : ''}><button type="button" class="vp-img" data-a="vpview" data-v="${p.id}" aria-label="Ver ${esc(p.name)}">${p.photo_url ? `<img src="${esc(tn(p.photo_url))}" alt="" loading="lazy" decoding="async">` : `<span class="vp3-n c-${st.biz.category}" aria-hidden="true">${MGK(st.biz.category, 44)}</span>`}${mediaBadge(p)}${off ? `<span class="vp3-o">-${off}%</span>` : ''}</button>
+    ${own ? '' : !p.available ? '<span class="vp3-x">Agotado</span>' : q ? `<div class="vqty vp3-q"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${q}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div>` : `<button type="button" class="vp3-a" data-a="vplus" data-v="${p.id}" aria-label="Agregar ${esc(p.name)}">+</button>`}
+    <div class="vptx"><span class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s>` : ''}<span class="mut small">${bsf(p.price, rate())}</span></span><button type="button" class="vp-n linkish" data-a="vpview" data-v="${p.id}">${esc(p.name)}</button>${p.description ? `<small>${esc(p.description)}</small>` : ''}</div></div>`;
 }
 function sectionsHTML(list, own) {
   const groups = new Map();
@@ -653,7 +656,7 @@ function bizHTML() {
   const mall = b.mall_id && st.list.find(x => x.id === b.mall_id);
   const hrs = hoursText(b);
   const tab = full ? st.bTab : 'info';
-  let h = `<div class="vbhead">${b.cover_url ? `<img class="vcover2" src="${esc(b.cover_url)}" alt="">` : `<div class="vcover2 ph" aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</div>`}
+  let h = `<div class="vbhead">${noCover(b) ? `<div class="vcover2 ph" aria-hidden="true">${window.MGPC.html(b)}</div>` : `<img class="vcover2" src="${esc(b.cover_url)}" alt="">`}
     <button type="button" class="vback2" data-a="vback" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
     <div class="card vinfo"><div class="vtop"><span class="vlogo xl round">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2>
       ${lvBadge(b)}${b.rating_count ? `<p class="small vb-r">${stars(b)} calificaciones</p>` : ''}
@@ -883,7 +886,7 @@ function waitBizHTML(o, b) {
 }
 function ordersHTML() {
   if (!st.ordersLoaded) return '<p class="mut">Cargando tus pedidos…</p>';
-  if (!st.orders.length) return '<div class="card soft"><p>Todavía no has hecho pedidos.</p><button type="button" class="btn2" data-a="vtab" data-v="shop">Explorar la Vitrina</button></div>';
+  if (!st.orders.length) { const n = openCount(); return window.MGE('Tu primer pedido te espera', n > 1 ? `Hay ${n} negocios abiertos ahora. Pide y te lo llevamos.` : 'Elige en las tiendas de Machiques y te lo llevamos.', '<button type="button" class="btn" data-a="vtab" data-v="shop">Ver tiendas</button><button type="button" class="btn3" data-a="vabre" data-v="comida">Quiero comida</button>'); }
   return '<h2>Mis pedidos</h2>' + (st.orders.some(o => OPEN.includes(o.status)) ? pushAsk('Activa las notificaciones y te avisamos cuando el negocio confirme y cuando llegue tu pedido, aunque estés lejos o con la app cerrada.') : '') + '<div class="list">' + st.orders.map(o => {
     const b = o.businesses || {}, [sn, sc] = OST[o.status] || [o.status, ''];
     const msg = {
@@ -1355,7 +1358,22 @@ function addToCart(id, d) {
   }
   const n = Math.max(0, Math.min(50, (cart.items[id] || 0) + d));
   if (n) cart.items[id] = n; else delete cart.items[id];
-  saveCart(); sfx('tap'); rr();
+  const fly = d > 0 && flyFrom(id);
+  saveCart(); sfx('tap'); rr(); if (fly) fly();
+}
+// La foto del producto vuela al carrito al agregarlo
+function flyFrom(id) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return null;
+  const im = document.querySelector('.vpov-sl img') || document.querySelector('#vp-' + id + ' .vp-img img'); if (!im) return null;
+  const a = im.getBoundingClientRect(), src = im.currentSrc || im.src; if (!a.width) return null;
+  return () => {
+    const to = $('#hcart'), z = to && to.getBoundingClientRect(); if (!z || !z.width) return;
+    const f = document.createElement('img'), w = Math.min(a.width, 170); f.src = src; f.alt = ''; f.className = 'fly3'; f.style.cssText = `width:${w}px;height:${w}px;left:${a.left + (a.width - w) / 2}px;top:${a.top + (a.height - w) / 2}px`;
+    document.body.appendChild(f);
+    const dx = z.left + z.width / 2 - (a.left + a.width / 2), dy = z.top + z.height / 2 - (a.top + a.height / 2);
+    f.animate([{ transform: 'none', borderRadius: '20px' }, { transform: `translate(${dx * .35}px,${Math.min(-40, dy * .45)}px) scale(.62) rotate(-8deg)`, borderRadius: '40%', offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.1) rotate(14deg)`, borderRadius: '50%', opacity: .7 }], { duration: 620, easing: 'cubic-bezier(.45,.05,.4,1)' }).finished
+      .catch(() => {}).then(() => { f.remove(); to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' }); });
+  };
 }
 
 panel.addEventListener('input', e => {

@@ -1,0 +1,5 @@
+-- guest_vitrina incluye 'tar' (tarifas públicas y horario nocturno) para el cotizador sin cuenta.
+-- Aplicada como: replace() sobre pg_get_functiondef('public.guest_vitrina'), agregando tras 'rate':
+--   'tar', jsonb_build_object(
+--     'fares', (select jsonb_agg(jsonb_build_object('vehicle_type', vehicle_type, 'base', base, 'per_km', per_km, 'minimum', minimum, 'far_km', far_km, 'far_per_km', far_per_km)) from public.fares),
+--     'set', (select jsonb_build_object('night_pct', night_pct, 'night_from', night_from, 'night_to', night_to, 'envio_moto_min', envio_moto_min, 'envio_moto_base', envio_moto_base, 'envio_moto_per_km', envio_moto_per_km) from public.app_settings where id = 1)),

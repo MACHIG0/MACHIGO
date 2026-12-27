@@ -38,7 +38,7 @@ function groups() {
 function rowHTML() {
   const G = groups(), own = st.mine && st.mine.status === 'activo' && !st.asAdmin;
   if (!G.length && !own) return '<div id="vhis" hidden></div>';
-  return `<section id="vhis" class="vhis" aria-label="Historias de hoy"><h3 class="vsec">Hoy en la Vitrina 📸</h3><div class="vhis-row">
+  return `<section id="vhis" class="vhis" aria-label="Historias de hoy"><h3 class="vsec">Hoy en la Vitrina</h3><div class="vhis-row">
     ${own ? `<label class="vhis-c add"><span class="vhis-o">${logoIn(st.mine)}<i aria-hidden="true">+</i></span><small>Tu historia</small><input type="file" accept="image/*,video/*" data-vhis="1" aria-label="Subir historia de tu negocio"></label>` : ''}
     ${G.map(g => `<button type="button" class="vhis-c${g.seen ? ' seen' : ''}" data-a="vhisopen" data-v="${g.b.id}" aria-label="Ver historia de ${esc(g.b.name)}"><span class="vhis-o">${logoIn(g.b)}</span><small>${esc(g.b.name)}</small></button>`).join('')}</div></section>`;
 }

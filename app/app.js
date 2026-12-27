@@ -19,6 +19,33 @@ const ICON = {
   carro: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 16v-4l2-5h14l2 5v4H3zM3 12h18"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></svg>'
 };
 
+// Iconos propios de MachiGo: el mismo trazo en todos los teléfonos
+const IK = {
+  todo: '<path d="M6 8h12l1.200 12H4.800z"/><path d="M9 10V6.500a3 3 0 0 1 6 0V10"/>',
+  comida: '<path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3.500 14.500h17"/><path d="M5 18h14a2.500 2.500 0 0 1-2.500 2.500h-9A2.500 2.500 0 0 1 5 18z"/><path d="M9 8.200h.01M13 7.500h.01"/>',
+  ropa: '<path d="M8.500 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5.500-3a3.500 3.500 0 0 1-7 0z"/>',
+  calzado: '<path d="M3 8v8.500h18v-1.500c0-2-1.500-2.700-4-3.200-2.500-.5-4-1.800-5-4.300C9.500 9.500 6 9.500 3 8z"/><path d="M3 19.500h18"/><path d="m12 11 1.500-1M14.500 12.500 16 11.300"/>',
+  farmacia: '<rect x="3.500" y="3.500" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/>',
+  supermercado: '<path d="M2.500 4H5l2.200 10.500h10.300L20 7.500H6"/><circle cx="8.500" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>',
+  tecnologia: '<rect x="6.500" y="2.500" width="11" height="19" rx="3"/><path d="M11 18.500h2"/>',
+  belleza: '<path d="M8.500 11V6.500L13 3.500V11"/><path d="M7 11h7.500v9.500H7z"/><path d="M18.500 4v3M17 5.500h3"/>',
+  hogar: '<path d="m3.500 11 8.500-7 8.500 7"/><path d="M6 9.500V20h12V9.500"/><path d="M10 20v-5.500h4V20"/>',
+  motos: '<circle cx="5.500" cy="16.500" r="3"/><circle cx="18.500" cy="16.500" r="3"/><path d="M8.500 16.500h5l2.500-6H8L5.500 13.500M14 7h2.500l2 9.500"/>',
+  servicios: '<path d="M14.500 6.500a4 4 0 0 1 5-1.500l-2.700 2.700 1.500 1.500L21 6.500a4 4 0 0 1-5.500 5L8 19a2.100 2.100 0 0 1-3-3l7.500-7.500z"/>',
+  otros: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>',
+  recibo: '<path d="M6 3h12v18l-2-1.500-2 1.500-2-1.500-2 1.500-2-1.500L6 21z"/><path d="M9 8h6M9 12h6"/>',
+  regalo: '<path d="M4 11h16v9.500H4zM3 7.500h18V11H3zM12 7.500v13"/><path d="M12 7.500C8 7.500 7 6 7.300 4.700 7.800 2.800 11 3 12 7.500zM12 7.500c4 0 5-1.500 4.700-2.800C16.200 2.800 13 3 12 7.500z"/>',
+  bus: '<rect x="4" y="4" width="16" height="13.500" rx="3"/><path d="M4 11h16M12 4v7"/><path d="M7.500 17.500V20M16.500 17.500V20M7.500 14.300h.01M16.500 14.300h.01"/>',
+  tienda: '<path d="M4 9.500 5.500 4h13L20 9.500a2.700 2.700 0 0 1-5.300 0 2.700 2.700 0 0 1-5.400 0 2.700 2.700 0 0 1-5.300 0z"/><path d="M5.500 12.500V20h13v-7.500"/><path d="M10 20v-4.500h4V20"/>',
+  volante: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.300"/><path d="M3.800 10.500 9.700 12M20.200 10.500 14.300 12M12 14.300v6.200"/>',
+  juego: '<rect x="2.500" y="7" width="19" height="11" rx="5.500"/><path d="M8 10.500v4M6 12.500h4M15.500 11.300h.01M18 13.700h.01"/>',
+  escudo: '<path d="M12 3 4.500 6v5.500c0 4.500 3 8 7.500 9.500 4.500-1.500 7.500-5 7.500-9.500V6z"/><path d="m9 12 2.200 2.200L15.300 10"/>'
+};
+const ico = (k, n = 24) => `<svg class="ik" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IK[k] || IK.otros}</svg>`;
+window.MGK = ico;
+// Pantallas vacías con el repartidor en movimiento, qué hacer y un botón
+window.MGE = (t, sub, btns) => `<div class="em0"><div class="em0-a" aria-hidden="true"><i class="em0-o"></i>${ART.town}<div class="em0-r"><i></i></div><div class="em0-b">${ART.bike}</div></div><h3>${t}</h3><p class="mut">${sub}</p>${btns ? `<div class="em0-f">${btns}</div>` : ''}</div>`;
+
 let toastT = 0;
 function toast(m, kind) {
   const t = $('#toast'); t.textContent = m; t.className = 'on' + (kind ? ' ' + kind : '');
@@ -510,13 +537,13 @@ const NOMOTO = 'Fuera de las zonas de moto (Machiques, La Pastora, San José, La
 // Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
 const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
 const h12 = x => { const m = hm(x), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
-function nightPct() {
-  const s = S.settings || {}, pct = Number(s.night_pct || 0); if (!pct || !s.night_from || !s.night_to) return 0;
+function nightPct(s = S.settings || {}) {
+  const pct = Number(s.night_pct || 0); if (!pct || !s.night_from || !s.night_to) return 0;
   const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':');
   const n = +h * 60 + +m, a = hm(s.night_from), b = hm(s.night_to);
   return (a <= b ? n >= a && n < b : n >= a || n < b) ? pct : 0;
 }
-const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
+const nightTxt = (s = S.settings || {}) => { return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
 // Personas en el carro: la tarifa incluye 1; cada persona adicional de 5 años o más paga extra (niños menores de 5 no pagan)
 const paxOn = () => false; // Quitado: ya no se cobra persona adicional ni se pregunta por niños
 const paxRate = () => { const f = S.settings && S.settings.extra_pax_fee; return f != null ? +f : 1.5; };
@@ -530,13 +557,13 @@ function paxHTML() {
     ${step('k', S.kids, 'Niños menores de 5', 'No pagan', 0, 3)}
     <p class="small mut">${S.adults > 1 ? `Persona adicional: ${fx(paxRate())} c/u · <b>+${fx(paxFee())}</b> al precio.` : `El precio incluye 1 persona. Cada persona adicional paga ${fx(paxRate())}.`}</p></div>`;
 }
-function estPrice(v, km) {
-  const f = S.fares.find(x => x.vehicle_type === v), st = S.settings || {};
+function estPrice(v, km, svc = S.svc, fares = S.fares, st = S.settings || {}) {
+  const f = fares.find(x => x.vehicle_type === v);
   // envío en moto: tarifa propia por km (también con recargo nocturno)
-  if (v === 'moto' && S.svc === 'envio' && st.envio_moto_per_km != null) return Math.max(+st.envio_moto_min || 0, +st.envio_moto_base + +st.envio_moto_per_km * km) * (1 + nightPct() / 100);
+  if (v === 'moto' && svc === 'envio' && st.envio_moto_per_km != null) return Math.max(+st.envio_moto_min || 0, +st.envio_moto_base + +st.envio_moto_per_km * km) * (1 + nightPct(st) / 100);
   if (!f) return null;
   const far = f.far_km != null && f.far_per_km != null && km > +f.far_km;
-  return Math.max(+f.minimum, far ? +f.base + +f.per_km * +f.far_km + +f.far_per_km * (km - +f.far_km) : +f.base + +f.per_km * km) * (1 + nightPct() / 100);
+  return Math.max(+f.minimum, far ? +f.base + +f.per_km * +f.far_km + +f.far_per_km * (km - +f.far_km) : +f.base + +f.per_km * km) * (1 + nightPct(st) / 100);
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
@@ -922,7 +949,10 @@ const splashMs = (() => { try { const d = new Date().toDateString(), k = localSt
 function hideSplash() {
   const sp = $('#splash'); if (!sp || sp.dataset.out) return;
   sp.dataset.out = '1';
-  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 850); }, Math.max(0, splashMs - (performance.now() - bootAt)));
+  // Mientras se ve la entrada, un toque solo la adelanta: nunca pasa a lo que hay detrás
+  const go = () => { if (sp.dataset.go) return; sp.dataset.go = '1'; sp.classList.add('out'); setTimeout(() => sp.remove(), 620); };
+  sp.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); go(); });
+  setTimeout(go, Math.max(0, splashMs - (performance.now() - bootAt)));
 }
 
 /* ================= Sesión ================= */
@@ -1686,22 +1716,31 @@ async function homeLive() {
   set('#hnow', homeNow()); set('#hlive', homeLiveHTML());
 }
 const prow = (a, v, ico, t, sub) => `<button type="button" class="prow" data-a="${a}" data-v="${v}"><span class="pr-ico" aria-hidden="true">${ico}</span><span class="pr-t"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+const ptile = (a, v, k, c, t, sub) => `<button type="button" class="pt3" data-a="${a}" data-v="${v}"><span class="pt3-i ${c}">${ico(k, 26)}</span><b>${t}</b><small>${sub}</small></button>`;
+// Cuenta de viajes para el carnet: se pide una vez, y otra solo si terminó un viaje nuevo
+function tripCount() {
+  const k = uid() + '-' + ((S.history[0] || {}).id || 0); if (S.nTk === k) return; S.nTk = k;
+  sb.from('trips').select('id', { count: 'exact', head: true }).eq('passenger_id', uid()).eq('status', 'completado').then(x => { if (x.error) return; S.nTrips = x.count; const e = $('#crn-v'); if (e) e.textContent = x.count; });
+}
 function profileHTML() {
+  tripCount();
   const p = S.profile || {}, d = S.driver;
   const role = isAdm() ? 'Administrador' : isStaff() ? 'Ayudante' : d && d.status === 'aprobado' ? 'Conductor ✓' : 'Pasajero';
   let h = `<div class="pad prof">
-    <div class="pcard"><span class="av xl" aria-hidden="true">${avatarIn(p)}</span><div class="pc-t"><h2>${esc(p.full_name || 'Mi perfil')}</h2><p class="mut small">${esc(S.session.user.email)}</p><span class="pbadge">${role}</span></div></div>
-    ${inflCard()}
-    <p class="sect">Tu actividad</p><div class="prows">
-    ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
-    ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
-    ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Inglés diario gratis, rachas y cupones') : ''}
-    ${T ? prow('goview', 't', '🚌', 'Líneas de transporte', 'Pasajes en buseta y carro por puesto') : ''}
-    ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de MachiGo')}
-    ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
-    ${isAdm() || (S.settings && S.settings.game_public) ? prow('game', '', '🎮', 'Juego MachiGo', isAdm() && !(S.settings && S.settings.game_public) ? 'Prueba · solo tú lo ves' : 'Maneja por las calles de Machiques') : ''}
-    ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
+    <div class="crn"><div class="crn-h"><span class="crn-m">Machi<b>Go</b></span><span class="crn-k">${role}</span></div>
+      <div class="crn-p"><span class="av xl" aria-hidden="true">${avatarIn(p)}</span><div><h2>${esc(p.full_name || 'Mi perfil')}</h2><p>${esc(S.session.user.email)}</p>${p.created_at ? `<p>Con MachiGo desde ${new Date(p.created_at).toLocaleDateString('es-VE', { month: 'long', year: 'numeric' })}</p>` : ''}</div></div>
+      <div class="crn-s"><div><b id="crn-v">${S.nTrips != null ? S.nTrips : '–'}</b><span>Viajes</span></div><button type="button" data-a="goview" data-v="g"><b>${S.rw ? Number(S.rw.points || 0).toLocaleString('es-VE') : '–'}</b><span>MachiPuntos</span></button><button type="button" data-a="goview" data-v="g"><b>${S.rw ? S.rw.streak || 0 : '–'}</b><span>Días de racha</span></button></div></div>
+    <p class="sect">Tu actividad</p><div class="pt3s">
+    ${ptile('goview', 'p', 'motos', 'g', 'Mis viajes', S.history.length ? 'Pide otro' : 'Pide el primero')}
+    ${ptile('vtab', 'orders', 'recibo', 'o', 'Mis pedidos', 'Tus compras')}
+    ${G ? ptile('goview', 'g', 'regalo', 'p', 'Premios', 'Inglés y cupones') : ''}
+    ${T ? ptile('goview', 't', 'bus', 'b', 'Líneas', 'Buseta y carro') : ''}
+    ${ptile('vtab', 'mine', 'tienda', 'r', 'Mi negocio', 'Vende en la Vitrina')}
+    ${ptile('goview', 'd', 'volante', 'k', d ? 'Conductor' : 'Ser conductor', d ? (d.status === 'aprobado' ? 'Recibe viajes' : 'Mira tu registro') : 'Gana manejando')}
+    ${isAdm() || (S.settings && S.settings.game_public) ? ptile('game', '', 'juego', 'm', 'Juego', isAdm() && !(S.settings && S.settings.game_public) ? 'Prueba, solo tú' : 'Maneja por Machiques') : ''}
+    ${isStaff() ? ptile('goview', 'a', 'escudo', 'd', 'Administración', 'Viajes y negocios') : ''}
     </div>
+    ${inflCard()}
     <div class="instslot">${instLine()}</div>
     ${accountHTML()}
     ${helpCard()}
@@ -1840,7 +1879,7 @@ function queuePt(pt) {
 }
 async function flushGps(force) {
   if (gpsBusy || !S.session) return;
-  if (!navigator.onLine) { gpsNet(); return; }
+  if (netOff) { gpsNet(); return; }
   const q = gpsQ(); if (!q.length) return;
   if (!force && Date.now() - lastSent < 8000) return;
   gpsBusy = true; lastSent = Date.now();
@@ -1857,7 +1896,7 @@ async function flushGps(force) {
 function gpsBox() { return '<div id="gpsq" class="cwarn" role="status" hidden></div>'; }
 function gpsNet() {
   const el = $('#gpsq'); if (!el) return;
-  const n = gpsQ().length, off = !navigator.onLine;
+  const n = gpsQ().length, off = netOff;
   el.hidden = !(off || n > 3);
   el.innerHTML = off ? `<b>📡 Sin señal</b><span>Sigue manejando: tu recorrido se guarda en el teléfono (${n} ${n === 1 ? 'punto' : 'puntos'}) y se envía solo al volver la señal.</span>`
     : `<b>📤 Enviando tu recorrido…</b><span>${n} puntos pendientes.</span>`;
@@ -3590,7 +3629,16 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // Si se va la señal se muestra un aviso; al volver (o al regresar a la app después de un rato)
 // se recargan el viaje y las solicitudes y se reabren las conexiones en vivo.
 let hiddenAt = 0, catchT = 0;
-function setNet() { const b = $('#netbar'); if (b) b.classList.toggle('on', !navigator.onLine); }
+// Algunos teléfonos y navegadores dicen «sin conexión» por error: antes de avisar se comprueba con una petición mínima
+let netOff = false, netT = 0;
+function paintNet() { const b = $('#netbar'); if (!b) return; b.hidden = !netOff; b.textContent = netOff ? '📶 Sin internet · la app se pondrá al día sola cuando vuelva la señal' : ''; b.classList.toggle('on', netOff); gpsNet(); }
+async function setNet() {
+  clearTimeout(netT); let ok = navigator.onLine;
+  if (!ok) { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { await fetch('config.js?n=' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: c.signal }); ok = true; } catch (e) { /* de verdad no hay señal */ } clearTimeout(t); }
+  const back = netOff && ok; netOff = !ok; paintNet();
+  if (back) { flushGps(true); toast('Volvió la conexión.', 'ok'); catchUp(); }
+  if (netOff) netT = setTimeout(setNet, 10000);
+}
 function catchUp() {
   clearTimeout(catchT);
   catchT = setTimeout(() => {
@@ -3602,8 +3650,8 @@ function catchUp() {
     enterView().catch(e => console.warn('catchUp', e));
   }, 800);
 }
-window.addEventListener('offline', () => { setNet(); gpsNet(); });
-window.addEventListener('online', () => { setNet(); flushGps(true); toast('Volvió la conexión.', 'ok'); catchUp(); });
+window.addEventListener('offline', setNet);
+window.addEventListener('online', setNet);
 document.addEventListener('visibilitychange', () => {
   syncWake(); // el Wake Lock se suelta solo al salir de la app: se vuelve a pedir al regresar
   if (document.hidden) { hiddenAt = Date.now(); return; }
@@ -3621,7 +3669,7 @@ const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastE
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ float: () => S.view === 'd' && S.dTrip && S.dTrip.status !== 'llego' ? 'Cómo llegar' : '', nav: () => { if (S.dTrip) NAV.start(tripNav(S.dTrip)); }, S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
-const X = window.MGX ? window.MGX({ S, sb, panel, esc, fx, bsf, toast, render }) : null;
+const X = window.MGX ? window.MGX({ S, sb, panel, esc, fx, bsf, toast, render, localSearch, estPrice, distKm, nightPct, nightTxt }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
