@@ -1606,3 +1606,8 @@ body.enlock{overflow:hidden}
 .nv-req{display:block;width:100%;min-height:46px;margin-bottom:10px;border:0;border-radius:14px;background:#FFC928;color:#3b2a00;font:inherit;font-weight:800;cursor:pointer}
 .nv-me{width:46px;height:46px;border-radius:50%;background:#0A7A55;border:4px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;box-sizing:border-box}.nv-me svg{transition:transform .4s}
 .nv-fl{position:relative;width:40px;height:40px}.nv-fl span{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);background:#E8710A;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35);box-sizing:border-box;font-size:18px}.nv-fl b{position:absolute;left:46px;top:8px;white-space:nowrap;background:#fff;color:#111;font-size:13px;font-weight:800;padding:3px 9px;border-radius:9px;box-shadow:0 1px 5px rgba(0,0,0,.3)}
+.nv-go{display:block;width:100%;min-height:54px;margin-bottom:10px;border:0;border-radius:16px;background:#0A7A55;color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}.nv-go:disabled{opacity:.6}
+.navgo{width:100%;font-size:17px;min-height:54px}
+body.navon .cfab{z-index:1260;bottom:calc(178px + env(safe-area-inset-bottom));left:14px;right:auto}body.navon .cback{z-index:1261}body.navon .csheet{z-index:1262}
+.btn2.navgo{background:var(--acc);border-color:var(--acc);color:#2B1D00}
+body.hasnav.navon #toast{bottom:calc(190px + env(safe-area-inset-bottom))}

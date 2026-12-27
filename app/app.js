@@ -679,6 +679,13 @@ async function loadDShops() {
   if (!error) { dShops.list = data || []; drawBiz(true); }
   paintDShops();
 }
+// Navegar en la carrera: primero a buscar al pasajero (o el pedido) y, cuando ya va con él, al destino
+function tripNav(t) {
+  const env = isEnv(t), go = t.status === 'en_viaje', n = first((S.dPass || {}).full_name) || 'el pasajero';
+  return go ? { lat: t.dest_lat, lng: t.dest_lng, trip: t.id, ico: env ? '📦' : '🏁', name: t.dest_label || (env ? 'Punto de entrega' : 'Destino'), intro: env ? 'Vamos a entregar el pedido' : 'Vamos al destino', fin: env ? 'Llegaste al punto de entrega' : 'Llegaste al destino', a: env ? 'al punto de entrega' : 'al destino' }
+    : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, ico: env ? '📦' : '🙋', name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
+}
+const navOk = () => { if (!NAV.trip()) return drvIdle(); const t = S.dTrip; return S.view === 'd' && !!t && t.id === NAV.trip() && t.status !== 'llego' && NAV.at(tripNav(t)); };
 const paintDShops = () => { const e = $('#dshops'); if (e) e.innerHTML = dShopsIn(); };
 function dShopsIn() {
   const me = S.me, z = myZone(), full = dShops.list || [];
@@ -1972,7 +1979,6 @@ function uniCard(d) {
     <div class="prog"><div class="row between small"><span>Servicios</span><b>${u.trips}/${u.minT}</b></div><i style="--p:${pt}%"></i></div>
     <div class="prog"><div class="row between small"><span>Calificación</span><b>${u.rated ? '★ ' + u.rating.toFixed(2).replace('.', ',') : 'Sin calificaciones'} / ${String(u.minR).replace('.', ',')}</b></div><i style="--p:${pr}%"></i></div></div>`;
 }
-const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
 // ---- Elegir conductor cercano (lista de los 5 más cercanos, sin su ubicación exacta) ----
 let nearT = null, nearSeq = 0;
 const nearOn = () => S.svc === 'viaje' && !!S.origin && !(S.pickD && S.pickD.src !== 'cerca');
@@ -2126,13 +2132,13 @@ function dHTML() {
     const env = isEnv(t);
     const next = (env ? { aceptado: ['llego', 'Llegué a recoger'], llego: ['en_viaje', 'Ya tengo el pedido'], en_viaje: ['completado', 'Pedido entregado'] }
       : { aceptado: ['llego', 'Ya llegué'], llego: ['en_viaje', 'Iniciar viaje'], en_viaje: ['completado', 'Finalizar viaje'] })[t.status];
-    const goTo = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
     h += gpsBox(); setTimeout(gpsNet, 0); warmTiles([[t.origin_lat, t.origin_lng], [t.dest_lat, t.dest_lng]]);
     h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>${t.big_load ? '<p class="pickme">👥 Pedido grande: lleva a alguien que te ayude a cargarlo</p>' : ''}
       ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
       ${paxTxt(t) ? `<p><b>${paxTxt(t)}</b></p>` : ''}${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       ${t.biz_pays ? '<p class="note"><b>🏪 No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>' : ''}<div class="sum"><div><span>${t.biz_pays ? 'Te lo paga el negocio al recoger' : 'Cobrar con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
-      <div class="row wrap2"><a class="btn3" href="${navUrl(goTo[0], goTo[1])}" target="_blank" rel="noopener">Abrir en Google Maps</a>
+      ${t.status === 'llego' ? '' : `<button type="button" class="btn2 navgo" data-a="dnav">🧭 Cómo llegar ${t.status === 'en_viaje' ? (env ? 'a la entrega' : 'al destino') : env ? 'al pedido' : 'al pasajero'}</button>`}
+      <div class="row wrap2">
       ${t.status === 'llego' && dPassPhone(t) ? `<a class="btn3" href="tel:${esc(dPassPhone(t))}">📞 Llamar</a>` : ''}</div>
       <p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>
       ${t.status === 'en_viaje' ? '' : cdLeft(t) > 0 ? `<div class="cwarn" role="status"><b>⏱️ ${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar · <span class="cdn">${Math.ceil(cdLeft(t) / 1000)}</span> s</b><span>Tiene 30 segundos desde que pidió. Espera a que termine la cuenta antes de salir.</span><div class="cdbar" aria-hidden="true" style="margin-top:4px"><i style="width:${cdLeft(t) / CW * 100}%"></i></div></div>`
@@ -2789,7 +2795,7 @@ function authHTML() {
 
 /* ================= Pintar ================= */
 function render() {
-  if (NAV && NAV.on() && !drvIdle()) NAV.stop(true); // salió de Conducir o le llegó un viaje
+  if (NAV && NAV.on() && !navOk()) NAV.stop(true); // salió de Conducir, cambió el viaje o lo cancelaron
   const logged = !!S.session && !S.recovery;
   tabsEl.hidden = !logged; $('#hloc').hidden = !logged; $('#hav').hidden = !logged; $('#hcart').hidden = !logged;
   document.body.classList.toggle('hasnav', logged);
@@ -3058,6 +3064,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'dshops') { if (dShops.err) { dShops.at = 0; dShops.list = null; } dShops.open = !dShops.open; paintDShops(); loadDShops(); }
   else if (a === 'dshall') { dShops.all = !dShops.all; paintDShops(); }
   else if (a === 'dshnav') { const x = (dShops.list || []).find(q => q.id === +v); if (x && NAV) NAV.start(x); }
+  else if (a === 'dnav') { if (S.dTrip && NAV) NAV.start(tripNav(S.dTrip)); }
   else if (a === 'dshgo') { if (V && V.route('n' + v)) goView('v'); }
   else if (a === 'dshmap') { const x = (dShops.list || []).find(q => q.id === +v); if (x && map) { map.setView([x.lat, x.lng], 17); drawBiz(true); bizPopup(x); $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   else if (a === 'pickx') { pickClear(); toast('Listo: el viaje irá a cualquier conductor.'); renderPanel(); }
@@ -3543,7 +3550,7 @@ const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
-const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => clearMarkers(), wake: () => syncWake() }) : null;
+const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
