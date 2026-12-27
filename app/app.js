@@ -390,15 +390,18 @@ const pushAskable = () => !!S.session && !S.pushOn && pushOk() && Notification.p
 const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="small">🔔 ${txt} <b>Al activarlos ganas 20 MachiPuntos.</b></p><button type="button" class="btn2" data-a="push">Activar y ganar 20 puntos</button></div>` : '';
 const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 function nudgeCard() {
-  const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
-  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 MachiPuntos', 'Te avisamos apenas llegue tu conductor, aunque tengas la app cerrada.',
+  // Una línea: el botón directo si se puede activar de un toque; si hay que seguir pasos, se abren al tocar
+  const card = (ico, t, p, btns) => /data-a="(push|install)"/.test(btns)
+    ? `<div class="ndg"><span class="nd-i" aria-hidden="true">${ico}</span><span class="nd-t"><b>${t}</b><small>${p}</small></span>${btns.replace(/ style="[^"]*"/g, '').replace('Activar y ganar', 'Activar').replace('class="btn3"', 'class="nd-x" aria-label="Ahora no"').replace('>Ahora no<', '>×<')}</div>`
+    : `<details class="ndg" id="ndg"${S.ndg ? ' open' : ''}><summary><span class="nd-i" aria-hidden="true">${ico}</span><span class="nd-t"><b>${t}</b><small>Toca para ver cómo</small></span><span class="chev" aria-hidden="true">›</span></summary><p class="small">${p}</p><div class="row">${btns}</div></details>`;
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos: +20 puntos', 'Sabrás apenas llegue tu conductor',
     '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
-  if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
+  if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tus avisos están apagados', standalone()
     ? 'Para activarlos: mantén presionado el ícono de MachiGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 MachiPuntos.'
     : 'Para activarlos: toca el <b>candado 🔒</b> (o ⓘ) al lado de la dirección, arriba → <b>Permisos</b> o <b>Configuración del sitio</b> → <b>Notificaciones</b> → <b>Permitir</b>. Luego toca «Ya lo hice». Al activarlos ganas 20 MachiPuntos.',
     '<button type="button" class="btn" data-a="pushfix" style="flex:1.4">Ya lo hice</button><button type="button" class="btn3" data-a="snz" data-v="pushd">Ahora no</button>');
   if (standalone() || snoozed('inst') || localStorage.getItem('mg_installed')) return '';
-  if (instEv) return card('📲', 'Instala MachiGo', 'Queda como una app en tu teléfono: la abres de un toque, sin buscarla en el navegador. Casi no ocupa espacio.',
+  if (instEv) return card('📲', 'Instala MachiGo', 'Ábrela de un toque, casi no ocupa',
     '<button type="button" class="btn" data-a="install" style="flex:1.4">Instalar</button><button type="button" class="btn3" data-a="snz" data-v="inst">Ahora no</button>');
   if (isAndroid && !localStorage.getItem('mg_installed')) return card('📲', 'Pon MachiGo en tu teléfono', inAppWeb
       ? `Estás viendo MachiGo dentro de otra app y desde aquí no se puede instalar. <a href="${chromeIntent()}"><b>Ábrela en Chrome</b></a> y luego toca <b>⋮</b> → <b>Instalar app</b>.`
@@ -913,6 +916,7 @@ function locate() {
 
 /* ================= Pantalla de carga ================= */
 const bootAt = performance.now();
+const ART = (() => { const g = c => { const e = document.querySelector('#splash ' + c); return e ? e.outerHTML : ''; }; return { town: g('.es-tw').replace(/esT/g, 'hsT'), bike: g('.es-bk'), mt: g('.es-mt'), st: g('.es-st'), fest: !!document.querySelector('#splash.fest') }; })();
 // La animación se ve completa la primera vez del día; después la app abre más rápido
 const splashMs = (() => { try { const d = new Date().toDateString(), k = localStorage.getItem('mg_ent') === d; localStorage.setItem('mg_ent', d); return k ? 1300 : 2700; } catch (e) { return 1300; } })();
 function hideSplash() {
@@ -1635,25 +1639,35 @@ function inflHome() {
     ${wait ? `<p class="small">${wait === 1 ? '1 persona va' : wait + ' personas van'} en camino: ganas ${fx(x.reward)} cuando cada una complete ${x.trips} viajes.</p>` : x.referred ? '' : '<p class="small">Comparte tu código: quien lo use tiene ' + Number(x.discount) + '% en su primer viaje.</p>'}
   </button>`;
 }
+// Accesos con dibujo propio (iguales en todos los teléfonos)
+const TILE = {
+  bag: '<svg viewBox="0 0 64 64"><path d="M22 24v-6a10 10 0 0 1 20 0v6" fill="none" stroke="#7A2E0E" stroke-width="4" stroke-linecap="round"/><path d="M11 21h42l4 36a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4z" fill="#fff"/><path d="M11 21h42l1.200 11H9.800z" fill="#FFE3B0"/><path d="M22 40q10 11 20 0" fill="none" stroke="#EA6A12" stroke-width="4.500" stroke-linecap="round"/><circle cx="22" cy="27" r="2.600" fill="#7A2E0E"/><circle cx="42" cy="27" r="2.600" fill="#7A2E0E"/></svg>',
+  box: '<svg viewBox="0 0 64 64"><path d="M32 6 58 18v28L32 60 6 46V18z" fill="#E9B872"/><path d="M32 32 58 18v28L32 60z" fill="#C98F45"/><path d="M32 6 58 18 32 32 6 18z" fill="#F8D9A4"/><path d="M19 12l26 13v11l-7 3.500V28L12 15z" fill="#fff"/><path d="M12 40l9 5v5l-9-5z" fill="#065F46"/></svg>',
+  bus: '<svg viewBox="0 0 64 64"><rect x="4" y="12" width="56" height="38" rx="9" fill="#fff"/><path d="M4 34h56v8H4z" fill="#FBBF24"/><rect x="9" y="18" width="12" height="13" rx="3" fill="#7CC4F5"/><rect x="24" y="18" width="12" height="13" rx="3" fill="#7CC4F5"/><path d="M39 18h11q5 0 5 5v8H39z" fill="#A9DBFA"/><circle cx="18" cy="50" r="7" fill="#1B2A3A"/><circle cx="46" cy="50" r="7" fill="#1B2A3A"/><circle cx="18" cy="50" r="2.800" fill="#CBD5DD"/><circle cx="46" cy="50" r="2.800" fill="#CBD5DD"/></svg>'
+};
+// Escena de Inicio: el mismo repartidor de la entrada, con el cielo de la hora que es
+function heroHTML(h, txt) {
+  const sky = h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night', first = !S.hscIn; S.hscIn = true;
+  return `<div class="hsc ${sky}${ART.fest ? ' fest' : ''}${first ? ' in' : ''}" style="--t:-${Math.round(performance.now() % 60000)}ms"><div class="hs-a" aria-hidden="true">${sky === 'night' ? ART.st : ''}<i class="hs-o"></i>${sky === 'night' ? '' : '<i class="hs-c"></i><i class="hs-c b"></i>'}${ART.mt}${ART.town}<div class="hs-r"><i></i></div><div class="hs-b">${ART.bike}</div></div><div class="hs-t">${txt}</div></div>`;
+}
 function homeHTML() {
   const p = S.profile || {}, n = first(p.full_name), h = new Date().getHours();
   const last = S.history.find(x => x.dest_label);
-  const [hi, em] = h >= 5 && h < 12 ? ['Buenos días', '☀️'] : h >= 12 && h < 19 ? ['Buenas tardes', '🌤️'] : ['Buenas noches', '🌙'];
-  const tile = (a, v, ico, t, s) => `<button type="button" class="htile" data-a="${a}" data-v="${v}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+  const hi = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const tile = (a, v, c, ico, t, s, tag) => `<button type="button" class="tl3 ${c}" data-a="${a}" data-v="${v}">${tag ? `<em>${tag}</em>` : ''}<span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+  const f = k => { const x = S.fares.find(y => y.vehicle_type === k); return x ? fx(x.minimum) : ''; };
   const nudge = nudgeCard(), top = nudge.includes('data-a="push"'); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
   return `<div class="pad home">
-    <div><h2 class="hi">${hi}${n ? ', ' + esc(n) : ''} ${em}</h2><p class="mut" id="hnow">${homeNow()}</p></div>
-    <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
+    ${heroHTML(h, `<h2 class="hi">${hi}${n ? ', ' + esc(n) : ''}</h2><p id="hnow">${homeNow()}</p>`)}
+    <div class="hgo"><button type="button" class="hg-m" data-a="hdest"><span class="hg-p" aria-hidden="true"><i></i></span><span><b>¿A dónde vamos?</b><small>${f('moto') ? `Moto desde ${f('moto')} · Carro ${f('carro')}` : 'Moto y carro en Machiques'}</small></span><span class="hg-a" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
+      ${last ? `<button type="button" class="hg-l" data-a="hlast"><span aria-hidden="true">🕘</span>Volver a <b>${esc(last.dest_label)}</b></button>` : ''}</div>
+
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${top ? nudge : ''}
+<form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
+    <div class="tl3s">${tile('goview', 'v', 'a', TILE.bag, 'Comprar', 'Tiendas y comida')}${tile('goenv', '', 'b', TILE.box, 'Envíos', 'Lo llevamos por ti')}${T ? tile('goview', 't', 'c', TILE.bus, 'Líneas', 'Buseta y carro', T.hasDeps() ? '' : 'Pronto') : ''}</div>
     <div id="hstories">${V ? V.storiesHTML() : ''}</div>
-    <div class="hcard go">
-      <div class="hc-top"><div><h3>¿A dónde vamos?</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
-      ${last ? `<p class="hc-meta">Último destino: <b>${esc(last.dest_label)}</b></p>` : '<p class="hc-meta">Elige tu destino en el mapa y te decimos el precio.</p>'}
-      <button type="button" class="hc-btn" data-a="goview" data-v="p">Pedir viaje</button>
-    </div>
-    <div class="htiles">${tile('goview', 'v', '🛍️', 'Comprar', 'Tiendas y comida')}${tile('goenv', '', '📦', 'Envíos', 'Y mandados')}${T ? tile('goview', 't', '🚌', 'Líneas', T.hasDeps() ? 'Buseta y carro' : 'Pronto').replace('class="htile"', T.hasDeps() ? 'class="htile"' : 'class="htile pronto"') : ''}</div>
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
@@ -2899,7 +2913,7 @@ tabsEl.addEventListener('click', e => {
   S.view = b.dataset.v; S.confirm = null; lastFit = ''; if (map) clearMarkers();
   window.scrollTo(0, 0); enterView();
 });
-panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.target.open; }, true);
+panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.target.open; else if (e.target.id === 'ndg') S.ndg = e.target.open; }, true);
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
   if (el.id === 'dq') { S.aDq = el.value; const t = norm(el.value); let n = 0; panel.querySelectorAll('#dlist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); if (!x.hidden) n++; }); const c = panel.querySelector('#dqn'); if (c) c.textContent = t ? (n ? `${n} encontrado${n === 1 ? '' : 's'}` : 'No encontré ningún conductor con eso.') : ''; return; }
@@ -2938,6 +2952,8 @@ panel.addEventListener('click', async e => {
   if (a === 'pweye') { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Ocultar la contraseña' : 'Ver la contraseña'); }
   else if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
+  else if (a === 'hdest') { S.svc = 'viaje'; goView('p'); [350, 1100].forEach(t => setTimeout(() => { const q = $('#q-d'); if (q && !S.dest && document.activeElement === document.body) q.focus(); }, t)); }
+  else if (a === 'hlast') { const t = S.history.find(x => x.dest_label); S.svc = 'viaje'; if (t && t.dest_lat != null) { S.dest = [t.dest_lat, t.dest_lng]; S.dref = t.dest_label; S.dauto = false; S.pick = 'none'; S.quote = null; requote(); } goView('p'); }
   else if (a === 'hdep') { if (T) T.pick(+v); goView('t'); }
   else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
   else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }

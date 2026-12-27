@@ -221,7 +221,7 @@ async function loadList() {
   const { data, error } = await sb.from('businesses').select('*').eq('status', 'activo').order('name').limit(1000);
   if (error) { toastErr(error); return; }
   st.list = data || []; st.loaded = true; st.listAt = Date.now();
-  loadFeatP(); loadSocial(); if (H) H.load();
+  loadFeatP(); loadPrev(); loadSocial(); if (H) H.load();
   if (S.session && Date.now() - st.newAt > 120000) { st.newAt = Date.now(); loadNew().then(() => { if (S.view === 'v' && st.tab === 'shop' && !st.biz && st.newP.length) rr(); }); }
 }
 // Prueba social REAL: solo opiniones aprobadas y contadores verdaderos (si el número es bajo, no se muestra)
@@ -464,15 +464,29 @@ function levelHTML() {
       : '<p class="small">¡Llegaste a lo más alto! Sigue atendiendo así para conservarlo.</p>'}
     <details><summary>¿Cómo funciona?</summary><p class="small">🥉 Bronce: 5 ventas · 🥈 Plata: 20 · 🥇 Oro: 50. Se cuentan los últimos 90 días y máximo 3 ventas por cliente.</p><p class="small"><b>Qué ganas:</b> una insignia que ven todos los clientes y salir más arriba en la Vitrina.</p><p class="small"><b>Qué te baja:</b> rechazar pedidos o dejar al cliente esperando hasta que cancela.</p></details></div>`;
 }
-function bizCard(b, i) {
-  const mall = b.mall_id && st.list.find(x => x.id === b.mall_id), full = isFull(b);
-  return `<button type="button" class="vbiz2${i % 2 ? ' rev' : ''}${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
-    <span class="vb-tx">${full && b.zelle_id || featured(b) ? `<span class="vtags">${full && b.zelle_id ? ZL_TAG : ''}${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}</span>` : ''}
-      <b class="vb-n">${esc(b.name)}</b>
-      ${lvBadge(b)}${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}
-      <small>${CAT[b.category] ? CAT[b.category].join(' ') : ''}${mall ? ' · ' + esc(mall.name) : ''}</small>
-      <span class="vtags">${full ? '<span class="badge">🛵 Pide en la app</span>' : ''}${openBadge(b)}</span></span>
-    <span class="vb-img">${b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" loading="lazy" decoding="async">` : logoIn(b)}</span></button>`;
+// Fotos de productos para las tarjetas (una sola consulta liviana, se guarda 10 minutos)
+async function loadPrev() {
+  if (Date.now() - (st.prevAt || 0) < 600000) return; st.prevAt = Date.now();
+  const { data, error } = await sb.from('products').select('business_id, photo_url, price').eq('available', true).not('photo_url', 'is', null).order('sort').order('created_at', { ascending: false }).limit(1000);
+  if (error) { st.prevAt = 0; return; }
+  const m = {}; (data || []).forEach(p => { (m[p.business_id] = m[p.business_id] || { n: 0, L: [] }).n++; if (m[p.business_id].L.length < 3) m[p.business_id].L.push(p); });
+  st.prev = m;
+  if (S.view === 'v' && st.tab === 'shop' && !st.biz) { const l = $('#vlist'); if (l) l.innerHTML = listHTML(); }
+}
+const pillHTML = b => { const o = isOpen(b), x = o === false ? String(nextOpen(b) || '').replace(/^hoy a las? /, '').replace(/^(.+?) a las? /, '$1 ') : ''; return o === true ? '<em class="sc-o on"><i></i>Abierto</em>' : o === false ? `<em class="sc-o">${x ? 'Abre ' + x : 'Cerrado'}</em>` : ''; };
+function bizCard(b) {
+  const mall = b.mall_id && st.list.find(x => x.id === b.mall_id), full = isFull(b), pv = (st.prev || {})[b.id], big = pv && pv.L.length > 2 && full;
+  const c = CAT[b.category] || CAT.otros;
+  return `<button type="button" class="stc${big ? '' : ' sm'}${featured(b) ? ' feat' : ''}" data-a="vbiz" data-v="${b.id}">
+    <span class="sc-c c-${b.category}">${b.cover_url || b.logo_url ? `<img src="${esc(b.cover_url || b.logo_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${c[0]}</span>`}${pillHTML(b)}</span>
+    <span class="sc-b"><span class="sc-l">${logoIn(b)}</span><span class="sc-t"><b>${esc(b.name)}</b><small>${c.join(' ')}${mall ? ' · ' + esc(mall.name) : ''}${big && b.delivery ? ' · 🛵 Delivery' : ''}</small>${b.rating_count ? `<small class="vb-r">${stars(b)}</small>` : ''}</span>${big ? '<span class="sc-g" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>' : ''}</span>
+    ${big ? `${b.level || featured(b) || b.zelle_id ? `<span class="vtags sc-x">${featured(b) ? '<span class="badge w">⭐ Destacado</span>' : ''}${lvBadge(b)}${b.zelle_id ? ZL_TAG : ''}</span>` : ''}<span class="sc-p">${pv.L.map((p, k) => `<span><img src="${esc(p.photo_url)}" alt="" loading="lazy" decoding="async">${k === 2 && pv.n > 3 ? `<i class="m">+${pv.n - 2}</i>` : +p.price >= 0.1 ? `<i>${fx(p.price)}</i>` : ''}</span>`).join('')}</span>` : ''}</button>`;
+}
+// Primero las tiendas con catálogo (tarjeta grande); las demás en dos columnas, todas del mismo tamaño
+function gridHTML(L) {
+  if (!st.prev) return `<div class="vgrid">${L.slice(0, 4).map(() => '<div class="stc sk" aria-hidden="true"><span class="sc-c"></span></div>').join('')}</div>`;
+  const big = L.filter(b => isFull(b) && ((st.prev[b.id] || {}).L || []).length > 2), sm = L.filter(b => !big.includes(b));
+  return `<div class="vgrid">${big.map(bizCard).join('')}</div>${sm.length ? `${big.length ? '<h3 class="vsec sc-h">Más negocios</h3>' : ''}<div class="sc-2">${sm.map(bizCard).join('')}</div>` : ''}`;
 }
 function listHTML() {
   const L = filtered();
@@ -484,7 +498,7 @@ function listHTML() {
   const wk = st.week && st.week.delivered_7d >= 10 ? `<p class="vweek">✅ <b>${st.week.delivered_7d} pedidos</b> entregados por MachiGo en los últimos 7 días</p>` : '';
   return wk + (top.length ? `<section class="vfeat"><div class="vf-h"><b>🔥 DESTACADOS</b><small>Lo más nuevo de las tiendas top · desliza 👉</small></div><div class="vf-row" id="vfrow">${top.map(featCard).join('')}</div></section>` : '')
     + testiRow(st.testi, '💬 Lo que dicen en Machiques')
-    + `<h3 class="vsec">${top.length ? 'Todas las tiendas' : 'Tiendas'} <span class="mut small">· ${rest.length}</span></h3><div class="vgrid">${rest.map(bizCard).join('')}</div>`;
+    + `<h3 class="vsec">${top.length ? 'Todas las tiendas' : 'Tiendas'} <span class="mut small">· ${rest.length}</span></h3>${gridHTML(rest)}`;
 }
 function shopHTML() {
   const malls = st.list.filter(b => b.is_mall);
@@ -499,7 +513,7 @@ function shopHTML() {
   }
   h += `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vq" type="search" value="${esc(st.q)}" placeholder="Busca pizza, zapatos, farmacia…" aria-label="Buscar negocios" autocomplete="off"></div>
     ${H && !mall && !st.q && !st.cat ? H.rowHTML() : ''}<h3 class="vsec">Categorías</h3>
-    <div class="vtiles" role="group" aria-label="Categorías"><button type="button" class="vtile" data-a="vcat" data-v="" aria-pressed="${!st.cat}"><span class="vt-ico" aria-hidden="true">🛍️</span><small>Todo</small></button>${cats.map(([k, [e, n]]) => `<button type="button" class="vtile" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}"><span class="vt-ico" aria-hidden="true">${e}</span><small>${n}</small></button>`).join('')}</div>
+    <div class="vtiles" role="group" aria-label="Categorías"><button type="button" class="vtile" data-a="vcat" data-v="" aria-pressed="${!st.cat}"><span class="vt-ico" aria-hidden="true">🛍️</span><small>Todo</small></button>${cats.map(([k, [e, n]]) => `<button type="button" class="vtile" data-a="vcat" data-v="${k}" aria-pressed="${st.cat === k}"><span class="vt-ico c-${k}" aria-hidden="true">${e}</span><small>${n}</small></button>`).join('')}</div>
     <label class="vopen"><input type="checkbox" id="vopen" ${st.openNow ? 'checked' : ''}> Solo abiertos ahora</label>`;
   if (!mall && !st.q && !st.cat) h += newHTML();
   if (!mall && malls.length && !st.q && !st.cat) h += `<h3>Centros comerciales</h3><div class="vmalls">${malls.map(m => {
