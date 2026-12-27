@@ -74,7 +74,7 @@ window.MGSC = function (A) { // A: { sb, b, have, esc, fx, toast, buzz, next(ite
     catch (e) { ov.classList.add('nocam'); say(e && e.name === 'NotAllowedError' ? 'La cámara está bloqueada. Dale permiso en los ajustes del teléfono, o escribe el número del código aquí abajo.' : 'No pudimos abrir la cámara. Escribe el número del código aquí abajo.', 'new'); return; }
     if (!run) { off(); return; } v.srcObject = stream; v.play().catch(() => {});
     const tr = stream.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : {}; if (cp.torch) $('.zc-t').hidden = false; if ((cp.focusMode || []).includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-    say('Preparando el lector…'); try { await reader(); } catch (e) { say('No cargó el lector. Revisa tu conexión, o escribe el número.', 'new'); return; } if (!run) return; say('Apunta al código de barras'); ov.classList.add('live'); scan();
+    say('Preparando el lector…'); try { await reader(); } catch (e) { say('No cargó el lector. Revisa tu conexión, o escribe el número.', 'new'); return; } if (!run) return; say('Apunta al código de barras'); ov.classList.add('zc-live'); scan();
   }
   const off = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
   const end = () => { run = false; off(); if (ac) ac.close().catch(() => {}); ov.remove(); document.removeEventListener('keydown', key); };
