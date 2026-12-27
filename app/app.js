@@ -668,15 +668,42 @@ async function loadBiz() {
   const { data } = await sb.from('businesses').select('id, name, lat, lng, category').eq('status', 'activo').not('lat', 'is', null).limit(500);
   bizList = (data || []).filter(b => b.lat != null && b.lng != null); drawBiz(true);
 }
+/* Conductor: tiendas activas (con productos) de su zona, en el mapa y en una lista con la distancia */
+const dShops = { list: null, at: 0, open: false, all: false, busy: false, err: false };
+const drvIdle = () => S.view === 'd' && !S.dTrip && !!S.driver && S.driver.status === 'aprobado';
+async function loadDShops() {
+  if (dShops.busy || (dShops.list && Date.now() - dShops.at < 300000)) return;
+  dShops.busy = true; dShops.at = Date.now();
+  const { data, error } = await sb.from('businesses').select('id, name, lat, lng, category, address, hours, closed_now, is_mall, items_n').eq('status', 'activo').eq('is_mall', false).gt('items_n', 0).order('name').limit(500);
+  dShops.busy = false; dShops.err = !!error;
+  if (!error) { dShops.list = data || []; drawBiz(true); }
+  paintDShops();
+}
+const paintDShops = () => { const e = $('#dshops'); if (e) e.innerHTML = dShopsIn(); };
+function dShopsIn() {
+  const me = S.me, z = myZone(), full = dShops.list || [];
+  const L = full.filter(b => b.lat == null ? z === 'mq' : zoneOf(b.lat, b.lng) === z)
+    .map(b => ({ b, km: me && b.lat != null ? distKm(me, [b.lat, b.lng]) : null, op: V ? V.isOpen(b) : null }))
+    .sort((x, y) => ((y.b.lat != null) - (x.b.lat != null)) || (me ? (x.km || 0) - (y.km || 0) : (y.op === true) - (x.op === true)) || x.b.name.localeCompare(y.b.name));
+  const n = L.filter(x => x.op === true).length, vis = dShops.all ? L : L.slice(0, 6);
+  return `<button type="button" class="dsh-h" data-a="dshops" aria-expanded="${dShops.open}"><span class="dsh-i" aria-hidden="true">🏪</span><span class="dsh-t"><b>Tiendas de tu zona</b><small>${!dShops.list ? (dShops.err ? 'No se pudieron cargar. Toca para reintentar' : 'Cargando…') : L.length ? `${L.length} tienda${L.length === 1 ? '' : 's'}${n ? ` · ${n} abierta${n === 1 ? '' : 's'} ahora` : ''}` : 'Todavía no hay tiendas en tu zona'}</small></span><span class="dsh-c" aria-hidden="true">${dShops.open ? '▴' : '▾'}</span></button>
+    ${dShops.open && L.length ? `<p class="mut small">Conócelas y recoge más rápido los pedidos. También salen en el mapa: acércalo para ver los nombres.</p>
+      <div class="dsh-l">${vis.map(({ b, km, op }) => `<div class="dsh-it"><span class="dsh-e" aria-hidden="true">${bizCat(b)[0]}</span><div><b>${esc(b.name)}</b>
+        <small>${km != null ? kmf(km) + ' de ti · ' : ''}${op === true ? '<i class="ok">Abierta</i>' : op === false ? '<i class="bad">Cerrada</i>' : esc(bizCat(b)[1])}</small>${b.address ? `<small>${esc(b.address)}</small>` : ''}
+        <div class="row wrap2">${b.lat != null ? `<button type="button" class="linkbtn" data-a="dshmap" data-v="${b.id}">📍 Mapa</button><a class="linkbtn" href="${navUrl(b.lat, b.lng)}" target="_blank" rel="noopener">Cómo llegar</a>` : '<small>Aún no marcó su punto en el mapa</small>'}<button type="button" class="linkbtn" data-a="dshgo" data-v="${b.id}">Ver tienda</button></div></div></div>`).join('')}</div>
+      ${L.length > 6 ? `<button type="button" class="btn3" data-a="dshall">${dShops.all ? 'Ver menos' : `Ver las ${L.length} tiendas`}</button>` : ''}` : ''}`;
+}
+function dShopsCard() { setTimeout(loadDShops, 0); return `<div class="card dsh" id="dshops">${dShopsIn()}</div>`; }
 function drawBiz(force) {
   if (!map) return;
-  const on = S.view === 'p' && !S.trip && !S.done, z = map.getZoom();
-  if (on && !bizList) { loadBiz(); return; }
-  const key = on + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + (bizList || []).length;
+  const drv = drvIdle(), on = drv || (S.view === 'p' && !S.trip && !S.done), z = map.getZoom();
+  if (on && !drv && !bizList) { loadBiz(); return; }
+  const src = (drv ? (dShops.list || []).filter(x => x.lat != null) : bizList) || [];
+  const key = on + '|' + drv + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length;
   if (!force && key === bizKey) return; bizKey = key;
   if (bizLayer) { map.removeLayer(bizLayer); bizLayer = null; }
-  if (!on || z < 15) return;
-  const b = map.getBounds().pad(0.05), out = bizList.filter(x => b.contains([x.lat, x.lng])).slice(0, 60);
+  if (!on || z < (drv ? 14 : 15)) return;
+  const b = map.getBounds().pad(0.05), out = src.filter(x => b.contains([x.lat, x.lng])).slice(0, 60);
   bizLayer = L.layerGroup(out.map(x => {
     const m = L.marker([x.lat, x.lng], { keyboard: false, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
       html: `<div class="bmk${z >= 16 ? ' lbl' : ''}"><span>${bizCat(x)[0]}</span><b>${esc(x.name)}</b></div>` }) });
@@ -685,7 +712,7 @@ function drawBiz(force) {
 }
 function bizPopup(x) {
   const pop = L.popup({ closeButton: true, autoPan: true, offset: [0, -10] }).setLatLng([x.lat, x.lng]).setContent(`<div class="refpop"><b>${esc(x.name)}</b><small>${bizCat(x)[0]} ${esc(bizCat(x)[1])} · en la Vitrina</small>
-    <div class="row"><button type="button" class="btn3" data-r="v">🛍️ Ver tienda</button><button type="button" class="btn" data-r="d">Ir aquí</button></div></div>`).openOn(map);
+    <div class="row"><button type="button" class="btn3" data-r="v">🛍️ Ver tienda</button>${S.view === 'd' ? `<a class="btn" href="${navUrl(x.lat, x.lng)}" target="_blank" rel="noopener">Cómo llegar</a>` : '<button type="button" class="btn" data-r="d">Ir aquí</button>'}</div></div>`).openOn(map);
   const el = pop.getElement(); if (!el) return;
   el.addEventListener('click', e => {
     const r = e.target.closest('[data-r]'); if (!r) return;
@@ -1859,6 +1886,7 @@ function drawD() {
     clearMarkers(keep);
     fitOnce('open' + !!S.me, [S.me]);
   }
+  drawBiz();
 }
 const DOCS = [
   ['license', 'Licencia de conducir', 'Foto o PDF de tu licencia vigente.'],
@@ -2089,7 +2117,7 @@ function dHTML() {
     <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += actCard() + (R ? R.card('conductor') : '') + profileCard(d) + (B ? B.driverCard() : '') + (IC ? IC.card() : '') + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
+  if (!S.dTrip) h += dShopsCard() + actCard() + (R ? R.card('conductor') : '') + profileCard(d) + (B ? B.driverCard() : '') + (IC ? IC.card() : '') + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
     const env = isEnv(t);
@@ -3023,6 +3051,10 @@ panel.addEventListener('click', async e => {
   }
   else if (a === 'altset') { const [id, st] = v.split('|'); const { error } = await sb.rpc('admin_alt_vehicle_set', { p_driver: id, p_status: st }); if (error) toastErr(error); else { toast(st === 'aprobado' ? 'Segundo vehículo aprobado.' : 'Segundo vehículo rechazado.', 'ok'); loadAdmin(); } }
   else if (a === 'dreload') loadDriverView();
+  else if (a === 'dshops') { if (dShops.err) { dShops.at = 0; dShops.list = null; } dShops.open = !dShops.open; paintDShops(); loadDShops(); }
+  else if (a === 'dshall') { dShops.all = !dShops.all; paintDShops(); }
+  else if (a === 'dshgo') { if (V && V.route('n' + v)) goView('v'); }
+  else if (a === 'dshmap') { const x = (dShops.list || []).find(q => q.id === +v); if (x && map) { map.setView([x.lat, x.lng], 17); drawBiz(true); bizPopup(x); $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   else if (a === 'pickx') { pickClear(); toast('Listo: el viaje irá a cualquier conductor.'); renderPanel(); }
   else if (a === 'release') {
     b.disabled = true; const { error } = await sb.rpc('release_trip', { p_trip: +v });

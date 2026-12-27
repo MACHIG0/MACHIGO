@@ -1585,3 +1585,11 @@ body.enlock{overflow:hidden}
 .rp-code{background:var(--soft);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}.rp-code>b{font:700 26px/1.1 "Space Grotesk",Inter,sans-serif;letter-spacing:.12em}
 .rp ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 .nopt.own{box-shadow:inset 0 0 0 2px var(--acc)}
+
+/* Conductor: tiendas de su zona */
+.dsh-h{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dsh-i{font-size:26px;line-height:1}.dsh-t{flex:1;min-width:0}.dsh-t b,.dsh-t small,.dsh-it b,.dsh-it small{display:block}.dsh-t small,.dsh-it small{color:var(--mut);font-size:13px}.dsh-c{color:var(--mut);font-size:18px}
+.dsh-it{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.dsh-it>div{flex:1;min-width:0}.dsh-e{font-size:22px;line-height:1.2}
+.dsh-it i{font-style:normal;font-weight:700}.dsh-it .row{justify-content:flex-start;gap:4px 14px;margin-top:4px}.dsh-it .linkbtn{padding:6px 0;font-size:14px}
+.refpop a.btn{color:#fff;text-decoration:none}
+.dsh-it .row{flex-wrap:nowrap;white-space:nowrap}

@@ -1882,7 +1882,7 @@ async function scanQR() {
 setInterval(() => { const f = document.activeElement; if (S.view === 'v' && st.tab === 'orders' && !document.hidden && !st.confirm && !(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) && st.orders.some(o => o.status === 'nuevo')) rr(); }, 30000);
 
 return {
-  html, load, loadAdmin, adminHTML, promoHTML, loadPromos, homeOpenHTML, openCount,
+  isOpen, html, load, loadAdmin, adminHTML, promoHTML, loadPromos, homeOpenHTML, openCount,
   storiesHTML: () => H ? H.rowHTML() : '', loadStories: () => H && st.loaded ? H.load() : null,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },
