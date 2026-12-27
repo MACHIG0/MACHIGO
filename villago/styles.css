@@ -1700,3 +1700,12 @@ details.ndg{display:block;padding:0}details.ndg summary{list-style:none;display:
 .hsk{display:flex;gap:12px;overflow:hidden}
 .hsk i{flex:0 0 208px;height:176px;border-radius:18px;background:var(--line);opacity:.6}
 @media(prefers-reduced-motion:no-preference){.hsk i{animation:hsk 1.3s ease-in-out infinite alternate}}
+
+/* Botón «Pega tu lista» */
+.vlista{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-radius:18px;background:linear-gradient(120deg,#0B4A8B,#083A6E);color:#fff;text-align:left;font:inherit;cursor:pointer;position:relative;overflow:hidden}
+.vlista>span:first-child{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:13px;background:var(--acc);font-size:22px}.vlista>span:nth-child(2){flex:1;min-width:0}
+.vlista b{display:block;font-size:17px}.vlista small{color:rgba(255,255,255,.85);font-size:13px}.vlista>span:last-child{font-size:24px}
+.vlista::after{content:"";position:absolute;inset:0 auto 0 -40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);animation:vlis 4.5s ease-in-out infinite}
+@keyframes vlis{60%,to{transform:translateX(520%)}}
+@media (prefers-reduced-motion:reduce){.vlista::after{display:none}}
+.vmp-f{position:relative;cursor:pointer;margin:0}.vmp-f input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.vmp-f.up{opacity:.45}

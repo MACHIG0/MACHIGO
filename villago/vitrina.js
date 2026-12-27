@@ -879,7 +879,7 @@ function bizSteps(b) {
   const hr = b.hours || {}, n = st.mProducts.length;
   return [
     { ok: !!b.logo_url, t: 'Sube tu logo', d: 'Así te reconocen en la Vitrina.', act: '<label class="btn3 file">📷 Subir logo<input type="file" accept="image/*" data-vup="logo"></label>' },
-    { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Solo necesitas una foto, el nombre y el precio.', act: '<button type="button" class="btn2" data-a="vpnew">➕ Agregar producto</button>' },
+    { ok: n >= 3, t: `Carga al menos 3 productos${n < 3 ? ` (${n} de 3)` : ''}`, d: 'Pega tu lista de precios y se cargan todos juntos.', act: '<button type="button" class="vlista" data-a="vlista"><span aria-hidden="true">📋</span><span><b>Pega tu lista</b><small>Todos tus productos de una vez</small></span><span aria-hidden="true">›</span></button><button type="button" class="btn3" data-a="vpnew">➕ Agregar uno solo</button>' },
     { ok: b.lat != null, t: 'Marca dónde está tu negocio', d: 'Sin esto no te pueden pedir delivery. Tócalo estando dentro del negocio.', act: '<button type="button" class="btn3" data-a="vinfogps">📍 Estoy en el negocio</button>' },
     { ok: Array.isArray(hr.d) && hr.d.length > 0, t: 'Pon tu horario', d: 'Los clientes ven si estás abierto.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-hours">🕒 Poner horario</button>' },
     { ok: !!pmOf(b), t: 'Agrega tu Pago Móvil', d: 'Para que te paguen directo. VillaGo no cobra comisión.', act: '<button type="button" class="btn3" data-a="vmgo" data-v="info|vs-pay">📱 Agregar Pago Móvil</button>' },
@@ -940,7 +940,7 @@ function mGridHTML() {
   const L = q ? st.mProducts.filter(x => norm(x.name + ' ' + (x.section || '')).includes(q)) : st.mProducts;
   if (!L.length) return q ? `<p class="mut">Ningún producto se llama “${esc(st.pq)}”.</p>` : '';
   return L.map(x => `<div class="vmp${x.available ? '' : ' off'}">
-    <button type="button" class="vmp-img" data-a="vpedit" data-v="${x.id}" aria-label="Editar ${esc(x.name)}">${x.photo_url ? `<img src="${esc(x.photo_url)}" alt="" loading="lazy" decoding="async">` : '<span aria-hidden="true">📷</span><small>Sin foto</small>'}</button>
+    ${x.photo_url ? `<button type="button" class="vmp-img" data-a="vpedit" data-v="${x.id}" aria-label="Editar ${esc(x.name)}"><img src="${esc(x.photo_url)}" alt="" loading="lazy" decoding="async"></button>` : `<label class="vmp-img vmp-f"><input type="file" accept="image/*" data-vpfoto="${x.id}" aria-label="Poner foto a ${esc(x.name)}"><span aria-hidden="true">📷</span><small>Poner foto</small></label>`}
     <div class="vmp-t"><b>${esc(x.name)}</b><span class="vmp-p">${fx(x.price)}${x.old_price ? ` <s>${fx(x.old_price)}</s>` : ''}</span>${x.section ? `<small>${esc(x.section)}</small>` : ''}</div>
     <div class="vmp-a"><button type="button" class="btn3" data-a="vpedit" data-v="${x.id}">✏️ Editar</button>
       <span class="vmp-sw"><button type="button" class="switch" role="switch" aria-checked="${!!x.available}" aria-label="${esc(x.name)} disponible" data-a="vptog" data-v="${x.id}"></button><small>${x.available ? 'Disponible' : 'Agotado'}</small></span></div></div>`).join('');
@@ -949,8 +949,9 @@ function productsHTML() {
   if (st.editP) return prodFormHTML();
   const n = st.mProducts.length;
   return `${isFull(st.mine) ? '' : '<p class="note small">Tu catálogo se muestra a los clientes cuando el plan completo está activo.</p>'}
-    <button type="button" class="btn vbig" data-a="vpnew">➕ Agregar producto</button>
-    ${n ? `<div class="row between"><p class="mut small">${n} producto${n === 1 ? '' : 's'} · toca uno para cambiarlo</p></div>` : `<div class="card soft"><p style="font-weight:600">Aún no tienes productos</p><p class="small">Toca <b>➕ Agregar producto</b>. Solo necesitas una foto, el nombre y el precio. Los clientes compran más cuando ven la foto.</p></div>`}
+    <button type="button" class="vlista" data-a="vlista"><span aria-hidden="true">📋</span><span><b>Pega tu lista</b><small>Todos tus productos de una vez</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" class="btn2" data-a="vpnew">➕ Agregar uno solo</button>
+    ${n ? `<div class="row between"><p class="mut small">${n} producto${n === 1 ? '' : 's'} · toca uno para cambiarlo</p></div>` : `<div class="card soft"><p style="font-weight:600">Aún no tienes productos</p><p class="small">Si tienes tus precios escritos, toca <b>📋 Pega tu lista</b>. Las fotos las pones después.</p></div>`}
     ${n > 6 ? `<div class="hsearch vsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vpq" type="search" value="${esc(st.pq)}" placeholder="Buscar en mi catálogo" aria-label="Buscar en mi catálogo" autocomplete="off"></div>` : ''}
     <div class="vmgrid" id="vmgrid">${mGridHTML()}</div>`;
 }
@@ -1084,7 +1085,7 @@ function adminHTML() {
     <div class="pnfl" role="group" aria-label="Filtrar tiendas">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n} <b>${st.aBiz.filter(b => k === 'todos' || (k === 'malls' ? b.is_mall : k === 'completo' ? isFull(b) : b.status === k)).length}</b></button>`).join('')}</div>
     <div class="pl" id="blist">${L.map(b => `<details class="pd" data-k="b${b.id}" data-s="${esc(norm([b.name, b.phone, b.category, b.address, b.status].join(' ')))}"${st.aEdit === b.id || st.aOwner === b.id || st.aConfirm === b.id || (S.pdo || {})['b' + b.id] ? ' open' : ''}><summary><span class="vlogo sm">${logoIn(b)}</span><span class="pd-x"><b>${esc(b.name)}</b><small>${CAT[b.category] ? CAT[b.category][1] : ''}${b.is_mall ? '' : b.items_n ? ` · ${b.items_n} ${b.items_n === 1 ? 'producto' : 'productos'}` : ' · <i class="no">sin productos</i>'}</small></span>${b.status !== 'activo' ? `<span class="badge ${b.status === 'pendiente' ? 'w' : 'x'}">${b.status === 'pendiente' ? 'por aprobar' : 'suspendida'}</span>` : isFull(b) ? '<span class="badge">completo</span>' : ''}</summary><div class="pd-b">
       <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
-      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">Descargar QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : 'Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : b.status === 'activo' ? `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">Cargar catálogo</button>`}${!b.is_mall && !b.items_n && b.status === 'activo' && b.phone ? `<a class="btn3" href="${waLink(b.phone, vacia(b))}" target="_blank" rel="noopener">💬 Avisarle que cargue</a>` : ''}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">Descargar QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : 'Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : b.status === 'activo' ? `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
         ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
         <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
         <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
@@ -1111,6 +1112,26 @@ async function upMedia(file, max, square, prefix, bizId) {
   const { error } = await sb.storage.from(MEDIA).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw error;
   return sb.storage.from(MEDIA).getPublicUrl(path).data.publicUrl;
+}
+// «Pega tu lista»: se descarga solo cuando el comerciante la abre
+let lpP = null;
+const lpLoad = () => lpP || (lpP = new Promise((ok, no) => {
+  const c = document.createElement('link'), j = document.createElement('script'); c.rel = 'stylesheet'; c.href = 'lista.css'; j.src = 'lista.js'; let n = 0;
+  const done = () => { if (++n === 2) ok(); }, bad = () => { lpP = null; c.remove(); j.remove(); no(new Error('No se pudo abrir. Revisa tu conexión e intenta otra vez.')); };
+  c.onload = j.onload = done; c.onerror = j.onerror = bad; document.head.append(c, j);
+}));
+const vacia = b => `Hola, te escribe VillaGo 👋 Tu tienda "${b.name}" todavía no tiene productos y por eso no te pueden comprar.\n\nAhora la cargas pegando tu lista de precios:\n1. Entra a VillaGo → Comprar → Mi negocio\n2. Toca "Pega tu lista" y pega tus precios como los mandas por WhatsApp\n3. Revisa y toca Publicar\n\nLas fotos las puedes poner después.\n\nSi se te hace más fácil, mándame la lista por aquí y te la cargo yo.`;
+async function openLista(btn) {
+  const b = st.mine; if (!b || document.querySelector('.lp-ov')) return; if (btn) btn.disabled = true;
+  try { await lpLoad(); window.MGLP({ app: 'VillaGo', pre: 'vg_', sb, b, have: [...st.mProducts], rate: rate(), esc, fx, bsf, norm, toast, toastErr, sfx, up: (f, p) => upMedia(f, 900, true, p, b.id), rm: u => rmMedia(u), done: async () => { await loadMineTab(); rr(); } }); }
+  catch (e) { toastErr(e); }
+  if (btn) btn.disabled = false;
+}
+// Foto directa desde el catálogo, sin abrir el producto
+async function prodFoto(id, f, box) {
+  const p = st.mProducts.find(x => String(x.id) === id); if (!p || !box || box.classList.contains('up')) return; box.classList.add('up'); let u = null;
+  try { u = await upMedia(f, 900, true, 'p' + id.slice(0, 6)); const { error } = await sb.from('products').update({ photo_url: u }).eq('id', p.id); if (error) throw error; p.photo_url = u; sfx('ok'); toast('Foto guardada.', 'ok'); rr(); }
+  catch (e) { if (u) rmMedia(u); toastErr(e); box.classList.remove('up'); }
 }
 const rmMedia = url => { const p = pathOf(url); if (p) sb.storage.from(MEDIA).remove([p]); };
 
@@ -1210,6 +1231,7 @@ panel.addEventListener('change', async e => {
     const n = panel.querySelector('#vprod [name=name]'); if (n && !n.value) n.focus();
     return;
   }
+  if (el.dataset.vpfoto) { const f = el.files[0]; el.value = ''; if (f) prodFoto(el.dataset.vpfoto, f, el.closest('.vmp-f')); return; }
   const k = el.dataset.vup; if (!k) return;
   const file = el.files && el.files[0]; el.value = ''; if (!file) return;
   try {
@@ -1388,6 +1410,7 @@ panel.addEventListener('click', async e => {
     if (navigator.share) { try { await navigator.share({ title: x.name, text, url }); } catch (err) { /* lo cerró */ } }
     else { try { await navigator.clipboard.writeText(text + ' ' + url); toast('Enlace copiado. Pégalo en tus estados y grupos.', 'ok'); } catch (err) { window.open(waLink('', text + ' ' + url), '_blank'); } }
   }
+  else if (a === 'vlista') openLista(b);
   else if (a === 'vptog') {
     const p = st.mProducts.find(x => x.id === +v);
     const { error } = await sb.from('products').update({ available: !p.available }).eq('id', p.id);
