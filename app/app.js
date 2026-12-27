@@ -391,7 +391,7 @@ const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="s
 const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 function nudgeCard() {
   const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
-  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 MachiPuntos', 'Te avisamos cuando llegue tu conductor, cuando se abra tu lección de inglés del día y cómo vas en el Reto MachiGo. Los puntos te llegan apenas los actives.',
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 MachiPuntos', 'Te avisamos apenas llegue tu conductor, aunque tengas la app cerrada.',
     '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
   if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
     ? 'Para activarlos: mantén presionado el ícono de MachiGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 MachiPuntos.'
@@ -1619,11 +1619,13 @@ function homeHTML() {
   const last = S.history.find(x => x.dest_label);
   const [hi, em] = h >= 5 && h < 12 ? ['Buenos días', '☀️'] : h >= 12 && h < 19 ? ['Buenas tardes', '🌤️'] : ['Buenas noches', '🌙'];
   const tile = (a, v, ico, t, s) => `<button type="button" class="htile" data-a="${a}" data-v="${v}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+  const nudge = nudgeCard(), top = nudge.includes('data-a="push"'); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
   return `<div class="pad home">
     <div><h2 class="hi">${hi}${n ? ', ' + esc(n) : ''} ${em}</h2><p class="mut" id="hnow">${homeNow()}</p></div>
     <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
+    ${top ? nudge : ''}
     <div id="hstories">${V ? V.storiesHTML() : ''}</div>
     <div class="hcard go">
       <div class="hc-top"><div><h3>¿A dónde vamos?</h3><p>Moto y carro en Machiques</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
@@ -1634,7 +1636,7 @@ function homeHTML() {
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
-    ${nudgeCard()}
+    ${top ? '' : nudge}
     <div id="hlive">${homeLiveHTML()}</div>
   </div>`;
 }
@@ -2781,7 +2783,8 @@ function authHTML() {
     <label>Nueva contraseña<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
     <button class="btn">Guardar contraseña</button></form>`;
   const m = S.authMode;
-  let h = `<div class="hero">${logo}<h2>Muévete por Machiques</h2><p class="mut">Pide moto o carro en minutos.</p></div><div class="pad">`;
+  let h = `<div class="hero hentry">${logo}<h2>Todo Machiques en una app</h2><p class="mut">Muévete, compra y envía desde tu teléfono.</p>
+    <ul class="hserv" aria-label="Lo que puedes hacer"><li><span aria-hidden="true">🛵</span>Viajes</li><li><span aria-hidden="true">🛍️</span>Tiendas</li><li><span aria-hidden="true">📦</span>Envíos</li><li><span aria-hidden="true">🚌</span>Líneas</li></ul></div><div class="pad">`;
   if (m !== 'forgot') h += `<div class="chips"><button type="button" class="chip" data-a="amode" data-v="login" aria-pressed="${m === 'login'}">Entrar</button><button type="button" class="chip" data-a="amode" data-v="signup" aria-pressed="${m === 'signup'}">Crear cuenta</button></div>`;
   if (m === 'signup') h += `<form id="fsignup" class="list">
     <label>Nombre y apellido<input name="full_name" required maxlength="80" autocomplete="name"></label>
