@@ -1889,7 +1889,7 @@ return {
   openCat: c => { st.tab = 'shop'; st.biz = null; st.mall = null; st.checkout = false; st.q = ''; st.cat = c || ''; },
   cartN: () => Object.values(cart.items || {}).reduce((s, n) => s + (+n || 0), 0),
   find: q => { st.tab = 'shop'; st.biz = null; st.mall = null; st.cat = ''; st.checkout = false; st.q = q || ''; },
-  route: q => { const m = /^n(\d+)$/.exec(q || ''); if (m) { st.tab = 'shop'; st.openId = +m[1]; return true; } if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'gc' && gcOn()) { st.tab = 'gc'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
+  route: q => { const m = /^n(\d+)(?:p(\d+))?$/.exec(q || ''); if (m) { st.tab = 'shop'; st.openId = +m[1]; if (m[2]) st.focusP = +m[2]; return true; } if (q === 'v') { st.tab = 'shop'; return true; } if (q === 'orders') { st.tab = 'orders'; return true; } if (q === 'gc' && gcOn()) { st.tab = 'gc'; return true; } if (q === 'biz') { st.tab = 'mine'; st.mTab = 'orders'; return true; } return false; }
 };
 };
 

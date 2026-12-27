@@ -977,6 +977,7 @@ function cedCard() {
   return `<form id="fced" class="card soft list"><p><b>🪪 Verifica tu perfil</b> <span class="req opt">Opcional</span></p><p class="mut small">Agrega tu cédula para terminar de verificar tu perfil.</p>${cedField(true)}<button class="btn2">Guardar cédula</button></form>`;
 }
 async function loadAll() {
+  if (X) X.known();
   const id = uid();
   const [p, d, f, s, pl, ced] = await Promise.all([
     sb.from('profiles').select('id, full_name, role, created_at, avatar_url, cancel_reset_at, staff, home_zone').eq('id', id).maybeSingle(),
@@ -2802,7 +2803,7 @@ function authHTML() {
     <label>Nueva contraseña${pwIn('new-password')}</label>
     <button class="btn">Guardar contraseña</button></form>`;
   const m = S.authMode;
-  let h = `<div class="hero hentry">${logo}<h2>Todo Machiques en una app</h2><p class="mut">Muévete, compra y envía desde tu teléfono.</p>
+  let h = (X ? X.authTop() : '') + `<div class="hero hentry">${logo}<h2>Todo Machiques en una app</h2><p class="mut">Muévete, compra y envía desde tu teléfono.</p>
     <ul class="hserv" aria-label="Lo que puedes hacer"><li><span aria-hidden="true">🛵</span>Viajes</li><li><span aria-hidden="true">🛍️</span>Tiendas</li><li><span aria-hidden="true">📦</span>Envíos</li><li><span aria-hidden="true">🚌</span>Líneas</li></ul></div><div class="pad">`;
   if (m !== 'forgot') h += `<div class="chips"><button type="button" class="chip" data-a="amode" data-v="login" aria-pressed="${m === 'login'}">Entrar</button><button type="button" class="chip" data-a="amode" data-v="signup" aria-pressed="${m === 'signup'}">Crear cuenta</button></div>`;
   if (m === 'signup') h += `<form id="fsignup" class="list">
@@ -2833,7 +2834,7 @@ function render() {
   if (logged) paintNav();
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
   chatDock();
-  if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
+  if (!logged) { showMap(false); setHint(''); if (X) X.load(); panel.innerHTML = X && X.on() ? X.html() : authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
   if (S.view !== 'g' && document.body.classList.contains('enlock') && G && G.closeEn) G.closeEn();
   if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
@@ -2851,6 +2852,7 @@ function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHin
 // Animación de entrada solo cuando cambia la pantalla (no en cada actualización)
 let lastKey = '';
 function viewKey() {
+  if (!S.session && X && X.on()) return X.key();
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
   if (S.view === 'h' || S.view === 'u') return S.view;
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
@@ -3602,6 +3604,7 @@ const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastE
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ float: () => S.view === 'd' && S.dTrip && S.dTrip.status !== 'llego' ? 'Cómo llegar' : '', nav: () => { if (S.dTrip) NAV.start(tripNav(S.dTrip)); }, S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
+const X = window.MGX ? window.MGX({ S, sb, panel, esc, fx, bsf, toast, render }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
