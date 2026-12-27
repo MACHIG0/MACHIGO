@@ -690,7 +690,7 @@ function dShopsIn() {
     ${dShops.open && L.length ? `<p class="mut small">Conócelas y recoge más rápido los pedidos. También salen en el mapa: acércalo para ver los nombres.</p>
       <div class="dsh-l">${vis.map(({ b, km, op }) => `<div class="dsh-it"><span class="dsh-e" aria-hidden="true">${bizCat(b)[0]}</span><div><b>${esc(b.name)}</b>
         <small>${km != null ? kmf(km) + ' de ti · ' : ''}${op === true ? '<i class="ok">Abierta</i>' : op === false ? '<i class="bad">Cerrada</i>' : esc(bizCat(b)[1])}</small>${b.address ? `<small>${esc(b.address)}</small>` : ''}
-        <div class="row wrap2">${b.lat != null ? `<button type="button" class="linkbtn" data-a="dshmap" data-v="${b.id}">📍 Mapa</button><a class="linkbtn" href="${navUrl(b.lat, b.lng)}" target="_blank" rel="noopener">Cómo llegar</a>` : '<small>Aún no marcó su punto en el mapa</small>'}<button type="button" class="linkbtn" data-a="dshgo" data-v="${b.id}">Ver tienda</button></div></div></div>`).join('')}</div>
+        <div class="row wrap2">${b.lat != null ? `<button type="button" class="linkbtn" data-a="dshmap" data-v="${b.id}">📍 Mapa</button><button type="button" class="linkbtn" data-a="dshnav" data-v="${b.id}">🧭 Cómo llegar</button>` : '<small>Aún no marcó su punto en el mapa</small>'}<button type="button" class="linkbtn" data-a="dshgo" data-v="${b.id}">Ver tienda</button></div></div></div>`).join('')}</div>
       ${L.length > 6 ? `<button type="button" class="btn3" data-a="dshall">${dShops.all ? 'Ver menos' : `Ver las ${L.length} tiendas`}</button>` : ''}` : ''}`;
 }
 function dShopsCard() { setTimeout(loadDShops, 0); return `<div class="card dsh" id="dshops">${dShopsIn()}</div>`; }
@@ -699,11 +699,11 @@ function drawBiz(force) {
   const drv = drvIdle(), on = drv || (S.view === 'p' && !S.trip && !S.done), z = map.getZoom();
   if (on && !drv && !bizList) { loadBiz(); return; }
   const src = (drv ? (dShops.list || []).filter(x => x.lat != null) : bizList) || [];
-  const key = on + '|' + drv + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length;
+  const key = on + '|' + drv + '|' + !!(NAV && NAV.on()) + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length;
   if (!force && key === bizKey) return; bizKey = key;
   if (bizLayer) { map.removeLayer(bizLayer); bizLayer = null; }
   if (!on || z < (drv ? 14 : 15)) return;
-  const b = map.getBounds().pad(0.05), out = src.filter(x => b.contains([x.lat, x.lng])).slice(0, 60);
+  const b = map.getBounds().pad(0.05), out = src.filter(x => b.contains([x.lat, x.lng]) && !(NAV && NAV.at(x))).slice(0, 60);
   bizLayer = L.layerGroup(out.map(x => {
     const m = L.marker([x.lat, x.lng], { keyboard: false, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
       html: `<div class="bmk${z >= 16 ? ' lbl' : ''}"><span>${bizCat(x)[0]}</span><b>${esc(x.name)}</b></div>` }) });
@@ -712,12 +712,13 @@ function drawBiz(force) {
 }
 function bizPopup(x) {
   const pop = L.popup({ closeButton: true, autoPan: true, offset: [0, -10] }).setLatLng([x.lat, x.lng]).setContent(`<div class="refpop"><b>${esc(x.name)}</b><small>${bizCat(x)[0]} ${esc(bizCat(x)[1])} · en la Vitrina</small>
-    <div class="row"><button type="button" class="btn3" data-r="v">🛍️ Ver tienda</button>${S.view === 'd' ? `<a class="btn" href="${navUrl(x.lat, x.lng)}" target="_blank" rel="noopener">Cómo llegar</a>` : '<button type="button" class="btn" data-r="d">Ir aquí</button>'}</div></div>`).openOn(map);
+    <div class="row"><button type="button" class="btn3" data-r="v">🛍️ Ver tienda</button>${S.view === 'd' ? `<button type="button" class="btn" data-r="g">🧭 Cómo llegar</button>` : '<button type="button" class="btn" data-r="d">Ir aquí</button>'}</div></div>`).openOn(map);
   const el = pop.getElement(); if (!el) return;
   el.addEventListener('click', e => {
     const r = e.target.closest('[data-r]'); if (!r) return;
     map.closePopup();
     if (r.dataset.r === 'v') { if (V && V.route('n' + x.id)) goView('v'); return; }
+    if (r.dataset.r === 'g') { if (NAV) NAV.start(x); return; }
     S.dest = [x.lat, x.lng]; S.dref = x.name; S.dauto = false; S.pick = 'none'; renderPanel(); requote();
   });
 }
@@ -1824,21 +1825,22 @@ function startGps() {
 }
 setInterval(() => { if (S.watchId != null || gpsQ().length) flushGps(); }, 10000);
 /* Pantalla encendida durante el viaje (Wake Lock): si la pantalla se bloquea, iOS/Safari deja de mandar el GPS */
+const wakeMsg = () => S.dTrip ? 'Deja la pantalla encendida durante el viaje para que el pasajero te vea en el mapa.' : 'Deja la pantalla encendida mientras sigues la ruta.';
 let wakeL = null, wakeWarned = false, wakeFail = 0;
 async function syncWake() {
-  const want = !!(S.session && S.dTrip) && !document.hidden;
-  if (want && S.watchId == null) startGps();
+  const want = !!(S.session && (S.dTrip || (NAV && NAV.on()))) && !document.hidden;
+  if (want && S.dTrip && S.watchId == null) startGps();
   if (!want) { if (wakeL) { const w = wakeL; wakeL = null; w.release().catch(() => {}); } return; }
   if (wakeL) return;
   if (!('wakeLock' in navigator)) {
-    if (!wakeWarned) { wakeWarned = true; setTimeout(() => toast('Deja la pantalla encendida durante el viaje para que el pasajero te vea en el mapa.'), 1500); }
+    if (!wakeWarned) { wakeWarned = true; setTimeout(() => toast(wakeMsg()), 1500); }
     return;
   }
   if (Date.now() - wakeFail < 30000) return;
   try { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); }
   catch (e) { // batería baja o el navegador no lo permite ahora: se reintenta en 30 s
     wakeL = null; wakeFail = Date.now();
-    if (!wakeWarned) { wakeWarned = true; toast('Deja la pantalla encendida durante el viaje para que el pasajero te vea en el mapa.'); }
+    if (!wakeWarned) { wakeWarned = true; toast(wakeMsg()); }
   }
 }
 function stopGps() { if (S.watchId != null) navigator.geolocation.clearWatch(S.watchId); S.watchId = null; }
@@ -1867,6 +1869,7 @@ async function toggleOnline() {
 }
 function drawD() {
   if (!map) return;
+  if (NAV && NAV.on()) { NAV.paint(); drawBiz(); return; }
   const keep = ['me'];
   userMk('me', S.me, S.profile, S.driver && S.driver.vehicle_type, 'Tú');
   if (S.dTrip) {
@@ -2786,6 +2789,7 @@ function authHTML() {
 
 /* ================= Pintar ================= */
 function render() {
+  if (NAV && NAV.on() && !drvIdle()) NAV.stop(true); // salió de Conducir o le llegó un viaje
   const logged = !!S.session && !S.recovery;
   tabsEl.hidden = !logged; $('#hloc').hidden = !logged; $('#hav').hidden = !logged; $('#hcart').hidden = !logged;
   document.body.classList.toggle('hasnav', logged);
@@ -3053,6 +3057,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'dreload') loadDriverView();
   else if (a === 'dshops') { if (dShops.err) { dShops.at = 0; dShops.list = null; } dShops.open = !dShops.open; paintDShops(); loadDShops(); }
   else if (a === 'dshall') { dShops.all = !dShops.all; paintDShops(); }
+  else if (a === 'dshnav') { const x = (dShops.list || []).find(q => q.id === +v); if (x && NAV) NAV.start(x); }
   else if (a === 'dshgo') { if (V && V.route('n' + v)) goView('v'); }
   else if (a === 'dshmap') { const x = (dShops.list || []).find(q => q.id === +v); if (x && map) { map.setView([x.lat, x.lng], 17); drawBiz(true); bizPopup(x); $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   else if (a === 'pickx') { pickClear(); toast('Listo: el viaje irá a cualquier conductor.'); renderPanel(); }
@@ -3538,6 +3543,7 @@ const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
+const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => clearMarkers(), wake: () => syncWake() }) : null;
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
 const R = window.MGR ? window.MGR({ S, sb, $, panel, esc, toast, toastErr, render, pushAsk }) : null;
 const GC = window.MGC ? window.MGC({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, pmBox, zelleBox, toJpeg, uid, render }) : null;
