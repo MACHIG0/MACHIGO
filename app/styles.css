@@ -1994,3 +1994,12 @@ details.ndg{display:block;padding:0}details.ndg summary{list-style:none;display:
 @media(max-width:359px){.bsq .hs-t h2{font-size:22px}.bsq-s small{font-size:11.5px}.bsq-s b{font-size:21px}.acx-v .acx-pl b{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.acx-c{display:none}.bsq-w i,.rdr i{animation-duration:6s}.acx-b,.acx-m,.acx-p em{animation:none}.bsq-wh,.bsq-d i{animation:none}}
 .bsq-s #bsq-c:empty{display:none}.bsq-s #bsq-c:empty+div{border-left:1px solid var(--line)}
+
+/* Botón «Pega tu lista» */
+.vlista{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-radius:18px;background:linear-gradient(120deg,#0B6E4F,#0A4F3B);color:#fff;text-align:left;font:inherit;cursor:pointer;position:relative;overflow:hidden}
+.vlista>span:first-child{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:13px;background:#F5B21B;font-size:22px}.vlista>span:nth-child(2){flex:1;min-width:0}
+.vlista b{display:block;font-size:17px}.vlista small{color:rgba(255,255,255,.85);font-size:13px}.vlista>span:last-child{font-size:24px}
+.vlista::after{content:"";position:absolute;inset:0 auto 0 -40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);animation:vlis 4.5s ease-in-out infinite}
+@keyframes vlis{60%,to{transform:translateX(520%)}}
+@media (prefers-reduced-motion:reduce){.vlista::after{display:none}}
+.vmp-f{position:relative;cursor:pointer;margin:0}.vmp-f input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.vmp-f.up{opacity:.45}
