@@ -1030,11 +1030,11 @@ function planHTML() {
 /* ---------- Admin: Negocios ---------- */
 async function loadAdmin() {
   const [b, p] = await Promise.all([
-    sb.from('businesses').select('*').order('created_at', { ascending: false }).limit(1000),
+    sb.from('businesses').select('*, products(count)').eq('products.available', true).order('created_at', { ascending: false }).limit(1000),
     sb.from('business_payments').select('*, businesses(name)').eq('status', 'reportado').order('created_at')
   ]);
   if (b.error) toastErr(b.error);
-  st.aBiz = b.data || []; st.aPays = p.data || [];
+  st.aBiz = (b.data || []).map(({ products: n, ...x }) => ({ ...x, items_n: n && n[0] ? n[0].count : 0 })); st.aPays = p.data || [];
   if (isAdmin()) { const v = await sb.rpc('biz_views_admin'); st.aViews = Object.fromEntries((v.data || []).map(x => [x.business_id, x])); }
   st.list = st.aBiz.filter(x => x.status === 'activo');
 }
@@ -1061,20 +1061,11 @@ function adminHTML() {
   const L = st.aBiz.filter(b => F === 'todos' || (F === 'malls' ? b.is_mall : F === 'completo' ? isFull(b) : b.status === F));
   const cnt = k => st.aBiz.filter(b => b.status === k).length;
   const malls = st.aBiz.filter(b => b.is_mall);
-  return `<h2>Negocios</h2><div class="stats"><div><b>${st.aBiz.filter(isFull).length}</b><span>Plan completo</span></div><div><b>${cnt('activo')}</b><span>En la Vitrina</span></div><div><b>${cnt('pendiente')}</b><span>Por aprobar</span></div></div>
+  const tab = adm || S.aBs !== 'precio' ? S.aBs || 'lista' : 'lista', T = [['lista', 'Tiendas'], ['nueva', 'Agregar'], ...(adm ? [['precio', 'Precios y contacto']] : [])];
+  return `<div class="pntabs" role="group" aria-label="Partes de Negocios">${T.map(([k, n]) => `<button type="button" data-a="vabs" data-v="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>
     ${st.aPays.length ? `<div class="card"><h3>Pagos por confirmar</h3>${st.aPays.map(p => `<div class="it"><b>${esc(p.businesses && p.businesses.name)} · ${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}</p>
       <div class="row"><button type="button" class="btn2" data-a="vapay" data-v="${p.id}|confirmado">Confirmar</button><button type="button" class="btn3 danger" data-a="vapay" data-v="${p.id}|rechazado">Rechazar</button></div></div>`).join('')}</div>` : ''}
-    <div class="chips">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" class="chip" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n}</button>`).join('')}</div>
-    <div class="list">${L.map(b => `<div class="it"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><b>${esc(b.name)}</b></div><span class="badge ${b.status === 'pendiente' ? 'w' : b.status === 'suspendido' ? 'x' : ''}">${b.status}</span></div>
-      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
-      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">📋 Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">▦ QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : '✏️ Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : b.status === 'activo' ? `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
-        ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
-        <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
-        <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
-        ${adm || b.owner_id !== uid() ? `<button type="button" class="btn3 danger" data-a="vadel" data-v="${b.id}">${st.aConfirm === b.id ? '¿Seguro? Borrar' : 'Borrar'}</button>` : ''}</div>
-      ${st.aEdit === b.id ? aEditHTML(b, malls) : ''}
-      ${st.aOwner === b.id ? `<form id="vaowner" class="fadd" data-id="${b.id}"><label>Correo de la cuenta VillaGo del dueño<input name="email" type="email" placeholder="Vacío para quitar el dueño"></label><button class="btn2">Guardar</button></form>` : ''}</div>`).join('') || '<p class="mut">No hay negocios aquí.</p>'}</div>
-    <form id="vanew" class="card list"><h3>Agregar negocio o centro comercial</h3>
+    ${tab === 'nueva' ? `<form id="vanew" class="card list"><h3>Agregar negocio o centro comercial</h3>
       <label>Nombre<input name="name" required minlength="2" maxlength="80"></label>
       <div class="grid2"><label>Categoría<select name="category">${catOptions('comida', true)}</select></label><label>Centro comercial<select name="mall"><option value="">Ninguno</option>${malls.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>
       <label>Dirección<input name="address" maxlength="160"></label>
@@ -1083,14 +1074,23 @@ function adminHTML() {
       <div class="row" style="align-items:flex-end;gap:8px"><label style="flex:1">Coordenadas (opcional)<input name="ll" placeholder="10.3225, -72.3160"></label><button type="button" class="btn3" data-a="vanewgps" style="flex:none">📍 Estoy aquí</button></div>
       <p class="mut small">Si estás en el local, toca “Estoy aquí”. También puedes copiar las coordenadas de Google Maps (mantén presionado el sitio).</p>
       <label>Nota de fuente (opcional)<input name="source_note" maxlength="200" placeholder="Información pública en Instagram"></label>
-      <button class="btn">Agregar (queda activo, plan gratis)</button></form>
-    ${!adm ? '' : `<form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
+      <button class="btn">Agregar (queda activo, plan gratis)</button></form>` : tab === 'precio' ? `<form id="vaset" class="card list"><h3>Precios de la Vitrina</h3>
       <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.01" min="0" value="${s.biz_price ?? 14.96}"></label>
       <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
       <label>Días gratis<input name="biz_trial_days" type="number" step="1" min="0" max="120" value="${s.biz_trial_days ?? 30}"></label></div>
       <label>Telegram de atención al cliente (usuario, sin @)<input name="mg_telegram" maxlength="33" value="${esc(s.mg_telegram)}" placeholder="VillaGoAyuda"></label>
       <label>WhatsApp de VillaGo (opcional)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
-      <button class="btn">Guardar</button></form>`}`;
+      <button class="btn">Guardar</button></form>` : `<label class="pnq2"><span class="sr">Buscar tienda</span><input type="search" data-lq="blist" placeholder="Nombre, teléfono o categoría" autocomplete="off"></label>
+    <div class="pnfl" role="group" aria-label="Filtrar tiendas">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['completo', 'Plan completo'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n} <b>${st.aBiz.filter(b => k === 'todos' || (k === 'malls' ? b.is_mall : k === 'completo' ? isFull(b) : b.status === k)).length}</b></button>`).join('')}</div>
+    <div class="pl" id="blist">${L.map(b => `<details class="pd" data-k="b${b.id}" data-s="${esc(norm([b.name, b.phone, b.category, b.address, b.status].join(' ')))}"${st.aEdit === b.id || st.aOwner === b.id || st.aConfirm === b.id || (S.pdo || {})['b' + b.id] ? ' open' : ''}><summary><span class="vlogo sm">${logoIn(b)}</span><span class="pd-x"><b>${esc(b.name)}</b><small>${CAT[b.category] ? CAT[b.category][1] : ''}${b.is_mall ? '' : b.items_n ? ` · ${b.items_n} ${b.items_n === 1 ? 'producto' : 'productos'}` : ' · <i class="no">sin productos</i>'}</small></span>${b.status !== 'activo' ? `<span class="badge ${b.status === 'pendiente' ? 'w' : 'x'}">${b.status === 'pendiente' ? 'por aprobar' : 'suspendida'}</span>` : isFull(b) ? '<span class="badge">completo</span>' : ''}</summary><div class="pd-b">
+      <p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''} · ${b.owner_id ? 'con dueño' : 'sin dueño'} · ${isFull(b) ? 'completo hasta ' + dfmt(b.paid_until) : 'gratis'}${b.trial_used ? ' · usó mes gratis' : ''}${featured(b) ? ' · ⭐ hasta ' + dfmt(b.featured_until) : ''}${b.phone ? ' · ' + esc(phoneFmt(b.phone)) : ''}${adm && st.aViews ? ` · 👁️ ${(st.aViews[b.id] || {}).d30 || 0} visitas (30 días)` : ''}</p>
+      <div class="row wrap2">${b.is_mall ? '' : `<button type="button" class="btn2" data-a="vaas" data-v="${b.id}">Cargar catálogo</button>`}<button type="button" class="btn3" data-a="vqr" data-v="${b.id}">Descargar QR</button><button type="button" class="btn2" data-a="vaedit" data-v="${b.id}">${st.aEdit === b.id ? 'Cerrar edición' : 'Editar nombre y fotos'}</button>${!adm ? (b.status === 'pendiente' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : b.status === 'activo' ? `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>` : '') : b.status !== 'activo' ? `<button type="button" class="btn2" data-a="vastat" data-v="${b.id}|activo">Aprobar</button>` : `<button type="button" class="btn3" data-a="vastat" data-v="${b.id}|suspendido">Suspender</button>`}
+        ${b.is_mall || !adm ? '' : `<button type="button" class="btn3" data-a="vadays" data-v="${b.id}">+30 días de plan</button>
+        <button type="button" class="btn3" data-a="vafeat" data-v="${b.id}">${featured(b) ? 'Quitar destacado' : 'Destacar 30 días'}</button>
+        <button type="button" class="btn3" data-a="vaown" data-v="${b.id}">${b.owner_id ? 'Cambiar dueño' : 'Asignar dueño'}</button>`}
+        ${adm || b.owner_id !== uid() ? `<button type="button" class="btn3 danger" data-a="vadel" data-v="${b.id}">${st.aConfirm === b.id ? '¿Seguro? Borrar' : 'Borrar'}</button>` : ''}</div>
+      ${st.aEdit === b.id ? aEditHTML(b, malls) : ''}
+      ${st.aOwner === b.id ? `<form id="vaowner" class="fadd" data-id="${b.id}"><label>Correo de la cuenta VillaGo del dueño<input name="email" type="email" placeholder="Vacío para quitar el dueño"></label><button class="btn2">Guardar</button></form>` : ''}</div></details>`).join('') || '<p class="mut">No hay negocios aquí.</p>'}</div>`}`;
 }
 
 /* ---------- Eventos ---------- */
@@ -1426,6 +1426,7 @@ panel.addEventListener('click', async e => {
     const { error } = await sb.from('businesses').update({ [k + '_url']: null }).eq('id', +id);
     if (error) toastErr(error); else { rmMedia(old); toast(k === 'logo' ? 'Logo quitado.' : 'Portada quitada.'); await loadAdmin(); M.render(); }
   }
+  else if (a === 'vabs') { S.aBs = v; M.render(); }
   else if (a === 'vafilter') { st.aFilter = v; M.render(); }
   else if (a === 'vapay') {
     const [id, s] = v.split('|');
@@ -1597,7 +1598,7 @@ async function scanQR() {
   });
 }
 
-return {
+return { aFilter: f => { st.aFilter = f; },
   isOpen, html, load, loadAdmin, adminHTML, promoHTML, loadPromos,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },

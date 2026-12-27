@@ -589,7 +589,7 @@ const S = {
   dTrip: null, dPass: null, open: [], me: null, earn: { n: 0, total: 0, com: 0 },
   // admin
   bal: null, pays: [],
-  aTab: 'live', live: null, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, editPay: null, confirm: null
+  aTab: 'home', live: null, aDrivers: [], aCoupons: [], aTrips: [], aStats: null, aBal: [], aPays: [], addPay: null, editPay: null, confirm: null
 };
 const ch = {};      // canales de tiempo real
 const timers = {};
@@ -2237,10 +2237,25 @@ function honkCard(t) {
 const isAdm = () => !!(S.profile && S.profile.role === 'admin');
 const isStaff = () => isAdm() || !!(S.profile && S.profile.staff);
 const STAFF_TABS = ['live', 'trips', 'drivers', 'places', 'biz', 'coupons'];
-function aFix() { if (!isAdm() && !STAFF_TABS.includes(S.aTab)) S.aTab = 'trips'; }
+function aFix() { if (!isAdm() && S.aTab !== 'home' && !STAFF_TABS.includes(S.aTab)) S.aTab = 'trips'; }
+// El panel se descarga aparte, solo para quien administra
+let PN = null, pnT = null;
+const loadPN = () => pnT || (pnT = new Promise((ok, no) => {
+  const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'panel.css';
+  const j = document.createElement('script'); j.src = 'panel.js'; let n = 0; const done = () => { if (++n === 2) ok(); };
+  c.onload = j.onload = done; c.onerror = j.onerror = () => { pnT = null; c.remove(); j.remove(); no(new Error('No se pudo abrir el panel. Revisa tu internet.')); };
+  document.head.append(c, j);
+}).then(() => { PN = window.MGPN({ S, sb, panel, esc, fx, norm, toast, toastErr, render, isAdm, first, bike: ART.bike, off: ['ic', 'clave', 'reto', 'gc', !T && 'term', !G && 'wheel', !G && 'points', !G && 'promo'].filter(Boolean) }); }));
+function pnGo(t, f) {
+  if (t === 'drivers') S.aDf = f || 'todos'; else if (t === 'biz') { S.aBs = ['hist', 'testi'].includes(f) ? f : 'lista'; if (V) V.aFilter(f === 'pendiente' ? f : 'todos'); }
+  S.aTab = t; S.confirm = null; S.aPin = null; S.aDq = ''; if (map) clearMarkers(); if (t === 'home' && PN) PN.enter(); render(); window.scrollTo(0, 0); loadAdmin();
+}
 const staffName = id => ((S.aStaff || []).find(x => x.id === id) || {}).full_name || 'un ayudante';
 async function loadAdmin() {
   aFix(); const tab = S.aTab;
+  if (!PN) { try { await loadPN(); PN.enter(); } catch (e) { toastErr(e); return; } if (S.view === 'a') render(); }
+  if (tab === 'home') { await PN.load(); return; }
+  if (!S.aP) PN.load();
   if (tab === 'live') { await liveLoad(); liveSub(); return; }
   if (tab === 'drivers') {
     const [r, s, rq] = await Promise.all([
@@ -2443,8 +2458,7 @@ function liveHTML() {
   const on = Object.values(L.drivers).filter(d => d.online), trips = Object.values(L.trips).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const busy = new Set(trips.map(t => t.driver_id).filter(Boolean)), nb = trips.filter(t => t.status === 'buscando').length;
   const cnt = v => on.filter(d => d.vehicle_type === v).length;
-  let h = `<div class="row between"><h2>En vivo <span class="livedot" aria-hidden="true"></span></h2><button type="button" class="btn3" data-a="atab" data-v="live" style="flex:none">Actualizar</button></div>
-    <div class="stats s4"><div><b>${on.length}</b><span>Conectados · ${cnt('moto')} moto · ${cnt('carro')} carro</span></div><div><b${nb ? ' class="warnn"' : ''}>${nb}</b><span>Buscando conductor</span></div><div><b>${trips.length - nb}</b><span>En curso</span></div><div><b>${L.done}</b><span>Completados hoy${isAdm() ? ` · ${fx(L.earn)} comisión` : ''}</span></div></div>`;
+  let h = `<div class="stats s4"><div><b>${on.length}</b><span>Conectados · ${cnt('moto')} moto · ${cnt('carro')} carro</span></div><div><b${nb ? ' class="warnn"' : ''}>${nb}</b><span>Buscando conductor</span></div><div><b>${trips.length - nb}</b><span>En curso</span></div><div><b>${L.done}</b><span>Completados hoy${isAdm() ? ` · ${fx(L.earn)} comisión` : ''}</span></div></div>`;
   if (!S.pushOn && isAdm()) h += `<div class="card">${pushRow()}<p class="mut small">Actívalas en este teléfono para que te llegue un aviso cada vez que un conductor acepte un viaje.</p></div>`;
   if ((L.late || []).length) h += `<div class="card" style="border:2px solid #F59E0B"><h3>⚠️ Pedidos atrasados</h3><p class="mut small">Llevan más de 15 minutos sin que la tienda los acepte o los marque listos. Llama a la tienda.</p><div class="list">${L.late.map(o => {
     const b = o.businesses || {}, min = Math.round((Date.now() - Date.parse(o.updated_at)) / 60000);
@@ -2469,7 +2483,7 @@ function visitsHTML() {
   const t = v.today || {}, days = v.days || [], max = Math.max(1, ...days.map(d => d.visitors));
   const dlabel = d => new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short' });
   const srcMax = Math.max(1, ...(v.sources || []).map(s => s.visitors));
-  return `<h2>Visitas</h2><p class="mut">Personas que abren el enlace de VillaGo, tengan cuenta o no. Cada teléfono cuenta una vez por día.</p>
+  return `<p class="mut small">Personas que abren el enlace de VillaGo, tengan cuenta o no. Cada teléfono cuenta una vez por día.</p>
     <div class="vstat"><div class="hero"><b>${n(t.visitors)}</b><span>personas hoy</span><small>${n(t.nuevos)} nuevas · ${n(t.hits)} visitas · ayer ${n(v.yesterday)}</small></div>
       <div><b>${n(v.d7)}</b><span>últimos 7 días</span></div><div><b>${n(v.d30)}</b><span>últimos 30 días</span></div><div><b>${n(v.total)}</b><span>en total${v.since ? ' desde ' + new Date(v.since + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }) : ''}</span></div></div>
     <div class="card"><h3>Personas por día</h3><p class="mut small">Últimos 30 días · toca una barra para ver el día</p>
@@ -2527,16 +2541,16 @@ function peopleHTML() {
   const P = S.aPeople || [], k = S.pKind || 'todos', L = P.filter(x => pFilter(k, x));
   const cnt = kk => P.filter(x => pFilter(kk, x)).length;
   const d = t => t ? new Date(t).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-  return `<h2>Personas</h2><p class="mut">Todas las personas registradas. Solo tú ves esta lista y las cédulas.</p>
+  return `<p class="mut small">Solo tú ves esta lista y las cédulas.</p>
     <div class="stats s4"><div><b>${P.length}</b><span>Registrados</span></div><div><b>${cnt('conductores')}</b><span>Conductores</span></div><div><b>${cnt('emprendedores')}</b><span>Emprendedores</span></div><div><b>${P.length - cnt('sinced')}</b><span>Con cédula</span></div></div>
-    <div class="chips">${PKIND.map(([kk, n]) => `<button type="button" class="chip" data-a="peoplek" data-v="${kk}" aria-pressed="${k === kk}">${n} · ${cnt(kk)}</button>`).join('')}</div>
-    <div class="row wrap2"><input id="pq" type="search" placeholder="Buscar nombre, teléfono, correo o cédula" aria-label="Buscar persona" style="flex:1"><button type="button" class="btn3" data-a="pcsv" style="flex:none">⬇️ Descargar lista</button></div>
-    <div class="list" id="plist">${L.slice(0, 400).map(x => `<div class="it" data-s="${esc([x.full_name, x.phone, x.email, x.cedula, x.plate, x.business].join(' ').toLowerCase())}">
-      <div class="row between"><b>${esc(x.full_name || 'Sin nombre')}</b><span class="row" style="gap:4px;flex:none">${x.role === 'admin' ? '<span class="badge">Admin</span>' : x.staff ? '<span class="badge">Ayudante</span>' : ''}${x.driver_status ? `<span class="badge ${x.driver_status === 'aprobado' ? '' : 'w'}">${x.vehicle === 'carro' ? '🚗' : '🛵'} ${DRVST[x.driver_status] || x.driver_status}</span>` : ''}${x.business ? '<span class="badge">🏪 Emprendedor</span>' : ''}</span></div>
+    <div class="pnfl" role="group" aria-label="Filtrar personas">${PKIND.map(([kk, n]) => `<button type="button" data-a="peoplek" data-v="${kk}" aria-pressed="${k === kk}">${n} <b>${cnt(kk)}</b></button>`).join('')}</div>
+    <div class="row wrap2"><input id="pq" type="search" placeholder="Buscar nombre, teléfono, correo o cédula" aria-label="Buscar persona" style="flex:1"><button type="button" class="btn3" data-a="pcsv" style="flex:none">Descargar</button></div>
+    <div class="pl" id="plist">${L.slice(0, 400).map(x => `<details class="pd" data-k="p${x.id}"${(S.pdo || {})['p' + x.id] ? ' open' : ''} data-s="${esc([x.full_name, x.phone, x.email, x.cedula, x.plate, x.business].join(' ').toLowerCase())}">
+      <summary><span class="av">${esc(initials(x.full_name))}</span><span class="pd-x"><b>${esc(x.full_name || 'Sin nombre')}</b><small>${esc(x.phone || x.email || 'Sin teléfono')}</small></span>${x.role === 'admin' ? '<span class="badge">Admin</span>' : x.staff ? '<span class="badge">Ayudante</span>' : x.driver_status ? `<span class="badge ${x.driver_status === 'aprobado' ? '' : 'w'}">${VEH[x.vehicle] || 'Conductor'}</span>` : x.business ? '<span class="badge">Tienda</span>' : x.cedula ? '' : '<span class="badge w">sin cédula</span>'}</summary><div class="pd-b">
       <p class="small">🪪 ${x.cedula ? esc(x.cedula) : '<span class="mut">Sin cédula</span>'}${x.phone ? ` · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ''}</p>
       <p class="mut small">${esc(x.email || '')}${x.plate ? ' · Placa ' + esc(x.plate) : ''}${x.business ? ' · ' + esc(x.business) : ''}</p>
       <p class="mut small">Se registró ${esc(d(x.created_at))} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} como pasajero</p>
-      <div class="row wrap2"><button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button>${x.role !== 'admin' && x.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${x.id}" data-n="${esc(x.full_name || 'esta cuenta')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`).join('') || '<p class="mut">No hay personas en este grupo.</p>'}</div>
+      <div class="row wrap2"><button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button>${x.role !== 'admin' && x.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${x.id}" data-n="${esc(x.full_name || 'esta cuenta')}">Eliminar cuenta</button>` : ''}</div></div></details>`).join('') || '<p class="mut">No hay personas en este grupo.</p>'}</div>
     ${L.length > 400 ? `<p class="mut small">Se muestran 400 de ${L.length}. Usa el buscador o descarga la lista completa.</p>` : ''}`;
 }
 function peopleCSV() {
@@ -2579,39 +2593,47 @@ function actAdminHTML() {
     ${sec('⚠️ Avisados', warned, 'warn', 'Nadie avisado.')}
     ${sec('⛔ Dados de baja', baja, 'baja', 'Nadie dado de baja.')}`;
 }
+function balList(L, none) {
+  const lim = debtLimit(), nm = x => esc(x.d.profiles && x.d.profiles.full_name || 'Conductor') + (x.d.plate ? ' · ' + esc(x.d.plate) : '');
+  return `<div class="list">${L.map(x => `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(x.d.profiles)}</span><div style="flex:1;min-width:0">
+        <div class="row between"><b>${nm(x)}</b>${+x.debt > lim ? '<span class="badge x">bloqueado</span>' : +x.debt > 0 ? '<span class="badge w">debe</span>' : +x.credit > 0 ? '<span class="badge">a favor ' + fx(x.credit) + '</span>' : '<span class="badge">al día</span>'}</div>
+        <p class="small"><b>${fx(x.debt)}</b> por pagar${+x.credit > 0 ? ' · <b>le debes ' + fx(x.credit) + ' por cupones</b> (se descuenta de sus próximas comisiones)' : ''} · ${fx(x.earned)} en comisiones · ${fx(x.paid)} pagado${+x.pending ? ' · ' + fx(x.pending) + ' por revisar' : ''}</p>
+        <p class="mut small">${x.d.pm_phone ? 'Tiene Pago Móvil' : 'Sin Pago Móvil'}${x.d.profiles && x.d.profiles.phone ? ' · ' + esc(x.d.profiles.phone) : ''}</p></div></div>
+        ${S.addPay === x.driver_id ? `<form class="fadd row" data-id="${x.driver_id}"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+x.debt).toFixed(2)}" aria-label="Monto recibido en dólares" required><button class="btn2" style="flex:none">Guardar</button></form>`
+          : `<button type="button" class="btn3" data-a="addpay" data-v="${x.driver_id}">Registrar pago recibido</button>`}</div>`).join('') || `<p class="mut">${none}</p>`}</div>`;
+}
+const drvFilters = () => [['todos', 'Todos', () => true], ['pendiente', 'Por aprobar', d => d.status === 'pendiente'], ['alt', 'Vehículo extra', d => d.alt_status === 'pendiente'],
+  ['on', 'Conectados', d => d.online && d.status === 'aprobado'], ['moto', 'Motos', d => d.vehicle_type === 'moto'], ['carro', 'Carros', d => d.vehicle_type === 'carro'], ['uni', 'Uniforme por entregar', d => { const u = uniform(d); return u.earned && !d.uniform_delivered; }], ['suspendido', 'Suspendidos', d => d.status === 'suspendido']];
 function aHTML() {
-  const tabs = [['live', '🔴 En vivo'], ['visits', 'Visitas'], ['drivers', 'Conductores'], ['act', '📉 Actividad'], ['pay', 'Cobros'], ['places', 'Lugares'], ['biz', 'Negocios'], ['sounds', 'Sonidos'], ['coupons', 'Cupones'], ['infl', '⭐ Influencers'], ...(G ? G.ADMIN_TABS : []), ...(T ? T.ADMIN_TABS : []), ['fares', 'Tarifas'], ['trips', 'Viajes'], ['people', '🪪 Personas'], ['staff', '👥 Ayudantes']];
-  if (!isAdm()) tabs.splice(0, tabs.length, ['live', '🔴 En vivo'], ['trips', 'Viajes'], ['drivers', 'Conductores'], ['places', 'Lugares'], ['biz', 'Negocios'], ['coupons', 'Cupones']);
-  let h = `<div class="pad"><div class="tabs2">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="atab" data-v="${k}" aria-pressed="${S.aTab === k}">${n}</button>`).join('')}</div>`;
-  if (!isAdm()) h += '<p class="note small">Eres ayudante: puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p>';
+  if (!PN) return '<div class="pad"><p class="mut" role="status">Abriendo el panel…</p></div>';
+  if (S.aTab === 'home') return `<div class="pad">${PN.homeHTML()}</div>`;
+  let h = `<div class="pad pnb">${PN.bar(S.aTab)}`;
+  if (!isAdm()) h += '<details class="pnf"><summary>¿Qué puedo hacer como ayudante?</summary><p class="small">Puedes ver el En vivo, cancelar viajes, aprobar, suspender o eliminar conductores, agregar, suspender o borrar tiendas, manejar los lugares y crear cupones. Reactivar lo suspendido lo hace el administrador.</p></details>';
   if (S.aTab === 'live') h += liveHTML();
   else if (S.aTab === 'visits') h += visitsHTML();
   else if (S.aTab === 'drivers') {
-    const pend = S.aDrivers.filter(d => d.status === 'pendiente').length;
-    const earned = S.aDrivers.filter(d => uniform(d).earned && !d.uniform_delivered).length;
-    const dq = norm(S.aDq || '');
-    const altP = S.aDrivers.filter(d => d.alt_status === 'pendiente');
-    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${altP.length ? altP.length + ' vehículo(s) extra por aprobar · ' : ''}${earned} con uniforme por entregar</p>`;
-    if (altP.length) h += `<div class="card" style="border:3px solid var(--acc);margin:10px 0"><h3>🛵🚗 Vehículos extra por aprobar (${altP.length})</h3>${altP.map(d => `<p class="small" style="margin-top:10px"><b>${esc((d.profiles || {}).full_name || 'Conductor')}</b> · trabaja en ${VEH[d.vehicle_type].toLowerCase()} y quiere agregar su ${VEH[d.alt_vehicle_type].toLowerCase()}</p>${altAdminHTML(d)}`).join('')}</div>`;
-    h += `<h2>Conductores</h2><p class="mut">${S.aDrivers.length} registrados · ${pend} por aprobar · ${earned} con uniforme por entregar</p>
-      <label class="dsearch"><span class="sr">Buscar conductor</span><input id="dq" type="search" value="${esc(S.aDq || '')}" placeholder="🔍 Buscar por nombre, placa, teléfono o estado" autocomplete="off"></label>
-      <p class="mut small" id="dqn"></p>
-      <div class="list" id="dlist">${S.aDrivers.map(d => {
-      const p = d.profiles || {}, u = uniform(d), miss = (S.aReq || {})[d.id] || [], adm = isAdm();
+    const dq = norm(S.aDq || ''), DF = drvFilters(), f = DF.some(x => x[0] === S.aDf) ? S.aDf : 'todos', ok = DF.find(x => x[0] === f)[2];
+    const L = [...S.aDrivers].sort((a, b) => (b.status === 'pendiente') - (a.status === 'pendiente') || !!b.online - !!a.online);
+    h += `<label class="pnq2"><span class="sr">Buscar conductor</span><input id="dq" type="search" value="${esc(S.aDq || '')}" placeholder="Nombre, placa, teléfono o cédula" autocomplete="off"></label>
+      <div class="pnfl" role="group" aria-label="Filtrar conductores">${DF.filter(x => x[0] === 'todos' || x[0] === f || S.aDrivers.some(x[2])).map(([k, n, t]) => `<button type="button" data-a="adf" data-v="${k}" aria-pressed="${k === f}">${n} <b>${S.aDrivers.filter(t).length}</b></button>`).join('')}</div>
+      <p class="mut small" id="dqn" role="status"></p>
+      <div class="pl" id="dlist">${L.filter(ok).map(d => {
+      const p = d.profiles || {}, u = uniform(d), miss = (S.aReq || {})[d.id] || [], adm = isAdm(), tel = phoneDigits(p.phone);
       const key = norm([p.full_name, d.plate, d.vehicle_desc, p.phone, String(p.phone || '').replace(/\D/g, ''), d.cedula, d.status, VEH[d.vehicle_type], d.online ? 'conectado' : 'desconectado'].filter(Boolean).join(' '));
       const docs = [['license_path', 'Licencia'], ['vehicle_doc_path', 'Papeles'], ['helmet_path', 'Casco']].filter(([k]) => d[k]);
-      return `<div class="it" data-s="${esc(key)}"${dq && !key.includes(dq) ? ' hidden' : ''}><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1;min-width:0"><div class="row between"><b>${esc(p.full_name || 'Sin nombre')}</b><span class="badge ${d.status === 'pendiente' ? 'w' : d.status === 'suspendido' ? 'x' : ''}">${d.status}</span></div>
-        <p class="mut small">${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}${p.phone ? ' · ' + esc(p.phone) : ''} · ${d.online ? 'conectado' : 'desconectado'}</p>
+      return `<details class="pd" data-k="d${d.id}" data-s="${esc(key)}"${dq && !key.includes(dq) ? ' hidden' : ''}${(S.pdo || {})['d' + d.id] ? ' open' : ''}><summary><span class="av${d.online ? ' on' : ''}">${avatarIn(p)}</span><span class="pd-x"><b>${esc(p.full_name || 'Sin nombre')}</b><small>${VEH[d.vehicle_type]} · ${esc(d.plate)}${d.online ? ' · <i>conectado</i>' : ''}</small></span>${d.status === 'aprobado' ? `<span class="pd-n">${u.trips} <small>${u.trips === 1 ? 'servicio' : 'servicios'}</small></span>` : `<span class="badge ${d.status === 'pendiente' ? 'w' : 'x'}">${d.status === 'pendiente' ? 'por aprobar' : 'suspendido'}</span>`}</summary><div class="pd-b">
+        <p class="small">${esc(d.vehicle_desc)}${p.phone ? ' · ' + esc(p.phone) : ''}</p>
         <p class="small">${stars1(d)} · ${u.trips} servicios ${uniBadge(d)}</p>
-        <p class="small">${p.avatar_url ? '<span class="ok">✓ Perfil completo</span>' : '<span class="mut">○ Sin foto de perfil</span>'}</p></div></div>
+        ${p.avatar_url ? '' : '<p class="small mut">Sin foto de perfil</p>'}
+        ${tel ? `<div class="pd-c"><a class="btn2" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a><a class="btn2" href="tel:${esc(p.phone)}">Llamar</a></div>` : ''}
         <div class="row wrap2">${docs.length ? docs.map(([k, n]) => `<button type="button" class="chip" data-a="doc" data-v="${esc(d[k])}">Ver ${n}</button>`).join('') : '<span class="mut small">Sin documentos (registro anterior)</span>'}${d.vehicle_type === 'moto' ? `<span class="small ${d.helmet_ok ? 'ok' : 'bad'}">${d.helmet_ok ? '✓ Confirmó casco' : '✗ Sin confirmar casco'}</span>` : ''}</div>
         ${altAdminHTML(d)}
         ${d.status === 'pendiente' ? (miss.length ? `<p class="small bad">Le falta: ${esc(miss.join(', '))}</p>` : '<p class="small ok">✓ Cumple todos los requisitos</p>') : ''}
         ${!adm ? '' : u.earned && !u.delivered ? `<button type="button" class="btn2" data-a="uni" data-v="${d.id}|1">${SHIRT} Marcar uniforme entregado</button>` : u.delivered ? `<button type="button" class="btn3" data-a="uni" data-v="${d.id}|0">Deshacer entrega del uniforme</button>` : ''}
-        <div class="row wrap2">${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn2" data-a="dstat" data-v="${d.id}|aprobado">Aprobar</button>` : ''}
-        ${(adm || d.id !== uid()) && d.status !== 'suspendido' ? `<button type="button" class="btn3 danger" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
-        ${d.status === 'aprobado' ? `<button type="button" class="btn3" data-a="drvqr" data-v="${d.id}">📲 Descargar QR</button>` : ''}
-        ${d.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">🗑️ Eliminar cuenta</button>` : ''}</div></div>`; }).join('') || '<p class="mut">Todavía no hay conductores registrados.</p>'}</div>`;
+        ${d.status !== 'aprobado' && (adm || (d.status === 'pendiente' && !miss.length)) ? `<button type="button" class="btn" data-a="dstat" data-v="${d.id}|aprobado">${d.status === 'suspendido' ? 'Reactivar' : 'Aprobar conductor'}</button>` : ''}
+        ${d.status === 'aprobado' ? `<button type="button" class="btn3" data-a="drvqr" data-v="${d.id}">Descargar su QR</button>` : ''}
+        <div class="pd-z">${(adm || d.id !== uid()) && d.status !== 'suspendido' ? `<button type="button" data-a="dstat" data-v="${d.id}|suspendido">Suspender</button>` : ''}
+        ${d.id !== uid() ? `<button type="button" data-a="adel" data-v="${d.id}" data-n="${esc(p.full_name || 'este conductor')}">Eliminar cuenta</button>` : ''}</div></div></details>`; }).join('') || '<p class="mut">No hay conductores en este grupo.</p>'}</div>`;
   } else if (S.aTab === 'places') {
     const KINDS = ['Restaurante', 'Comida rápida', 'Tienda', 'Farmacia', 'Supermercado', 'Panadería', 'Salud', 'Escuela', 'Sector / urbanización', 'Oficina', 'Iglesia', 'Esquina', 'Punto de referencia', 'Lugar'];
     h += `<form id="fplace" class="card"><h2>Agregar lugar popular</h2><p class="mut small">Aparecerá en el buscador de todos los pasajeros. Ya están incluidos ${OSM_PLACES.length} lugares y calles de OpenStreetMap.</p>
@@ -2632,19 +2654,12 @@ function aHTML() {
   } else if (S.aTab === 'pay') {
     const lim = debtLimit(), tot = S.aBal.reduce((a, x) => a + +x.debt, 0), pend = S.aPays.filter(p => p.status === 'reportado');
     const nm = x => esc(x.d.profiles && x.d.profiles.full_name || 'Conductor') + (x.d.plate ? ' · ' + esc(x.d.plate) : '');
-    h += `<h2>Cobros a conductores</h2>
-      <div class="stats"><div><b>${fx(tot)}</b><span>Te deben</span></div><div><b>${pend.length}</b><span>Pagos por revisar</span></div><div><b>${S.aBal.filter(x => +x.debt > lim).length}</b><span>Bloqueados</span></div></div>
-      <button type="button" class="btn3" data-a="areload">Actualizar</button>`;
+    h += `<div class="stats"><div><b>${fx(tot)}</b><span>Te deben</span></div><div><b>${pend.length}</b><span>Pagos por revisar</span></div><div><b>${S.aBal.filter(x => +x.debt > lim).length}</b><span>Bloqueados</span></div></div>`;
     h += `<h3>Pagos reportados</h3><div class="list">${pend.map(p => `<div class="it"><div class="row between"><b>${nm(p)}</b><b>${fx(p.amount)}</b></div>
         <p class="mut small">${esc(timeAgo(p.created_at))} · Referencia <b>${esc(p.reference || '—')}</b> · ${bsf(p.amount, rate())}</p>
         <p class="small mut">Revisa en tu banco que llegó antes de confirmar.</p>
         <div class="row wrap2"><button type="button" class="btn2" data-a="pconf" data-v="${p.id}">Confirmar</button><button type="button" class="btn3 danger" data-a="prej" data-v="${p.id}">${S.confirm === 'p' + p.id ? '¿Seguro? Rechazar' : 'Rechazar'}</button></div></div>`).join('') || '<p class="mut">No hay pagos por revisar.</p>'}</div>`;
-    h += `<h3>Deuda por conductor</h3><div class="list">${S.aBal.map(x => `<div class="it"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(x.d.profiles)}</span><div style="flex:1;min-width:0">
-        <div class="row between"><b>${nm(x)}</b>${+x.debt > lim ? '<span class="badge x">bloqueado</span>' : +x.debt > 0 ? '<span class="badge w">debe</span>' : +x.credit > 0 ? '<span class="badge">a favor ' + fx(x.credit) + '</span>' : '<span class="badge">al día</span>'}</div>
-        <p class="small"><b>${fx(x.debt)}</b> por pagar${+x.credit > 0 ? ' · <b>le debes ' + fx(x.credit) + ' por cupones</b> (se descuenta de sus próximas comisiones)' : ''} · ${fx(x.earned)} en comisiones · ${fx(x.paid)} pagado${+x.pending ? ' · ' + fx(x.pending) + ' por revisar' : ''}</p>
-        <p class="mut small">${x.d.pm_phone ? 'Tiene Pago Móvil' : 'Sin Pago Móvil'}${x.d.profiles && x.d.profiles.phone ? ' · ' + esc(x.d.profiles.phone) : ''}</p></div></div>
-        ${S.addPay === x.driver_id ? `<form class="fadd row" data-id="${x.driver_id}"><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${(+x.debt).toFixed(2)}" aria-label="Monto recibido en dólares" required><button class="btn2" style="flex:none">Guardar</button></form>`
-          : `<button type="button" class="btn3" data-a="addpay" data-v="${x.driver_id}">Registrar pago recibido</button>`}</div>`).join('') || '<p class="mut">No hay conductores todavía.</p>'}</div>`;
+    h += `<h3>Deuda por conductor</h3>${balList(S.aBal.filter(x => +x.debt > 0 || +x.pending || S.addPay === x.driver_id), 'Nadie te debe ahora.')}${(L0 => L0.length ? `<details class="pnf"><summary>${L0.length} ${L0.length === 1 ? 'conductor al día' : 'conductores al día'}</summary>${balList(L0, '')}</details>` : '')(S.aBal.filter(x => !(+x.debt > 0 || +x.pending || S.addPay === x.driver_id)))}`;
     const done = S.aPays.filter(p => p.status !== 'reportado').slice(0, 15);
     if (done.length) h += `<h3>Historial</h3><p class="mut small">Toca "Editar" para corregir un pago registrado por error.</p><div class="list">${done.map(p => S.editPay === p.id
       ? `<form class="fedpay it" data-id="${p.id}"><p class="small"><b>${nm(p)}</b> · ${esc(timeAgo(p.created_at))} · ${esc(p.reference || '—')}</p>
@@ -2730,7 +2745,7 @@ function aHTML() {
         <button type="button" class="btn3 danger" data-a="unstaff" data-v="${x.id}">${S.confirm === 's' + x.id ? '¿Seguro? Quitar' : 'Quitar ayudante'}</button></div>`).join('') || '<p class="mut">Todavía no tienes ayudantes.</p>'}</div>`;
   } else if (S.aTab === 'fares') {
     const s = S.settings || {};
-    h += `<form id="ffare" class="card"><h2>Tarifas</h2><p class="mut small">Se cobra por carrera: la corta hasta los km que indiques, la larga hasta su límite y la muy larga de ahí en adelante. Si dejas vacío “Larga hasta”, solo hay corta y larga. Desde “Por km desde” se cobra precio por km × km (nunca menos que la muy larga). El recargo de noche se suma aparte.</p>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
+    h += `<form id="ffare" class="pl"><details class="pd fs" open><summary><span class="pd-x"><b>Precio de las carreras</b><small>Corta, larga, por km y fuera de la Villa</small></span></summary><div class="pd-b"><p class="mut small">Se cobra por carrera: la corta hasta los km que indiques, la larga hasta su límite y la muy larga de ahí en adelante. Si dejas vacío “Larga hasta”, solo hay corta y larga. Desde “Por km desde” se cobra precio por km × km (nunca menos que la muy larga). El recargo de noche se suma aparte.</p>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
       <div class="grid3"><label>Carrera corta $<input name="${f.vehicle_type}_short_price" type="number" step="0.05" min="0" required value="${f.short_price ?? f.minimum}"></label>
       <label>Carrera larga $<input name="${f.vehicle_type}_long_price" type="number" step="0.05" min="0" required value="${f.long_price ?? f.minimum}"></label>
       <label>Corta hasta (km)<input name="${f.vehicle_type}_short_km" type="number" step="0.1" min="0.1" required value="${f.short_km ?? 5}"></label></div>
@@ -2742,31 +2757,30 @@ function aHTML() {
       <div class="grid3"><label>Base $<input name="${f.vehicle_type}_out_base" type="number" step="0.05" min="0" value="${f.out_base ?? 0}"></label>
       <label>Por km $<input name="${f.vehicle_type}_out_per_km" type="number" step="0.05" min="0" value="${f.out_per_km ?? 0}"></label>
       <label>Mínimo $<input name="${f.vehicle_type}_out_min" type="number" step="0.05" min="0" value="${f.out_min ?? 0}"></label></div>`).join('')}
+      </div></details><details class="pd fs"><summary><span class="pd-x"><b>Tasa y comisión</b><small>${s.bs_rate ?? 0} Bs por dólar · ${s.commission_pct ?? 15}%</small></span></summary><div class="pd-b">
       <div class="grid2"><label>Tasa BCV (Bs por $)<input name="bs_rate" type="number" step="0.0001" min="0" value="${s.bs_rate ?? 0}"></label>
       <label>Comisión VillaGo %<input name="commission_pct" type="number" step="0.5" min="0" max="100" value="${s.commission_pct ?? 15}"></label></div>
-      <p style="font-weight:700">Uniforme oficial VillaGo</p>
+      <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
+      </div></details><details class="pd fs"><summary><span class="pd-x"><b>Uniforme oficial</b><small>Qué hace falta para ganárselo</small></span></summary><div class="pd-b">
       <div class="grid2"><label>Calificación mínima<input name="uniform_min_rating" type="number" step="0.1" min="1" max="5" value="${s.uniform_min_rating ?? 4.5}"></label>
       <label>Servicios completados<input name="uniform_min_trips" type="number" step="1" min="1" value="${s.uniform_min_trips ?? 20}"></label></div>
-      <p class="mut small">Actualiza la tasa cada día. Los viajes ya pedidos guardan la tasa del momento.</p>
-      <p style="font-weight:700">🌙 Tarifa nocturna</p>
-      <p style="font-weight:700">👥 Persona adicional en carro</p>
+      </div></details><details class="pd fs"><summary><span class="pd-x"><b>Tarifa nocturna</b><small>+${s.night_pct ?? 20}% de noche</small></span></summary><div class="pd-b">
       <div class="grid3"><label>Aumento %<input name="night_pct" type="number" step="1" min="0" max="200" value="${s.night_pct ?? 20}"></label>
       <label>Desde<input name="night_from" type="time" value="${String(s.night_from || '23:30').slice(0, 5)}"></label>
       <label>Hasta<input name="night_to" type="time" value="${String(s.night_to || '05:00').slice(0, 5)}"></label></div>
       <p class="mut small">Pon 0 % para desactivarla. Hora de Venezuela.</p>
-      <p style="font-weight:700">🏘️ Zona de la Villa</p>
+      </div></details><details class="pd fs"><summary><span class="pd-x"><b>Zona de la Villa</b><small>Hasta dónde llega la tarifa normal</small></span></summary><div class="pd-b">
       <div class="grid2">${zones().map((z, i) => `<label>Radio ${esc(z.name)} (km)<input name="zone_km_${i}" type="number" step="0.5" min="0.5" max="50" value="${z.km}"></label>`).join('')}</div>
       <p class="mut small">Fuera de estos radios se cobra la tarifa de “Fuera de la Villa” (por kilómetro). Motos y carros pueden salir.</p>
-      <p style="font-weight:700">Cobro de comisiones</p>
+      </div></details><details class="pd fs"><summary><span class="pd-x"><b>Cobro a conductores</b><small>Deuda máxima ${fx(s.debt_limit ?? 10)} y tu Pago Móvil</small></span></summary><div class="pd-b">
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de VillaGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
       ${pmFields('mg', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, false)}
       <label>Titular<input name="mg_name" maxlength="80" value="${esc(s.mg_pm_name)}"></label>
-      <button class="btn">Guardar</button></form>`;
+      </div></details><div class="pnsv"><button class="btn">Guardar cambios</button></div></form>`;
   } else {
     const st = S.aStats || { n: 0, total: 0, com: 0 };
-    h += `<h2>Viajes</h2>${!isAdm() ? '' : `<div class="stats"><div><b>${st.n}</b><span>Completados hoy</span></div><div><b>${fx(st.total)}</b><span>Cobrado hoy</span></div><div><b>${fx(st.com)}</b><span>Comisión hoy</span></div></div>`}
-      <button type="button" class="btn3" data-a="areload">Actualizar</button>
+    h += `${!isAdm() ? '' : `<div class="stats"><div><b>${st.n}</b><span>Completados hoy</span></div><div><b>${fx(st.total)}</b><span>Cobrado hoy</span></div><div><b>${fx(st.com)}</b><span>Comisión hoy</span></div></div>`}
       ${isAdm() ? movesHTML() : ''}
       <h3 style="margin-top:14px">Últimos servicios</h3>
       <div class="list">${S.aTrips.map(t => `<div class="it"><div class="row between"><b>#${t.id} · ${isEnv(t) ? 'Envío' : 'Viaje'} ${VEH[t.vehicle_type].toLowerCase()} · ${fx(t.total)}</b><span class="badge ${t.status === 'cancelado' ? 'x' : ACTIVE.includes(t.status) ? 'w' : ''}">${ST[t.status]}</span></div>
@@ -2824,8 +2838,8 @@ function render() {
   else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
   else if (S.view === 't') { showMap(false); setHint(''); panel.innerHTML = T ? T.html() : ''; }
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
-  else if (aFix(), S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); drawLive(); }
-  else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } }
+  else if (aFix(), S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); if (PN) PN.after(); drawLive(); }
+  else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } if (PN) PN.after(); }
   animate(); hideSplash(); if (NAV) NAV.sync();
 }
 function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHint(pHint()); animate(); } else render(); }
@@ -2882,6 +2896,7 @@ panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.t
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
   if (el.id === 'dq') { S.aDq = el.value; const t = norm(el.value); let n = 0; panel.querySelectorAll('#dlist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); if (!x.hidden) n++; }); const c = panel.querySelector('#dqn'); if (c) c.textContent = t ? (n ? `${n} encontrado${n === 1 ? '' : 's'}` : 'No encontré ningún conductor con eso.') : ''; return; }
+  if (el.dataset.lq) { const t = norm(el.value); panel.querySelectorAll('#' + el.dataset.lq + ' [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); }); return; }
   if (el.id === 'pq') { const t = el.value.trim().toLowerCase(); panel.querySelectorAll('#plist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); }); return; }
   if (f) { S[f] = el.value; if (el.classList.contains('need') && el.value.trim().length >= 3) el.classList.remove('need'); }
   if (q) { S[q === 'o' ? 'oref' : 'dref'] = el.value; S[q + 'auto'] = false; showSug(q); }
@@ -3148,6 +3163,10 @@ panel.addEventListener('click', async e => {
     const { data, error } = await sb.rpc('admin_set_cedula', { p_user: v, p_cedula: c });
     if (error) toastErr(error); else { x.cedula = data; toast(data ? 'Cédula guardada.' : 'Cédula borrada.', 'ok'); render(); }
   }
+  else if (a === 'pngo') { const [t, f] = v.split('|'); pnGo(t, f); }
+  else if (a === 'pnmet') { if (PN) PN.setMet(v); }
+  else if (a === 'pnref') { b.classList.add('sp'); if (PN) await PN.load(true); if (S.aTab !== 'home') await loadAdmin(); toast('Actualizado.', 'ok'); }
+  else if (a === 'adf') { S.aDf = v; render(); }
   else if (a === 'atab') { S.aTab = v; S.confirm = null; S.aPin = null; if (map) clearMarkers(); render(); loadAdmin(); }
   else if (a === 'plsee') { const [la, ln] = v.split(',').map(Number); window.scrollTo({ top: 0, behavior: 'smooth' }); if (map) map.setView([la, ln], 17); }
   else if (a === 'areload') loadAdmin();
@@ -3217,6 +3236,9 @@ panel.addEventListener('click', async e => {
     loadAdmin();
   }
 });
+// Filas que se abren: se recuerda cuál estaba abierta. Si un campo escondido tiene un error, se abre su grupo.
+panel.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k) (S.pdo = S.pdo || {})[k] = e.target.open; }, true);
+panel.addEventListener('invalid', e => { const d = e.target.closest('details'); if (d) d.open = true; }, true);
 panel.addEventListener('toggle', e => { if (e.target.id === 'acc') S.accOpen = e.target.open; }, true);
 panel.addEventListener('change', e => {
   const el = e.target;
@@ -3450,6 +3472,11 @@ panel.addEventListener('submit', async e => {
     const { error } = await sb.rpc('admin_set_activity', { p_on: !!F.get('on'), p_min: Math.round(+F.get('min') || 0), p_warn: Math.round(+F.get('warn') || 7), p_baja: Math.round(+F.get('baja') || 14) });
     lock(false);
     if (error) toastErr(error); else { toast('Reglas guardadas.', 'ok'); loadAdmin(); }
+  } else if (f.id === 'pnrate') {
+    const r = Math.max(0, parseFloat(String(F.get('r')).replace(',', '.')) || 0), old = +(S.aP || {}).rate || 0; if (!r) return;
+    if (old && Math.abs(r - old) / old > .2 && S.confirm !== 'rate' + r) { S.confirm = 'rate' + r; const bt = f.querySelector('button'); bt.textContent = '¿Seguro? Cambia mucho'; bt.classList.add('w'); return; }
+    S.confirm = null; lock(true); const { error } = await sb.from('app_settings').update({ bs_rate: r, updated_at: new Date().toISOString() }).eq('id', 1); lock(false);
+    if (error) toastErr(error); else { if (S.settings) S.settings.bs_rate = r; if (S.aP) S.aP.rate = r; toast(`Tasa guardada: ${r} Bs por dólar.`, 'ok'); render(); }
   } else if (f.id === 'ffare') {
     const porKm = v => { const kf = parseFloat(F.get(v + '_km_from')), sk = parseFloat(F.get(v + '_short_km')) || 0; return { km_from: kf > sk ? kf : null, per_km: Math.max(0, parseFloat(F.get(v + '_per_km')) || 0) }; };
     const tramo3 = v => { const lk = parseFloat(F.get(v + '_long_km')), sk = parseFloat(F.get(v + '_short_km')) || 0; return lk > sk ? { long_km: lk, xlong_price: Math.max(0, parseFloat(F.get(v + '_xlong_price')) || 0) } : { long_km: null, xlong_price: null }; };
@@ -3494,7 +3521,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     if (v && T && T.route(v)) { S.view = 't'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }
-    else if (v === 'a' && isStaff()) { S.view = 'a'; S.aTab = 'live'; lastFit = ''; if (map) clearMarkers(); }
+    else if (v === 'a' && isStaff()) { S.view = 'a'; S.aTab = 'home'; if (PN) PN.enter(); lastFit = ''; if (map) clearMarkers(); }
     else if (v && v !== S.view && (v === 'p' || S.driver)) { S.view = v; lastFit = ''; if (map) clearMarkers(); }
     enterView();
   });
@@ -3535,7 +3562,9 @@ document.addEventListener('visibilitychange', () => {
 });
 setNet();
 /* ================= Vitrina (vitrina.js) ================= */
-function goView(v) { if (S.view !== v) S.from = S.view; S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
+function goView(v) {
+  if (v === 'a' && S.view !== 'a') { S.aTab = 'home'; if (PN) PN.enter(); }
+  if (S.view !== v) S.from = S.view; S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const NAV = window.MGN ? window.MGN({ float: () => S.view === 'd' && S.dTrip && S.dTrip.status !== 'llego' ? 'Cómo llegar' : '', nav: () => { if (S.dTrip) NAV.start(tripNav(S.dTrip)); }, S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn , streetLayer }) : null;
