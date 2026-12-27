@@ -310,7 +310,7 @@ async function loadOrders() {
     if (!old || old.status === o.status) continue;
     const n = (o.businesses && o.businesses.name) || 'El negocio';
     const msg = { aceptado: `${n} aceptó tu pedido`, rechazado: `${n} no pudo tomar tu pedido`, listo: o.fulfillment === 'retiro' ? 'Tu pedido está listo para retirar' : '', en_camino: 'Tu pedido va en camino con MachiGo', entregado: '¡Pedido entregado!' }[o.status];
-    if (msg) { toast(msg, o.status === 'rechazado' ? 'err' : 'ok'); sfx(o.status === 'rechazado' ? 'alert' : 'ok'); }
+    if (msg) { toast(msg, o.status === 'rechazado' ? 'err' : 'ok'); sfx(o.status === 'rechazado' ? 'alert' : 'ok'); if (o.fulfillment === 'delivery' && window.MGAV) window.MGAV({ en_camino: 'pedcamino', entregado: 'entregado' }[o.status]); }
   }
   await Promise.all([loadOD(data), loadMyTesti()]); st.orders = data || []; st.ordersLoaded = true;
   subMyOrders();
@@ -329,7 +329,7 @@ async function loadMineTab() {
     if (error) toastErr(error);
     await loadOD(data);
     const fresh = seen.ready ? (data || []).filter(o => o.status === 'nuevo' && !waitDrv(o) && !seen.has(o.id)) : [];
-    if (fresh.length) { buzz(); toast(`🛍️ Pedido nuevo #${fresh[0].id} · ${fx(fresh[0].subtotal)}`, 'ok'); }
+    if (fresh.length) { buzz(); if (window.MGAV) window.MGAV('pedido'); toast(`🛍️ Pedido nuevo #${fresh[0].id} · ${fx(fresh[0].subtotal)}`, 'ok'); }
     const paid = (data || []).find(o => o.pay_status === 'reportado' && (st.mOrders.find(x => x.id === o.id) || {}).pay_status !== 'reportado' && seen.has(o.id));
     if (paid && !fresh.length) { buzz(); sfx('ok'); toast(`💸 Te pagaron el pedido #${paid.id}. Revisa la captura y confírmalo.`, 'ok'); }
     st.mOrders = data || []; (data || []).forEach(o => { if (!waitDrv(o)) seen.add(o.id); }); seen.ready = true;
@@ -414,7 +414,7 @@ function subBizOrders() {
   ch.vbiz = sb.channel('vbiz-' + b.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'business_id=eq.' + b.id }, p => {
     const o = p.new || {};
     if (o.id && o.items_count > 0 && o.status === 'nuevo' && o.fulfillment !== 'delivery' && !seen.has(o.id)) {
-      seen.add(o.id); buzz(); toast(`🛍️ Pedido nuevo #${o.id} · ${fx(o.subtotal)}`, 'ok');
+      seen.add(o.id); buzz(); if (window.MGAV) window.MGAV('pedido'); toast(`🛍️ Pedido nuevo #${o.id} · ${fx(o.subtotal)}`, 'ok');
     }
     clearTimeout(bizT); bizT = setTimeout(async () => {
       if (st.tab === 'mine' && (st.mTab === 'orders' || st.mTab === 'home')) { await loadMineTab(); rr(); }

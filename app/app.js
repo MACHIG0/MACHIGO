@@ -118,6 +118,25 @@ async function playHonk(s, vol = 1) {
   }
 }
 
+/* ================= Avisos con voz (Puck): un archivo, [inicio, duración] de cada frase ================= */
+const AVC = {};
+const AV_KEY = 'machigo-voz-avisos', avAt = {};
+let avOn = localStorage.getItem(AV_KEY) !== '0', avSrc = [], avId = 0;
+// Solo con la app en pantalla. La misma frase no se repite antes de 20 s.
+async function aviso(...keys) {
+  if (!soundOn || !avOn || document.hidden) return;
+  const L = keys.filter(k => AVC[k]), now = Date.now(); if (!L.length || now - (avAt[L[0]] || 0) < 20000) return;
+  L.forEach(k => { avAt[k] = now; }); const id = ++avId;
+  try {
+    const c = audioCtx(); if (c.state !== 'running') await Promise.race([c.resume(), new Promise(r => setTimeout(r, 800))]);
+    const b = await honkBuffer('voz-avisos.mp3'); if (id !== avId || c.state !== 'running' || Date.now() - now > 5000) return;
+    avSrc.forEach(x => { try { x.stop(); } catch (e) { /* ya terminó */ } }); if (NAV && NAV.on()) NAV.hush();
+    let at = Math.max(c.currentTime + 0.05, c.currentTime + 0.75 - (Date.now() - now) / 1000); // después del timbre
+    avSrc = L.map(k => { const [o, d] = AVC[k], x = c.createBufferSource(); x.buffer = b; x.connect(c.destination); x.start(at, Math.max(0, o - 0.03), d + 0.1); at += d + 0.2; return x; });
+  } catch (e) { /* queda el aviso escrito y el timbre */ }
+}
+window.MGAV = aviso;
+
 /* ================= Imágenes ================= */
 function loadImg(file) {
   return new Promise((res, rej) => {
@@ -1113,17 +1132,17 @@ async function onTrip(t) {
   if (t.status === 'completado') {
     unsub('trip'); unsub('tdrv');
     S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name, driverP: S.tDriverP }; S.trip = null; if (G) G.load(); if (R) R.load(true); S.stars = 0; S.sos = false;
-    sfx('ok');
+    sfx('ok'); aviso(isEnv(t) ? 'entregado' : 'gracias');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
     toast(t.cancelled_by === 'admin' ? 'MachiGo canceló el viaje.' : 'Viaje cancelado.');
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');
-    if (t.driver_id) { if (S.view !== 'p' || !acceptShow()) toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); }
+    if (t.driver_id) { if (S.view !== 'p' || !acceptShow()) toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); aviso('conductor', 'camino'); }
   }
-  if (prev.status !== t.status && t.status === 'llego') { toast(isEnv(t) ? 'El repartidor llegó a buscar el pedido.' : '¡Tu conductor llegó!', 'ok'); buzz(); }
-  if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) toast('Tu envío va en camino.', 'ok');
+  if (prev.status !== t.status && t.status === 'llego') { toast(isEnv(t) ? 'El repartidor llegó a buscar el pedido.' : '¡Tu conductor llegó!', 'ok'); buzz(); aviso('llego', isEnv(t) ? '' : 'placa'); }
+  if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) { toast('Tu envío va en camino.', 'ok'); aviso('pedcamino'); }
   // Mientras se busca y nada cambió, no se redibuja: la escena sigue sin cortes
   if (S.trip && t.status === 'buscando' && prev.status === 'buscando' && $('.bsq') && t.driver_id === prev.driver_id && t.requested_driver === prev.requested_driver && t.requested_until === prev.requested_until && S.bsqPh === waitPh(S.trip)) return;
   if (S.view === 'p') render();
@@ -1848,6 +1867,8 @@ function accountHTML() {
     ${pushRow()}
     <div class="row between"><div><p style="font-weight:600">Sonidos</p><p class="mut small">Un toque suave al usar los botones.</p></div>
       <button type="button" class="switch" role="switch" aria-checked="${soundOn}" aria-label="Sonidos" data-a="sound"></button></div>
+    <div class="row between"><div><p style="font-weight:600">Voz de avisos</p><p class="mut small">Te dice cuándo llega tu conductor, una carrera o un pedido.</p></div>
+      <button type="button" class="switch" role="switch" aria-checked="${avOn}" aria-label="Voz de avisos" data-a="avoz"></button></div>
     <div><p style="font-weight:600;margin-bottom:8px">Apariencia</p><div class="seg2" role="group" aria-label="Apariencia">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, n]) => `<button type="button" data-a="theme" data-v="${k}" aria-pressed="${theme() === k}">${n}</button>`).join('')}</div></div>
     ${S.delAsk ? `<div class="cwarn ask" role="alertdialog"><b>¿Eliminar tu cuenta para siempre?</b><span>Se borran tu nombre, teléfono, cédula, foto, documentos y datos de pago. Tus viajes y pedidos quedan solo como registro anónimo. No se puede deshacer.</span>
       <label>Escribe ELIMINAR para confirmar<input id="delw" autocomplete="off" autocapitalize="characters" maxlength="12"></label>
@@ -1887,7 +1908,7 @@ async function loadOpen() {
 let openT = 0;
 function subOpen() {
   if (ch.open) return;
-  const refresh = () => { clearTimeout(openT); openT = setTimeout(async () => { const n = S.open.length; await loadOpen(); if (S.open.length > n) buzz(); if (S.view === 'd' && !S.dTrip) render(); }, 400); };
+  const refresh = () => { clearTimeout(openT); openT = setTimeout(async () => { const n = S.open.length, had = new Set(S.open.map(t => t.id)); await loadOpen(); if (S.open.length > n) { buzz(); const t = S.open.find(x => !had.has(x.id)); if (t && !S.dTrip) aviso(isEnv(t) ? 'envio' : 'carrera'); } if (S.view === 'd' && !S.dTrip) render(); }, 400); };
   ch.open = sb.channel('open-trips').on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, refresh).subscribe();
   timers.open = setInterval(refresh, 20000);
 }
@@ -1900,7 +1921,7 @@ function watchDTrip() {
   const id = S.dTrip.id;
   const apply = t => {
     if (!S.dTrip || S.dTrip.id !== t.id) return;
-    if (t.status === 'cancelado') { toast('El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); S.dTrip = null; unsub('dtrip'); }
+    if (t.status === 'cancelado') { toast('El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); aviso('cancelo'); S.dTrip = null; unsub('dtrip'); }
     else S.dTrip = { ...S.dTrip, ...t };
     if (S.view === 'd') render();
   };
@@ -3104,6 +3125,7 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { toast('Lugar borrado.'); loadAdmin(); }
   }
   else if (a === 'pkind') { S.pkgKind = v; renderPanel(); }
+  else if (a === 'avoz') { avOn = !avOn; localStorage.setItem(AV_KEY, avOn ? '1' : '0'); b.setAttribute('aria-checked', avOn); if (!avOn) { avId++; avSrc.forEach(x => { try { x.stop(); } catch (e2) { /* ya terminó */ } }); } }
   else if (a === 'sound') { soundOn = !soundOn; localStorage.setItem(SND_KEY, soundOn ? '1' : '0'); b.setAttribute('aria-checked', soundOn); if (soundOn) sfx('ok'); }
   else if (a === 'noavatar') removeAvatar();
   else if (a === 'doc') openDoc(v);
@@ -3262,6 +3284,7 @@ panel.addEventListener('click', async e => {
     const { data, error } = await sb.rpc('advance_trip', { p_trip: S.dTrip.id, p_status: v });
     if (error) { toastErr(error); b.disabled = false; return; }
     if (data.status === 'completado') {
+      aviso('terminada');
       const was = uniform(S.driver).earned;
       toast(`${isEnv(data) ? 'Entrega lista' : 'Viaje terminado'}. Cobra ${fx(data.total)}${data.purchase_amount ? ' + la compra' : ''}.`, 'ok'); S.dTrip = null; unsub('dtrip');
       const r = await sb.from('drivers').select('*').eq('id', uid()).maybeSingle(); if (r.data) S.driver = r.data;

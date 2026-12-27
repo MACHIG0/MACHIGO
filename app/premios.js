@@ -116,7 +116,7 @@ async function spin() {
   if (!reduced()) { let k = 0; const tick = () => { if (k++ > 22) return; sfx('tap'); setTimeout(tick, 60 + k * k * 0.9); }; tick(); }
   setTimeout(async () => {
     g.spinning = false; g.res = data;
-    if (data.kind === 'nada') sfx('err'); else { sfx('ok'); try { navigator.vibrate && navigator.vibrate([80, 60, 120]); } catch (e) { /* */ } }
+    if (data.kind === 'nada') sfx('err'); else { sfx('ok'); if (window.MGAV) window.MGAV('premio'); try { navigator.vibrate && navigator.vibrate([80, 60, 120]); } catch (e) { /* */ } }
     await load(); M.render();
     const r = $('#gres'); if (r) r.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   }, ms + 150);

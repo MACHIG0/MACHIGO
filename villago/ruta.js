@@ -307,5 +307,5 @@ function stop(quiet) {
   setTimeout(() => { if (m && !box.hidden) m.invalidateSize(); }, 60);
   M.wake(); if (!quiet) M.render();
 }
-return { start, stop, paint, hero, chip, sync, on: () => N.on, trip: () => N.x.trip || null, at: x => N.on && N.to[0] === x.lat && N.to[1] === x.lng };
+return { start, stop, hush, paint, hero, chip, sync, on: () => N.on, trip: () => N.x.trip || null, at: x => N.on && N.to[0] === x.lat && N.to[1] === x.lng };
 };
