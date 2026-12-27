@@ -159,7 +159,7 @@ p.bad{background:var(--bad-soft);border-radius:12px;padding:10px 14px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #splash{position:fixed;inset:0;z-index:3000;overflow:hidden;color:#fff;background:linear-gradient(#03160F,#063B2C 45%,#0E7A57 78%,#F2A24B 100%);transition:opacity .4s ease .38s,visibility .8s;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #splash.out{opacity:0;visibility:hidden;pointer-events:none}
-.es-art,.es-art>*{position:absolute}.es-art{inset:0;--rh:max(17vh,120px)}
+.es-art,.es-art>*{position:absolute}.es-tw,.es-mv,.es-bk{will-change:transform}.es-tw{aspect-ratio:1600/220}.es-art{inset:0;--rh:max(17vh,120px)}
 .es-st{inset:0 0 auto;width:100%;height:56%}.es-mo{right:11%;top:8%;width:58px;height:58px;border-radius:50%;background:#FFF6D6;box-shadow:0 0 0 12px rgba(255,246,214,.09),0 0 0 28px rgba(255,246,214,.05);background-image:radial-gradient(circle at 34% 38%,#EBDDB0 0 7px,transparent 8px),radial-gradient(circle at 64% 62%,#EBDDB0 0 10px,transparent 11px)}
 .es-ln{inset:0;background:radial-gradient(70% 34% at 30% 62%,#FFF7C2,transparent);opacity:0}
 .es-mt{left:-4%;width:108%;height:24vh;bottom:calc(var(--rh) + 9vh)}
@@ -179,7 +179,7 @@ p.bad{background:var(--bad-soft);border-radius:12px;padding:10px 14px}
 .es-tp{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;font-size:13.5px;font-weight:600;color:#E8F0EE;margin:0;z-index:2}
 .es-fw{position:absolute;width:0;height:0;pointer-events:none;z-index:1}.es-fw i{position:absolute;left:-3px;top:-3px;width:6px;height:18px;border-radius:4px;background:linear-gradient(#fff,var(--c) 40%);opacity:0}
 @media(max-height:560px){.es-tt{top:7%}.es-nm{font-size:46px}.es-mv{width:min(58vw,240px);margin-left:max(-29vw,-120px)}}
-@media(prefers-reduced-motion:no-preference){
+@media all{
   .tw{animation:twinkle 1.8s ease-in-out infinite}.es-ln{animation:es-ln 3.4s linear .5s infinite}
   .es-tw{animation:es-sc 13s linear infinite}.es-po{animation:es-sc 4.2s linear infinite}.es-rd2 i{animation:es-rd .26s linear infinite}.es-mt{animation:es-mt 9s ease-in-out infinite alternate}
   .es-mv{animation:es-in .85s cubic-bezier(.16,.9,.3,1.12) both}.es-mv.jp .es-bk{animation:es-jp .62s cubic-bezier(.3,.6,.4,1)}
@@ -192,6 +192,12 @@ p.bad{background:var(--bad-soft);border-radius:12px;padding:10px 14px}
   .es-fw i.n{animation-name:es-fn}
   .es-tp{animation:rise .5s ease .9s both}
   .out .es-mv{animation:es-go .5s cubic-bezier(.6,-.25,.9,.5) both}.out .es-tt{transition:transform .42s cubic-bezier(.6,-.2,.9,.5);transform:translateY(-60vh)}
+}
+/* «Reducir movimiento» (iPhone/Android): versión suave, sin vueltas, saltos ni destellos */
+@media(prefers-reduced-motion:reduce){
+  .es-ln,.es-tw,.es-mt,.es-nm span,.es-rd,.es-bd,.v-b .es-bd{animation:none!important}.v-b .es-tw{animation:es-sc 30s linear infinite!important}
+  .es-mv{animation:es-in 1.4s cubic-bezier(.2,.7,.3,1) both!important}.v-b .es-mv .es-bk,.v-b .es-mv.jp .es-bk{animation:es-fl 3.2s ease-in-out infinite!important}.es-wh{animation-duration:1.4s!important}
+  .es-nm,.es-ms{animation:fadein .7s ease both!important}.es-fw i{animation-duration:2.6s!important}.v-b .es-gf b{animation-duration:3s!important}.out .es-tt{transition:none;transform:none}
 }
 @keyframes es-sc{to{transform:translateX(-50%)}}@keyframes es-rd{to{transform:translateX(-120px)}}@keyframes es-mt{to{transform:translateX(-3%)}}
 @keyframes es-in{from{transform:translateX(-110vw)}}@keyframes es-go{to{transform:translateX(130vw)}}
@@ -214,7 +220,7 @@ p.bad{background:var(--bad-soft);border-radius:12px;padding:10px 14px}
 .v-b .es-gf{bottom:auto;top:58%;margin-left:-36vw}.v-b .es-gf b{font-size:34px}
 #splash:not(.fest) .es-gf b:nth-child(4){display:none}
 @media(max-height:560px){.v-b .es-mo{width:210px;height:210px;margin-left:-105px;top:34%}.v-b .es-mv{top:36%}.v-b .es-tt{top:5%}}
-@media(prefers-reduced-motion:no-preference){
+@media all{
   .v-b .es-mv .es-bk{animation:es-fl 1.7s ease-in-out infinite}.v-b .es-mv.jp .es-bk{animation:es-lp .8s cubic-bezier(.4,.1,.5,1)}.v-b .es-bd{animation:none}.v-b .es-tr i{animation:es-tr 1s linear infinite;animation-delay:calc(var(--i)*-.0714s);top:calc((var(--i)*37 - 74*var(--k,0))*1px*.12)}
   .v-b .es-tw{animation-duration:9s}.v-b .es-gf b{animation-name:es-gd;animation-duration:1.7s;left:calc(var(--i)*12vw)}
 }
