@@ -1235,6 +1235,14 @@ function dPassPhone(t) {
   if (S.dPh.trip !== t.id) { S.dPh = { trip: t.id, phone: null }; phonesOf([t.passenger_id]).then(m => { if (S.dPh.trip === t.id && m[t.passenger_id]) { S.dPh.phone = m[t.passenger_id]; if (S.view === 'd') render(); } }); }
   return S.dPh.phone;
 }
+// Pedido que el repartidor compra con su dinero: se pone de acuerdo por WhatsApp con el cliente que lo va a pagar
+const buys = t => isEnv(t) && t.purchase_amount > 0;
+function buyCard(t, name) {
+  let ph = phoneDigits(dPassPhone(t)); if (/^4\d{9}$/.test(ph)) ph = '58' + ph;
+  const yo = first((S.profile || {}).full_name), msg = `Hola${name ? ' ' + name : ''}, soy ${yo ? yo + ', ' : ''}tu repartidor de VillaGo. Voy a comprar tu pedido: ${t.pkg_desc || 'tu encargo'} (aprox. ${fx(t.purchase_amount)}). ¿Me confirmas que está bien y cómo me pagas la compra?`;
+  return `<div class="buyc"><b>🛒 Tú compras este pedido (≈ ${fx(t.purchase_amount)})</b><span>Antes de pagar, confirma con ${esc(name || 'el cliente')} qué comprar, cuánto cuesta y cómo te lo va a pagar.</span>
+    ${ph ? `<a class="btn wabtn" href="https://wa.me/${ph}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Abrir WhatsApp</a>` : '<small>Escríbele por el chat de la app.</small>'}</div>`;
+}
 /* ================= Chat pasajero ↔ conductor ================= */
 const CHAT_ST = ['aceptado', 'llego', 'en_viaje'];
 S.chat = { trip: null, msgs: [], unread: 0, busy: false }; S.chatDraft = '';
@@ -1506,7 +1514,7 @@ function pHTML() {
     ${env ? `<div class="card soft envio"><p style="font-weight:600">¿Qué vamos a llevar?</p>
       <div class="chips">${Object.entries(KIND).map(([k, n]) => `<button type="button" class="chip" data-a="pkind" data-v="${k}" aria-pressed="${S.pkgKind === k}">${n}</button>`).join('')}</div>
       <label>Detalles del pedido o paquete<textarea id="pkgdesc" data-f="pkgDesc" maxlength="200" rows="2" required placeholder="${esc(KIND_PH[S.pkgKind])}">${esc(S.pkgDesc)}</textarea></label>
-      <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"></label>
+      <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"><small class="mut">Si lo compra el repartidor, podrá escribirte por WhatsApp para confirmar la compra y el pago.</small></label>
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
     <details class="pmore"${S.notes ? ' open' : ''}><summary>📝 Nota para el ${env ? 'repartidor' : 'conductor'} <small>(opcional)</small></summary><label class="sr">Nota<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label></details>
@@ -2021,7 +2029,7 @@ function dHTML() {
       ${t.status === 'llego' || !NAV ? '' : NAV.hero(navLbl(t), 'data-a="dnav"')}
       <div class="row wrap2">
       ${t.status === 'llego' && dPassPhone(t) ? `<a class="btn3" href="tel:${esc(dPassPhone(t))}">📞 Llamar</a>` : ''}</div>
-      <p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>
+      ${buys(t) ? buyCard(t, first(p.full_name)) : `<p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>`}
       ${t.status === 'en_viaje' ? '' : cdLeft(t) > 0 ? `<div class="cwarn" role="status"><b>⏱️ ${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar · <span class="cdn">${Math.ceil(cdLeft(t) / 1000)}</span> s</b><span>Tiene 30 segundos desde que pidió. Espera a que termine la cuenta antes de salir.</span><div class="cdbar" aria-hidden="true" style="margin-top:4px"><i style="width:${cdLeft(t) / CW * 100}%"></i></div></div>`
         : `<p class="ok small">✅ ${env ? 'El cliente' : 'El pasajero'} ya no puede cancelar: el ${env ? 'envío' : 'viaje'} es tuyo.</p>`}
       ${t.status === 'llego' && drvHonks().length ? honkCard(t) : ''}
