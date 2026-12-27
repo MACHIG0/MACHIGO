@@ -1592,4 +1592,4 @@ body.enlock{overflow:hidden}
 .dsh-it{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.dsh-it>div{flex:1;min-width:0}.dsh-e{font-size:22px;line-height:1.2}
 .dsh-it i{font-style:normal;font-weight:700}.dsh-it .row{justify-content:flex-start;gap:4px 14px;margin-top:4px}.dsh-it .linkbtn{padding:6px 0;font-size:14px}
 .refpop a.btn{color:#fff;text-decoration:none}
-.dsh-it .row{flex-wrap:nowrap;white-space:nowrap}
+.dsh-it .row{flex-wrap:wrap;white-space:nowrap}
