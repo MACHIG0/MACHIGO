@@ -1120,10 +1120,12 @@ async function onTrip(t) {
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');
-    if (t.driver_id) { toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); }
+    if (t.driver_id) { if (S.view !== 'p' || !acceptShow()) toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); }
   }
   if (prev.status !== t.status && t.status === 'llego') { toast(isEnv(t) ? 'El repartidor llegó a buscar el pedido.' : '¡Tu conductor llegó!', 'ok'); buzz(); }
   if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) toast('Tu envío va en camino.', 'ok');
+  // Mientras se busca y nada cambió, no se redibuja: la escena sigue sin cortes
+  if (S.trip && t.status === 'buscando' && prev.status === 'buscando' && $('.bsq') && t.driver_id === prev.driver_id && t.requested_driver === prev.requested_driver && t.requested_until === prev.requested_until && S.bsqPh === waitPh(S.trip)) return;
   if (S.view === 'p') render();
 }
 async function onHonk(h) {
@@ -1249,9 +1251,51 @@ function onMapClick(e) {
   S[w === 'o' ? 'oref' : 'dref'] = ''; S[w + 'auto'] = true;
   render(); requote(); autoLabel(w);
 }
+/* Buscando conductor: escena en movimiento, reloj de espera y cuántos hay conectados */
+const CARART = '<svg class="bsq-car" viewBox="0 0 320 170"><ellipse cx="160" cy="156" rx="140" ry="9" fill="#000" opacity=".28"/><path d="M22 118q-4-34 26-40l34-8 36-34q8-8 22-8h66q16 0 26 12l28 34q38 4 42 26l2 20q0 14-14 14H36q-12 0-14-16z" fill="#FBBF24"/><path d="M22 118h282q0 14-14 16H36q-12 0-14-16z" fill="#D97706"/><path d="M100 70l28-26q5-5 14-5h22v31zM174 39h30q10 0 17 9l18 22h-65z" fill="#BFE6FA"/><path d="M112 66l22-21h10l-20 21z" fill="#fff" opacity=".7"/><circle cx="196" cy="58" r="10" fill="#0B4A38"/><path d="M182 72q14-10 28 0z" fill="#0B8A63"/><path d="M169 74v44" stroke="#D97706" stroke-width="3"/><rect x="182" y="84" width="16" height="5" rx="2.5" fill="#B45309"/><path d="M288 92q14 2 16 12h-16z" fill="#FFF6C9"/><path d="M20 98h12v12H20z" fill="#EF4444"/><g transform="translate(120 26)"><rect width="52" height="13" rx="4" fill="#065F46"/><text x="26" y="10" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-size="10" font-weight="700" fill="#fff">MachiGo</text></g><g class="bsq-wh" style="transform-origin:82px 134px"><circle cx="82" cy="134" r="23" fill="#1B2A3A"/><circle cx="82" cy="134" r="11" fill="#CBD5DD"/><path d="M82 125v18M73 134h18" stroke="#64748B" stroke-width="3"/></g><g class="bsq-wh" style="transform-origin:242px 134px"><circle cx="242" cy="134" r="23" fill="#1B2A3A"/><circle cx="242" cy="134" r="11" fill="#CBD5DD"/><path d="M242 125v18M233 134h18" stroke="#64748B" stroke-width="3"/></g></svg>';
+const waitTxt = t => { const x = Math.max(0, Math.floor(tAge(t) / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+let bsqT = 0;
+const connHTML = t => { const car = t.vehicle_type === 'carro', n = S.act && S.act.moto != null ? S.act[car ? 'carro' : 'moto'] : 0; return n > 0 && !t.requested_driver ? `<small>${car ? 'Carros activos' : 'Motos activas'}</small><b>${n}</b>` : ''; };
+const waitPh = t => (cdLeft(t) > 0) + '|' + (tAge(t) >= 180000) + '|' + lateOk(t);
+function searchHTML(t) {
+  const env = isEnv(t), car = t.vehicle_type === 'carro', w = t.requested_driver && S.pickWait && S.pickWait.id === t.requested_driver ? first(S.pickWait.full_name) : '';
+  const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
+  if (!bsqT) bsqT = setInterval(() => { const e = $('#bsq-t'); if (!e || !S.trip || S.trip.status !== 'buscando') { clearInterval(bsqT); bsqT = 0; return; } e.textContent = waitTxt(S.trip); }, 1000);
+  S.bsqPh = waitPh(t);
+  let sc = heroHTML(h, `<h2>${t.requested_driver ? `Le avisamos a ${esc(w || 'tu conductor')}` : env ? 'Buscando tu repartidor' : car ? 'Buscando tu carro' : 'Buscando tu moto'}<span class="bsq-d" aria-hidden="true"><i></i><i></i><i></i></span></h2><p>${t.requested_driver ? 'Esperando a que acepte.' : 'Les avisamos a los conductores conectados.'}</p>`);
+  if (car) sc = sc.replace(/<div class="hs-b">[\s\S]*?<\/svg><\/div>/, `<div class="hs-b">${CARART}</div>`);
+  return `<div class="bsq" role="status">${sc.replace('<div class="hs-b">', '<div class="bsq-w"><i></i><i></i><i></i></div><div class="hs-b">')}
+    <div class="bsq-s"><div><small>Esperando</small><b id="bsq-t" aria-live="off">${waitTxt(t)}</b></div><div id="bsq-c">${connHTML(t)}</div><div><small>${env ? 'Envío' : 'Viaje'}</small><b>#${t.id}</b></div></div>
+    <p class="bsq-n">Deja la app abierta: suena apenas alguien acepte.</p></div>`;
+}
+/* ¡Aceptó! Celebración con los datos para reconocer al conductor */
+function acceptShow() {
+  const t = S.trip, d = S.tDriver, p = S.tDriverP; if (!t || !d || !p || $('.acx')) return false;
+  const el = document.createElement('div'), car = d.vehicle_type === 'carro', cols = ['#FBBF24', '#10B981', '#F43F5E', '#38BDF8', '#fff']; el.className = 'acx';
+  el.innerHTML = `<div class="acx-c" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${cols[i % 5]};animation-delay:${(i % 9) * .11}s;animation-duration:${2.1 + (i % 5) * .3}s"></i>`).join('')}</div>
+    <div class="acx-b" role="dialog" aria-modal="true" aria-labelledby="acx-t"><p class="acx-k">${isEnv(t) ? 'Tu envío tiene repartidor' : 'Tu viaje tiene conductor'}</p><div class="acx-p"><span class="av">${avatarIn(p)}</span><em>✓</em></div>
+      <h2 id="acx-t">¡${esc(first(p.full_name))} va en camino!</h2><p class="acx-r">${d.rating_count ? `<b>★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')}</b> · ${d.rating_count} ${d.rating_count === 1 ? 'calificación' : 'calificaciones'}` : 'Conductor verificado por MachiGo'}</p>
+      <div class="acx-v"><div><small>${VEH[d.vehicle_type] || 'Vehículo'}</small><b>${esc(d.vehicle_desc || '')}</b></div><div class="acx-pl"><small>Placa</small><b>${esc(d.plate || '—')}</b></div></div>
+      <p class="acx-n">Revisa la placa antes de subirte.</p><button type="button" class="btn acc">Ver por dónde viene</button></div><div class="acx-m" aria-hidden="true">${car ? CARART : ART.bike}</div>`;
+  if (isEnv(t)) el.querySelector('.acx-n').textContent = 'Revisa la placa antes de entregar tu pedido.';
+  const prev = document.activeElement; let out = 0;
+  const close = () => { if (out) return; out = 1; clearTimeout(tm); document.removeEventListener('keydown', key); el.classList.add('out'); setTimeout(() => el.remove(), 300); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
+  const key = e => { if (e.key === 'Escape') close(); }, tm = setTimeout(close, 12000);
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('.btn')) { close(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  document.addEventListener('keydown', key); document.body.appendChild(el); el.querySelector('.btn').focus({ preventScroll: true });
+  return true;
+}
+// Ondas en el mapa, en el punto de recogida, mientras se busca
+let radar = null;
+function drawRadar(ll) {
+  if (radar && !ll) { map.removeLayer(radar); radar = null; }
+  if (!ll) return;
+  if (radar) radar.setLatLng(ll); else radar = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="rdr"><i></i><i></i><i></i></div>', iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: -500 }).addTo(map);
+}
 function drawP() {
   if (!map) return;
   const t = S.trip;
+  drawRadar(t && t.status === 'buscando' ? [t.origin_lat, t.origin_lng] : null);
   if (t) {
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
@@ -1477,9 +1521,10 @@ async function loadAct() {
   if (error || !data) return;
   const ch = !S.act || S.act.moto !== data.moto || S.act.carro !== data.carro;
   S.act = data; S.actAt = Date.now();
+  if (S.trip && S.trip.status === 'buscando') { const e = $('#bsq-c'); if (e) e.innerHTML = connHTML(S.trip); return; }
   if (ch && S.view === 'p' && !S.trip && !S.done && !panel.querySelector('input:focus,textarea:focus')) renderPanel();
 }
-setInterval(() => { if (S.view === 'p' && !S.trip && !S.done && !document.hidden && S.session) loadAct(); }, 60000);
+setInterval(() => { if (S.view === 'p' && (!S.trip || S.trip.status === 'buscando') && !S.done && !document.hidden && S.session) loadAct(); }, 60000);
 async function loadPromos() {
   if (!V || !V.loadPromos) return;
   if (await V.loadPromos()) { const e = $('#ppromo'); if (e && S.view === 'p') { e.innerHTML = V.promoHTML(); } }
@@ -1539,8 +1584,8 @@ function pHTML() {
     })[t.status];
     const stages = isEnv(t) ? [['aceptado', 'Repartidor asignado'], ['llego', 'Recogiendo'], ['en_viaje', 'En camino']] : [['aceptado', 'Conductor asignado'], ['llego', 'Llegó por ti'], ['en_viaje', 'En viaje']];
     const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
-    let h = `<div class="pad trkpad"><div class="live" role="status">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : '<span class="livedot" aria-hidden="true"></span>'}<div><b>${t.status === 'buscando' ? head[0] : 'Seguimiento en vivo'}</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${t.status === 'buscando' ? head[1] : head[0]}</small></div></div>
-      <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`;
+    let h = '<div class="pad trkpad">' + (t.status === 'buscando' ? searchHTML(t) : `<div class="live" role="status"><span class="livedot" aria-hidden="true"></span><div><b>Seguimiento en vivo</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${head[0]}</small></div></div>
+      <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`);
     if (t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de ${t.zone === 'sj' ? 'tu zona' : 'Machiques'} y al equipo de MachiGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
     if (t.status === 'buscando' && t.requested_driver) {
       const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
