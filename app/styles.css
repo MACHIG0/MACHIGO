@@ -1962,3 +1962,14 @@ details.ndg{display:block;padding:0}details.ndg summary{list-style:none;display:
 .gx-cv{position:relative;overflow:hidden}.gx-cats button{scroll-margin-top:84px}.gx-b em.q{background:var(--acc-soft);color:var(--ink);font-weight:600}
 .gx-est>*{animation:none!important;opacity:1!important}#ge-r{display:flex;flex-direction:column;gap:14px}.ges-r input{text-overflow:ellipsis}
 @media(max-width:359px){.ges-v{padding:12px;gap:10px}.ges-v>span{width:46px;height:46px}.ges-v strong{font-size:23px}.gx-buy .btn{white-space:nowrap}.gx-b em{font-size:11px;padding:4px 8px}}
+
+/* ===== Mapa para marcar el punto: más alto y despejado ===== */
+#mapwrap.frm:not(.nav) #map{height:43vh;min-height:270px;max-height:440px;transition:height .25s ease}
+#mapwrap.frm.amp:not(.nav) #map{height:calc(100vh - 262px);height:calc(100dvh - 262px);max-height:none}
+#mapwrap.frm .xm-frame,#mapwrap.frm .xm-snow,#mapwrap.frm .xm-orn,#mapwrap.frm .xm-star{display:none}#mapwrap.frm .xm-gar{top:-14px}#mapwrap.frm .xm-lights{top:9px}
+#mapwrap.frm .leaflet-top{top:22px}#mapwrap.frm .maphint{top:32px;left:58px;right:auto;max-width:calc(100% - 70px);padding:8px 12px;font-size:13.5px}
+#mapwrap.frm .mapsw button{width:44px;height:44px;min-width:0;min-height:0;padding:0;font-size:20px}#mapwrap.frm .mapsw button span{display:none}
+.mapbig{display:none}#mapwrap.frm:not(.nav) .mapbig{position:absolute;right:62px;bottom:32px;z-index:500;display:flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:0;border-radius:14px;background:var(--card);color:var(--ink);font:700 14px Inter,sans-serif;box-shadow:var(--sh3)}
+#mapwrap.frm.amp .mapbig{background:var(--pri)!important;color:#fff!important}
+#mapwrap.frm .rinfo{max-width:calc(100% - 186px);font-size:12.5px;padding:6px 9px;letter-spacing:-.01em}
+@media(prefers-reduced-motion:reduce){#mapwrap.frm #map{transition:none}}

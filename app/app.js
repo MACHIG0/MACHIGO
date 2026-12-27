@@ -307,7 +307,7 @@ function pickSug(which, idx) {
   const it = sugItems[which][idx]; if (!it) return;
   hideSug();
   if (it.gps) { S.oref = ''; S.oauto = true; useGps(true); return; }
-  if (it.pickmap) { S.pick = which === 'o' ? 'origin' : 'dest'; setHint(pHint()); window.scrollTo({ top: 0, behavior: 'smooth' }); renderPanel(); return; }
+  if (it.pickmap) { S.pick = which === 'o' ? 'origin' : 'dest'; setHint(pHint()); renderPanel(); mapBig(true); return; }
   const name = it.save ? it.k : it.n;
   if (which === 'o') { S.origin = it.ll; S.oref = name; S.oauto = false; S.pick = S.dest ? 'none' : 'dest'; }
   else { S.dest = it.ll; S.dref = name; S.dauto = false; S.pick = 'none'; }
@@ -606,6 +606,7 @@ function initMap() {
       updSw(); });
     return d; } }))().addTo(map);
   updSw();
+  { const g = document.createElement('button'); g.type = 'button'; g.id = 'mapbig'; g.className = 'mapbig'; g.addEventListener('click', () => mapBig(!mapwrap.classList.contains('amp'))); mapwrap.appendChild(g); mapBig(false); }
   map.on('click', onMapClick);
   let ovT = 0;
   map.on('moveend zoomend', () => { clearTimeout(ovT); ovT = setTimeout(() => { drawStreets(); drawRefs(); }, 120); });
@@ -748,7 +749,7 @@ function drawBiz(force) {
   const key = on + '|' + drv + '|' + !!(NAV && NAV.on()) + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length;
   if (!force && key === bizKey) return; bizKey = key;
   if (bizLayer) { map.removeLayer(bizLayer); bizLayer = null; }
-  if (!on || z < (drv ? 14 : 15)) return;
+  if (!on || z < (drv ? 14 : 16)) return; // al pasajero no le tapan el mapa hasta que acerca
   const b = map.getBounds().pad(0.05), out = src.filter(x => b.contains([x.lat, x.lng]) && !(NAV && NAV.at(x))).slice(0, 60);
   bizLayer = L.layerGroup(out.map(x => {
     const m = L.marker([x.lat, x.lng], { keyboard: false, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
@@ -872,7 +873,7 @@ const minTxt = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ?
 function routeLabel(kind, km, sec) {
   const k = kmf(km), m = sec == null ? '' : ' · ~' + minTxt(sec);
   return kind === 'pick' ? (S.view === 'd' ? '🛵 Al pasajero: ' : '🛵 Tu conductor viene: ') + k + m
-    : kind === 'go' ? '🏁 Al destino: ' + k + m : '🛣️ Recorrido: ' + k + m;
+    : kind === 'go' ? '🏁 Al destino: ' + k + m : (innerWidth < 360 ? '🛣️ ' : '🛣️ Recorrido: ') + k + m;
 }
 function setRoute(from, to, kind) {
   if (!map || !from || !to) { clearRoute(); return; }
@@ -899,11 +900,18 @@ function fitOnce(key, pts) {
   if (!p.length || key === lastFit) return;
   lastFit = key;
   if (p.length === 1) map.setView(p[0], Math.max(map.getZoom(), 15));
-  else map.fitBounds(p, { padding: [50, 50], maxZoom: 16 });
+  else map.fitBounds(p, mapwrap.classList.contains('frm') ? { paddingTopLeft: [50, 112], paddingBottomRight: [64, 84], maxZoom: 17 } : { padding: [50, 50], maxZoom: 16 });
 }
 function showMap(on) {
   mapwrap.hidden = !on;
   if (on) { initMap(); setTimeout(() => map.invalidateSize(), 60); }
+}
+// Mapa ampliado: para marcar el punto con comodidad
+function mapBig(on) {
+  mapwrap.classList.toggle('amp', on);
+  const g = $('#mapbig'); if (g) { g.innerHTML = on ? '✓ Listo' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>Ampliar'; g.setAttribute('aria-pressed', on); }
+  if (on) window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (map) setTimeout(() => { map.invalidateSize(); lastFit = ''; if (S.view === 'p' && (S.origin || S.dest)) drawP(); }, 280);
 }
 function setHint(t) { hint.hidden = !t; hint.textContent = t || ''; }
 /* Zonas (igual que public.zone_of): 'sj' = San José · Las Piedras · Calle Larga · Los Chichíes; lo demás, Machiques */
@@ -1269,7 +1277,7 @@ function pHint() {
   const env = S.svc === 'envio';
   if (S.pick === 'origin') return env ? 'Toca el mapa donde recogemos el pedido' : 'Toca el mapa donde te recogen';
   if (S.pick === 'dest' || !S.dest) return env ? 'Toca el mapa donde entregamos' : 'Toca el mapa para elegir tu destino';
-  return localStorage.getItem(LS_MAP + '-drag') ? '' : 'Mantén presionado un pin y arrástralo hasta tu casa exacta';
+  return localStorage.getItem(LS_MAP + '-drag') ? '' : '¿No es exacto? Arrastra el pin';
 }
 function cLock() {
   const u = S.cst && S.cst.blocked_until; if (!u || new Date(u) <= Date.now()) return '';
@@ -2919,7 +2927,7 @@ function viewKey() {
 let enterT = 0;
 function animate() {
   const mw = $('#mapwrap'), fr = !!panel.querySelector('.pform');
-  if (mw && mw.classList.contains('frm') !== fr) { mw.classList.toggle('frm', fr); if (map) setTimeout(() => map.invalidateSize(), 60); }
+  if (mw && mw.classList.contains('frm') !== fr) { mw.classList.toggle('frm', fr); if (!fr) mapBig(false); if (map) setTimeout(() => map.invalidateSize(), 60); }
   const k = viewKey();
   if (k === lastKey) { panel.classList.remove('enter'); return; }
   lastKey = k;
@@ -2998,7 +3006,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }
   else if (a === 'theme') { setTheme(v); renderAccount(); }
   else if (a === 'gps') useGps(true);
-  else if (a === 'pick') { S.pick = v; renderPanel(); }
+  else if (a === 'pick') { S.pick = v; renderPanel(); mapBig(true); }
   else if (a === 'veh') { if (v === 'moto' && !motoOk(S.origin, S.dest)) { toast(NOMOTO); return; } if (S.pickD && v !== S.pickD.vehicle_type) { toast('Cambiaste de vehículo: el viaje irá a cualquier conductor.'); pickClear(); } S.veh = v; renderPanel(); requote(); }
   else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); requote(); }
   else if (a === 'qclear') {
