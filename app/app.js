@@ -683,7 +683,7 @@ async function loadDShops() {
 function tripNav(t) {
   const env = isEnv(t), go = t.status === 'en_viaje', n = first((S.dPass || {}).full_name) || 'el pasajero';
   return go ? { lat: t.dest_lat, lng: t.dest_lng, trip: t.id, ico: env ? '📦' : '🏁', name: t.dest_label || (env ? 'Punto de entrega' : 'Destino'), intro: env ? 'Vamos a entregar el pedido' : 'Vamos al destino', fin: env ? 'Llegaste al punto de entrega' : 'Llegaste al destino', a: env ? 'al punto de entrega' : 'al destino' }
-    : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, ico: env ? '📦' : '🙋', name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
+    : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, ico: env ? '📦' : '🙋', img: env ? '' : (S.dPass || {}).avatar_url, name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
 }
 const navOk = () => { if (!NAV.trip()) return drvIdle(); const t = S.dTrip; return S.view === 'd' && !!t && t.id === NAV.trip() && t.status !== 'llego' && NAV.at(tripNav(t)); };
 const paintDShops = () => { const e = $('#dshops'); if (e) e.innerHTML = dShopsIn(); };
@@ -2137,7 +2137,7 @@ function dHTML() {
       ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
       ${paxTxt(t) ? `<p><b>${paxTxt(t)}</b></p>` : ''}${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
       ${t.biz_pays ? '<p class="note"><b>🏪 No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>' : ''}<div class="sum"><div><span>${t.biz_pays ? 'Te lo paga el negocio al recoger' : 'Cobrar con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
-      ${t.status === 'llego' ? '' : `<button type="button" class="btn2 navgo" data-a="dnav">🧭 Cómo llegar ${t.status === 'en_viaje' ? (env ? 'a la entrega' : 'al destino') : env ? 'al pedido' : 'al pasajero'}</button>`}
+      ${t.status === 'llego' ? '' : NAV ? NAV.hero(`Cómo llegar ${t.status === 'en_viaje' ? (env ? 'a la entrega' : 'al destino') : env ? 'al pedido' : 'al pasajero'}`, 'dnav') : ''}
       <div class="row wrap2">
       ${t.status === 'llego' && dPassPhone(t) ? `<a class="btn3" href="tel:${esc(dPassPhone(t))}">📞 Llamar</a>` : ''}</div>
       <p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>
@@ -2795,6 +2795,7 @@ function authHTML() {
 
 /* ================= Pintar ================= */
 function render() {
+  if (NAV) NAV.sync();
   if (NAV && NAV.on() && !navOk()) NAV.stop(true); // salió de Conducir, cambió el viaje o lo cancelaron
   const logged = !!S.session && !S.recovery;
   tabsEl.hidden = !logged; $('#hloc').hidden = !logged; $('#hav').hidden = !logged; $('#hcart').hidden = !logged;
