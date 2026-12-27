@@ -293,7 +293,7 @@ function locLine(w, env) {
   let near = nearText(ll);
   if (!near) { let bp = null, bd = 0.4; for (const p of allPlaces()) { if (p.esq || p.mypt) continue; const d = distKm(ll, p.ll); if (d < bd) { bd = d; bp = p; } } if (bp) near = 'cerca de ' + bp.n + ' (' + (bd < 0.1 ? 'a pasos' : Math.round(bd * 1000) + ' m') + ')'; }
   return `<div class="coord"><span class="cdot ${w}"></span><div><b>${w === 'o' ? (env ? 'Recogida' : 'Te recogen') : (env ? 'Entrega' : 'Destino')}:</b> ${esc(near || 'calle sin nombre en el mapa')}
-    <small>${ll[0].toFixed(5)}, ${ll[1].toFixed(5)} · <button type="button" class="linkbtn" data-a="savept" data-v="${w}">⭐ Guardar punto</button></small></div></div>`;
+    <small>${w === 'd' && S.origin ? 'A ' + kmf(distKm(S.origin, ll)) + ' · ' : ''}<button type="button" class="linkbtn" data-a="savept" data-v="${w}">⭐ Guardar punto</button></small></div></div>`;
 }
 function noteField(w, env) {
   const ll = w === 'o' ? S.origin : S.dest; if (!ll) return '';
@@ -302,7 +302,7 @@ function noteField(w, env) {
   const req = env ? w === 'd' : w === 'o';
   const lbl = w === 'o' ? (env ? '🏪 Referencia de dónde recogemos' : '🏠 Referencia de la casa o fachada donde te recogen') : (env ? '🏠 Referencia de la casa donde entregamos' : '🏠 Referencia del destino');
   const ph = w === 'o' ? (env ? 'Ej. Local verde al lado de la farmacia' : 'Ej. Casa azul con portón negro, frente a la bodega') : (env ? 'Ej. Casa blanca de rejas negras, en la esquina' : 'Ej. Edificio de 2 pisos, al lado de la panadería');
-  return `<label class="refnote${req ? ' must' : ''}">${lbl}${req ? ' <b class="bad">*</b>' : ' <span class="mut">(opcional)</span>'}<input id="${f}" data-f="${f}" value="${esc(S[f] || '')}" maxlength="150" autocomplete="off" placeholder="${ph}"></label>`;
+  return `<label class="refnote${req ? ' must' : ''}"><span>${lbl}${req ? ' <b class="bad">*</b>' : ' <small class="mut">(opcional)</small>'}</span><input id="${f}" data-f="${f}" value="${esc(S[f] || '')}" maxlength="150" autocomplete="off" placeholder="${ph}"></label>`;
 }
 const needNote = () => S.svc === 'envio' ? ['dnote', 'Escribe una referencia de la casa donde entregamos: color, portón, esquina o negocio cercano.'] : ['onote', 'Escribe una referencia de dónde te recogen: color de la casa, portón, esquina o negocio cercano.'];
 function noteOk() {
@@ -316,7 +316,7 @@ function routeHTML(env) {
   const field = (w, ph, lbl) => `<div class="sbox"><input id="q-${w}" data-q="${w}" value="${esc(w === 'o' ? S.oref : S.dref)}" placeholder="${ph}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug-${w}" aria-label="${lbl}">
     ${(w === 'o' ? S.oref : S.dref) ? `<button type="button" class="qx" data-a="qclear" data-v="${w}" aria-label="Borrar">×</button>` : ''}
     <div class="sug" id="sug-${w}" role="listbox" hidden></div></div>`;
-  return `<div class="route"><div class="rline" aria-hidden="true"><i class="o"></i><span></span><i class="d"></i></div><div class="rf">
+  return `<div class="route${S.origin && S.dest ? ' set' : ''}"><div class="rline" aria-hidden="true"><i class="o"></i><span></span><i class="d"></i></div><div class="rf">
     ${field('o', S.origin ? (env ? 'Dónde recogemos: punto en el mapa' : 'Mi ubicación actual') : (env ? '¿Dónde recogemos el pedido?' : '¿Dónde te recogemos?'), env ? 'Dónde recogemos' : 'Dónde te recogemos')}
     ${field('d', env ? '¿A dónde lo llevamos?' : '¿A dónde vas? Escribe calle, sitio o lugar', env ? 'Dónde entregamos' : 'A dónde vas')}</div></div>
     ${locLine('o', env)}${locLine('d', env)}
@@ -378,7 +378,7 @@ const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="s
 const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 function nudgeCard() {
   const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
-  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 VillaPuntos', 'Te avisamos cuando llegue tu conductor, cuando llegue tu pedido y cuando se abra tu lección de inglés del día. Los puntos te llegan apenas los actives.',
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 VillaPuntos', 'Te avisamos apenas llegue tu conductor, aunque tengas la app cerrada.',
     '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
   if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
     ? 'Para activarlos: mantén presionado el ícono de VillaGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 VillaPuntos.'
@@ -449,6 +449,14 @@ function pmBox(title, v, amountUsd, rateBs, extra) {
     <div class="pmrow"><span>Cédula</span><b>${esc(v.id)}</b>${copyBtn(v.id.replace('-', ''), 'cédula')}</div>
     ${amountUsd != null ? `<div class="pmrow tot"><span>Monto</span><b>${bsf(amountUsd, rateBs)}</b>${copyBtn((Number(amountUsd) * Number(rateBs)).toFixed(2).replace('.', ','), 'monto')}</div>` : ''}
     ${extra || ''}</div>`;
+}
+// Campo de contraseña con botón para verla
+const pwIn = ac => `<span class="pwf"><input name="password" type="password"${ac === 'new-password' ? ' minlength="6"' : ''} required autocomplete="${ac}"><button type="button" class="pweye" data-a="pweye" aria-label="Ver la contraseña" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="sl" d="M4 4l16 16"/></svg></button></span>`;
+// Error dentro del formulario, al lado del botón (se borra al volver a escribir)
+function formErr(f, m) {
+  let e = f.querySelector('.ferr'); if (!e) { e = document.createElement('p'); e.className = 'ferr'; e.setAttribute('role', 'alert'); f.querySelector('button.btn').before(e); }
+  e.textContent = m; f.classList.remove('shk'); void f.offsetWidth; f.classList.add('shk'); if (navigator.vibrate) navigator.vibrate(60);
+  f.addEventListener('input', () => { e.remove(); f.classList.remove('shk'); }, { once: true });
 }
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || '';
@@ -938,6 +946,7 @@ function cedCard() {
   return `<form id="fced" class="card soft list"><p><b>🪪 Verifica tu perfil</b> <span class="req opt">Opcional</span></p><p class="mut small">Agrega tu cédula para terminar de verificar tu perfil.</p>${cedField(true)}<button class="btn2">Guardar cédula</button></form>`;
 }
 async function loadAll() {
+  if (X) X.known();
   const id = uid();
   const [p, d, f, s, pl, ced] = await Promise.all([
     sb.from('profiles').select('id, full_name, role, created_at, avatar_url, cancel_reset_at, staff').eq('id', id).maybeSingle(),
@@ -1501,50 +1510,60 @@ function pHTML() {
   if (noMoto && S.veh === 'moto') S.veh = 'carro';
   const q = S.quote;
   const env = S.svc === 'envio';
-  let h = `<div class="pad">${G ? `<div id="rwbar">${G.bar()}</div>` : ''}<div class="svc" role="group" aria-label="Tipo de servicio">
+  let h = `<div class="pad pform"><div class="svc slim" role="group" aria-label="Tipo de servicio">
       <button type="button" data-a="svc" data-v="viaje" aria-pressed="${!env}"><span class="svc-ico v" aria-hidden="true"><i>🏍️</i><em>🚗</em></span><b>Viaje</b><small>Moto o carro</small></button>
       <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><span class="svc-ico e" aria-hidden="true"><i>📦</i><em>🍔</em></span><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
-    ${actHTML(env)}
-    <div><h2 class="steph"><span class="stepn">1</span>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
-    <p class="mut">${S.origin ? (env ? 'Recogemos en el punto verde.' : 'Te recogemos en el punto verde.') : (S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…')} ${S.dest ? (env ? 'Entrega' : 'Destino') + ': punto amarillo · ' + kmf(km) : ''}</p></div>
+    ${S.act && !(S.act.moto + S.act.carro) ? actHTML(env) : ''}
+    <h2 class="steph"><span class="stepn">1</span>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
+    ${S.origin ? '' : `<p class="mut">${S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…'}</p>`}
     ${routeHTML(env)}
-    ${noteField('o', env)}${noteField('d', env)}
-    <div class="row wrap2"><button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">${PIN} ${env ? 'Marcar recogida en el mapa' : 'Marcar recogida en el mapa'}</button>
-    <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">${PIN} Marcar destino en el mapa</button></div>
+    <div class="row pmark"><button type="button" class="chip" data-a="pick" data-v="origin" aria-pressed="${S.pick === 'origin'}">${PIN} Marcar recogida</button>
+    <button type="button" class="chip" data-a="pick" data-v="dest" aria-pressed="${S.pick === 'dest'}">${PIN} Marcar ${env ? 'entrega' : 'destino'}</button></div>
+    ${S.dest ? noteField('o', env) + noteField('d', env) : ''}
     ${env ? `<div class="card soft envio"><p style="font-weight:600">¿Qué vamos a llevar?</p>
       <div class="chips">${Object.entries(KIND).map(([k, n]) => `<button type="button" class="chip" data-a="pkind" data-v="${k}" aria-pressed="${S.pkgKind === k}">${n}</button>`).join('')}</div>
       <label>Detalles del pedido o paquete<textarea id="pkgdesc" data-f="pkgDesc" maxlength="200" rows="2" required placeholder="${esc(KIND_PH[S.pkgKind])}">${esc(S.pkgDesc)}</textarea></label>
       <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"><small class="mut">Si lo compra el repartidor, podrá escribirte por WhatsApp para confirmar la compra y el pago.</small></label>
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
-    <details class="pmore"${S.notes ? ' open' : ''}><summary>📝 Nota para el ${env ? 'repartidor' : 'conductor'} <small>(opcional)</small></summary><label class="sr">Nota<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label></details>
     ${S.pickD && S.svc === 'viaje' ? pickHTML() : ''}
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, outV) + paxFee(v) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
-      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}>${ICON[v]}<b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en la zona de motos' : p != null ? '≈ ' + fx(p) + ' · ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
+      return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}><span class="vh-i ${v}" aria-hidden="true">${v === 'moto' ? '🏍️' : '🚗'}</span><b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en la zona de motos' : p != null ? '<strong>' + fx(p) + '</strong> ≈ ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
     ${noMoto ? `<div class="cwarn" role="status"><b>🚗 ${NOMOTO}</b><span>Los viajes fuera de la Villa se cobran por kilómetro.</span></div>` : outV ? `<div class="cwarn" role="status"><b>🛣️ Viaje fuera de la Villa</b><span>Se cobra por kilómetro.</span></div>` : ''}
     ${paxHTML()}
     ${statsHTML()}
     ${!welcomeOn() ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? Paga la mitad</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
       : S.code === WELCOME && !(q && q.coupon_code) ? `<div class="welcup on" role="status"><b>✓ Cupón ${WELCOME} listo</b><span>Elige a dónde vas y pagas la mitad.</span></div>` : ''}
-    <details class="pmore"${S.codeInput || S.cupMsg ? ' open' : ''}><summary>🎟️ ¿Tienes un cupón?</summary>
-    <div class="row"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Código del cupón"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></details>
     ${S.code && q && q.coupon_code ? `<div class="cup"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}
     ${S.cupMsg ? `<p class="bad" role="status">${esc(S.cupMsg)}</p>` : ''}
     ${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}
-    <div><h3 class="steph" style="margin-bottom:10px"><span class="stepn">3</span>¿Cómo pagas?</h3><div class="chips">${Object.entries(PAY).filter(([k]) => k !== 'zelle').map(([k, n]) => `<button type="button" class="chip" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}">${n}</button>`).join('')}</div></div>`;
+    <div><h3 class="steph" style="margin-bottom:10px"><span class="stepn">3</span>¿Cómo pagas?</h3><div class="payg">${[['efectivo_usd', '💵', 'Dólares', 'Efectivo'], ['efectivo_bs', '💰', 'Bolívares', 'Efectivo'], ['pago_movil', '📱', 'Pago Móvil', 'Desde tu banco']].map(([k, e, n, d]) => `<button type="button" data-a="pay" data-v="${k}" aria-pressed="${S.pay === k}"><span aria-hidden="true">${e}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div></div>
+    <details class="pmore" id="pmas"${S.more || S.cupMsg ? ' open' : ''}><summary>Más opciones <small>nota y cupón</small></summary><div class="pmas">
+    <label>📝 Nota para el ${env ? 'repartidor' : 'conductor'}<input data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="${env ? 'Ej. Tocar el timbre, es frágil' : 'Ej. Llevo un bolso, voy con un niño'}"></label>
+    <div><label for="cup">🎟️ ¿Tienes un cupón?</label><div class="row" style="margin-top:6px"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Código del cupón"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div></div></div></details>`;
   if (nightPct()) h += `<div class="cwarn" role="status"><b>🌙 Tarifa nocturna: +${nightPct()}%</b><span>${esc(nightTxt().replace(/^d/, "D"))} el precio sube un ${nightPct()}%. Ya está incluido en el precio que ves.</span></div>`;
   if (q) h += `<div class="sum"><div><span>Precio (${kmf(q.distance_km)})${q.night ? ` <small class="mut">🌙 +${+q.night_pct}% nocturno</small>` : ''}</span><span>${fx(q.price - (+q.pax_fee || 0))}</span></div>${+q.pax_fee ? `<div><span>👥 ${S.adults - 1} ${S.adults === 2 ? 'persona adicional' : 'personas adicionales'}</span><span>+${fx(q.pax_fee)}</span></div>` : ''}${+q.discount ? `<div class="ok"><span>Cupón</span><span>−${fx(q.discount)}</span></div>` : ''}<div class="tot"><span>Total</span><span>${fx(q.total)}</span></div>${rate() ? `<div class="mut"><span>En bolívares</span><span>${bsf(q.total, q.bs_rate)}</span></div>` : ''}</div>`;
   else if (S.origin && S.dest) h += '<p class="mut">Calculando precio…</p>';
   const lock = cLock();
   if (lock) h += `<div class="cwarn bad" role="alert"><b>⏸️ Tu cuenta está en pausa</b><span>Cancelaste varios pedidos seguidos. Podrás pedir de nuevo ${esc(lock)}. Si fue un error, escríbele a VillaGo.</span></div>`;
   else if (S.cst && +S.cst.points > 0) h += `<div class="cwarn" role="status"><b>⚠️ Llevas ${S.cst.points} de 3 puntos por cancelar</b><span>Si llegas a 3, no podrás pedir por 24 horas. Pide solo cuando estés listo.</span></div>`;
-  if (S.confirm === 'pedir' && !lock) h += `<div class="cwarn ask" role="alertdialog" aria-label="Confirmar pedido"><b>¿Confirmas tu ${env ? 'envío' : 'viaje'} por ${q ? fx(q.total) : ''}?</b>
+  let dock;
+  if (S.confirm === 'pedir' && !lock) dock = `<div class="cwarn ask" role="alertdialog" aria-label="Confirmar pedido"><b>¿Confirmas tu ${env ? 'envío' : 'viaje'} por ${q ? fx(q.total) : ''}?</b>
     <span>Al confirmar avisamos a los conductores. Tendrás <b>30 segundos para cancelar</b> si te equivocaste; después ya no se puede echar para atrás.</span>
     <div class="row"><button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.4">Sí, ${env ? 'pedir envío' : 'pedir ' + VEH[S.veh].toLowerCase()}</button></div></div>`;
-  else h += `<button type="button" class="btn" data-a="pedir" ${S.origin && S.dest && q && !S.busy && !lock ? '' : 'disabled'}>${S.busy ? 'Pidiendo…' : env ? 'Pedir envío en ' + VEH[S.veh].toLowerCase() : 'Pedir ' + VEH[S.veh].toLowerCase()}</button>`;
+  else {
+    // El botón siempre dice qué falta; al tocarlo te lleva a ese campo
+    const what = env ? 'envío en ' + VEH[S.veh].toLowerCase() : VEH[S.veh].toLowerCase();
+    const lbl = lock ? 'Cuenta en pausa' : S.busy ? 'Pidiendo…' : !S.origin ? (env ? 'Marca dónde recogemos' : 'Marca dónde te recogen') : !S.dest ? (env ? 'Escribe a dónde lo llevamos' : 'Escribe a dónde vas') : !q ? 'Calculando precio…' : 'Pedir ' + what;
+    const go = S.origin && S.dest;
+    dock = `${go && q ? `<div class="pd-p"><b>${fx(q.total)}</b><small>${rate() ? bsf(q.total, q.bs_rate) : 'Total'}</small></div>` : ''}<button type="button" class="btn${go ? '' : ' acc'}" data-a="pedir" ${S.busy || lock || (go && !q) ? 'disabled' : ''}>${lbl}</button>`;
+  }
+  h += `${G ? `<div id="rwbar">${G.bar()}</div>` : ''}`;
   if (V && V.promoHTML) h += `<div id="ppromo">${V.promoHTML()}</div>`;
-  return h + '</div>';
+  // El botón solo se anima cuando cambia de verdad (precio o texto), no en cada repintado
+  const dk = q && S.dest ? q.total + S.veh : String(!!S.dest) + !!S.confirm, neu = S._dk !== dk; S._dk = dk;
+  return h + `</div><div class="pdock${neu ? ' neu' : ''}${q && S.dest && !S.confirm ? ' rdy' : ''}">${dock}</div>`;
 }
 /* ================= Inicio y Perfil ================= */
 const NAVI = {
@@ -1561,7 +1580,7 @@ function paintNav() {
   if (S.driver) t.push(['d', 'Conducir']);
   t.push(['u', 'Perfil']);
   const n = V && V.cartN ? V.cartN() : 0;
-  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && (S.view === 'a' || S.view === 'g' || S.view === 't'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
+  tabsEl.innerHTML = t.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k || (k === 'u' && S.view === 'a') || ((S.view === 'g' || S.view === 't') && k === (['h', 'p'].includes(S.from) ? S.from : 'u'))}">${NAVI[k]}<span>${l}</span></button>`).join('');
   const cn = $('#hcartn'); cn.hidden = !n; cn.textContent = n; $('#hcart').setAttribute('aria-label', n ? `Carrito: ${n} producto${n === 1 ? '' : 's'}` : 'Carrito vacío');
   $('#hav').innerHTML = avatarIn(S.profile);
 }
@@ -1583,27 +1602,24 @@ function inflHome() {
 function homeHTML() {
   const p = S.profile || {}, n = first(p.full_name);
   const last = S.history.find(x => x.dest_label);
+  const tile = (a, v, ico, t, s) => `<button type="button" class="htile" data-a="${a}" data-v="${v}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+  const nudge = nudgeCard(), top = nudge.includes('data-a="push"'); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
   return `<div class="pad home">
     <div><h2 class="hi">Hola${n ? ', ' + esc(n) : ''} 👋</h2><p class="mut">¿A dónde vamos hoy?</p></div>
     <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
-    ${inflHome()}
-    ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
-    ${nudgeCard()}
-    ${T ? `<button type="button" class="ticket" data-a="goview" data-v="t"><span class="tk-ico" aria-hidden="true">🚌</span><span><b>TERMINAL · PRÓXIMAMENTE</b><small>Pronto podrás apartar tu puesto en buseta o carro por puesto</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
-    ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>Paga la mitad en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
+    ${top ? nudge : ''}
     <div class="hcard go">
       <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Villa del Rosario</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
       ${last ? `<p class="hc-meta">Último destino: <b>${esc(last.dest_label)}</b></p>` : '<p class="hc-meta">Elige tu destino en el mapa y te decimos el precio.</p>'}
       <button type="button" class="hc-btn" data-a="goview" data-v="p">Pedir viaje</button>
     </div>
-    <div class="hcard shop">
-      <div class="hc-top"><div><h3>Comprar desde casa</h3><p>Tiendas, comida y delivery</p></div><span class="hc-ico" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span></div>
-      <p class="hc-meta">Paga en efectivo, Pago Móvil o Zelle (donde lo acepten).</p>
-      <button type="button" class="hc-btn" data-a="goview" data-v="v">Ver tiendas</button>
-    </div>
-    <button type="button" class="hcard env" data-a="goenv"><span class="hc-ico sm" aria-hidden="true">📦</span><span><b>Envíos y mandados</b><small>Te llevamos comida, ropa o paquetes</small></span><span class="chev" aria-hidden="true">›</span></button>
+    <div class="htiles">${tile('goview', 'v', '🛍️', 'Comprar', 'Tiendas y comida')}${tile('goenv', '', '📦', 'Envíos', 'Y mandados')}${T ? tile('goview', 't', '🚌', 'Líneas', T.hasDeps() ? 'Buseta y carro' : 'Pronto').replace('class="htile"', T.hasDeps() ? 'class="htile"' : 'class="htile pronto"') : ''}</div>
+    ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>Paga la mitad en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
+    ${inflHome()}
+    ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
+    ${top ? '' : nudge}
   </div>`;
 }
 const prow = (a, v, ico, t, sub) => `<button type="button" class="prow" data-a="${a}" data-v="${v}"><span class="pr-ico" aria-hidden="true">${ico}</span><span class="pr-t"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
@@ -2624,17 +2640,18 @@ function aHTML() {
 function authHTML() {
   const logo = '<img src="icons/icon.svg" width="88" height="88" alt="">';
   if (S.recovery) return `<div class="hero">${logo}<h2>Nueva contraseña</h2></div><form id="frec" class="pad">
-    <label>Nueva contraseña<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label>Nueva contraseña${pwIn('new-password')}</label>
     <button class="btn">Guardar contraseña</button></form>`;
   const m = S.authMode;
-  let h = `<div class="hero">${logo}<h2>Muévete por Villa del Rosario</h2><p class="mut">Pide moto o carro en minutos.</p></div><div class="pad">`;
+  let h = (X ? X.authTop() : '') + `<div class="hero hentry">${logo}<h2>Toda la Villa en una app</h2><p class="mut">Muévete, compra y envía desde tu teléfono.</p>
+    <ul class="hserv" aria-label="Lo que puedes hacer"><li><span aria-hidden="true">🛵</span>Viajes</li><li><span aria-hidden="true">🛍️</span>Tiendas</li><li><span aria-hidden="true">📦</span>Envíos</li><li><span aria-hidden="true">🚌</span>Líneas</li></ul></div><div class="pad">`;
   if (m !== 'forgot') h += `<div class="chips"><button type="button" class="chip" data-a="amode" data-v="login" aria-pressed="${m === 'login'}">Entrar</button><button type="button" class="chip" data-a="amode" data-v="signup" aria-pressed="${m === 'signup'}">Crear cuenta</button></div>`;
   if (m === 'signup') h += `<form id="fsignup" class="list">
     <label>Nombre y apellido<input name="full_name" required maxlength="80" autocomplete="name"></label>
     ${cedField(true)}
     <label>Teléfono<input name="phone" type="tel" required maxlength="20" placeholder="0414-1234567" autocomplete="tel"></label>
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
-    <label>Contraseña<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label>Contraseña${pwIn('new-password')}</label>
     <button class="btn" ${S.busy ? 'disabled' : ''}>Crear cuenta</button></form>`;
   else if (m === 'forgot') h += `<form id="fforgot" class="list"><h3>Recuperar contraseña</h3>
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
@@ -2642,7 +2659,7 @@ function authHTML() {
     <button type="button" class="btn3" data-a="amode" data-v="login">Volver</button></form>`;
   else h += `<form id="flogin" class="list">
     <label>Correo<input name="email" type="email" required autocomplete="email"></label>
-    <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+    <label>Contraseña${pwIn('current-password')}</label>
     <button class="btn" ${S.busy ? 'disabled' : ''}>Entrar</button>
     <button type="button" class="btn3" data-a="amode" data-v="forgot">Olvidé mi contraseña</button></form>`;
   return h + '</div>';
@@ -2657,7 +2674,7 @@ function render() {
   if (logged) paintNav();
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
   chatDock();
-  if (!logged) { showMap(false); setHint(''); panel.innerHTML = authHTML(); animate(); hideSplash(); syncWake(); return; }
+  if (!logged) { showMap(false); setHint(''); if (X) X.load(); panel.innerHTML = X && X.on() ? X.html() : authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
   if (S.view !== 'g' && document.body.classList.contains('enlock') && G && G.closeEn) G.closeEn();
   if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
@@ -2675,6 +2692,7 @@ function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHin
 // Animación de entrada solo cuando cambia la pantalla (no en cada actualización)
 let lastKey = '';
 function viewKey() {
+  if (!S.session && X && X.on()) return X.key();
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
   if (S.view === 'h' || S.view === 'u') return S.view;
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
@@ -2686,6 +2704,8 @@ function viewKey() {
 }
 let enterT = 0;
 function animate() {
+  const mw = $('#mapwrap'), fr = !!panel.querySelector('.pform');
+  if (mw && mw.classList.contains('frm') !== fr) { mw.classList.toggle('frm', fr); if (map) setTimeout(() => map.invalidateSize(), 60); }
   const k = viewKey();
   if (k === lastKey) { panel.classList.remove('enter'); return; }
   lastKey = k;
@@ -2695,7 +2715,19 @@ function animate() {
 
 /* ================= Eventos ================= */
 $('#hav').addEventListener('click', () => { if (S.view !== 'u') goView('u'); });
-$('#hcart').addEventListener('click', () => { if (V && V.openCart()) goView('v'); else { toast('Tu carrito está vacío. Agrega productos en la Vitrina.'); if (S.view !== 'v') goView('v'); } });
+$('#hcart').addEventListener('click', () => { if (V && V.openCart()) goView('v'); else emptyCart(); });
+function emptyCart() {
+  const el = document.createElement('div'), prev = document.activeElement; el.className = 'cempty';
+  const n = V ? V.openCount() : 0;
+  el.innerHTML = `<div class="cs-box" role="dialog" aria-modal="true" aria-labelledby="cs-t"><div class="cs-art" aria-hidden="true"><span class="cs-bag">🛍️</span><i>🍔</i><i>👕</i><i>💊</i><i>🎁</i></div>
+    <h3 id="cs-t">Tu carrito está esperando</h3><p class="mut">Elige lo que se te antoje y te lo llevamos.${n > 1 ? ` Hay <b>${n} negocios abiertos</b> ahora.` : ''}</p>
+    <div class="cs-cats">${[['comida', '🍔', 'Comida'], ['ropa', '👕', 'Ropa'], ['', '🛍️', 'Todo']].map(([k, e, l]) => `<button type="button" data-c="${k}"><span aria-hidden="true">${e}</span>${l}</button>`).join('')}</div>
+    <button type="button" class="btn" data-c="">Ver tiendas</button><button type="button" class="btn3" data-x="1">Ahora no</button></div>`;
+  const close = () => { el.classList.add('out'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 200); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  el.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) { close(); if (V) V.openCat(c.dataset.c); goView('v'); } else if (e.target === el || e.target.closest('[data-x]')) close(); });
+  document.addEventListener('keydown', key); document.body.appendChild(el); el.querySelector('.btn').focus({ preventScroll: true });
+}
 panel.addEventListener('submit', e => {
   if (e.target.id !== 'hsearch') return;
   e.preventDefault(); const q = new FormData(e.target).get('q').trim();
@@ -2706,6 +2738,7 @@ tabsEl.addEventListener('click', e => {
   S.view = b.dataset.v; S.confirm = null; lastFit = ''; if (map) clearMarkers();
   window.scrollTo(0, 0); enterView();
 });
+panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.target.open; }, true);
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
   if (el.id === 'dq') { S.aDq = el.value; const t = norm(el.value); let n = 0; panel.querySelectorAll('#dlist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); if (!x.hidden) n++; }); const c = panel.querySelector('#dqn'); if (c) c.textContent = t ? (n ? `${n} encontrado${n === 1 ? '' : 's'}` : 'No encontré ningún conductor con eso.') : ''; return; }
@@ -2741,7 +2774,8 @@ panel.addEventListener('click', async e => {
   if (sg) { const [w, i] = sg.dataset.sug.split('|'); pickSug(w, +i); return; }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, v = b.dataset.v;
-  if (a === 'amode') { S.authMode = v; render(); }
+  if (a === 'pweye') { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Ocultar la contraseña' : 'Ver la contraseña'); }
+  else if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
   else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
   else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }
@@ -2817,7 +2851,10 @@ panel.addEventListener('click', async e => {
     S.code = c; S.cupMsg = ''; requote();
   }
   else if (a === 'nocup') { S.code = ''; S.codeInput = ''; S.cupMsg = ''; requote(); renderPanel(); }
-  else if (a === 'pedir') { if (noteOk()) { S.confirm = 'pedir'; renderPanel(); } }
+  else if (a === 'pedir') { const mf = !S.origin ? 'o' : !S.dest ? 'd' : '';
+    if (mf) { const i = $('#q-' + mf); if (i) { i.focus(); if (innerWidth >= 760) i.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    else if (S.svc === 'envio' && S.pkgDesc.trim().length < 2) { toast('Cuéntanos qué vamos a llevar.', 'err'); const i = $('#pkgdesc'); if (i) { i.focus(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    else if (noteOk()) { $('#toast').classList.remove('on'); S.confirm = 'pedir'; renderPanel(); } }
   else if (a === 'pedirno') { S.confirm = null; renderPanel(); }
   else if (a === 'pedirok') pedir();
   else if (a === 'savept') {
@@ -3112,9 +3149,9 @@ panel.addEventListener('submit', async e => {
   if (f.id === 'flogin') {
     lock(true);
     const { error } = await sb.auth.signInWithPassword({ email: val('email'), password: F.get('password') });
-    lock(false); if (error) toastErr(error);
+    lock(false); if (error) formErr(f, errMsg(error) + (/invalid login/i.test(error.message || '') ? ' Revísalos, o toca «Olvidé mi contraseña».' : ''));
   } else if (f.id === 'fsignup') {
-    if (String(F.get('password')).length < 6) { toast('La contraseña debe tener al menos 6 caracteres.'); return; }
+    if (String(F.get('password')).length < 6) { formErr(f, 'La contraseña debe tener al menos 6 caracteres.'); return; }
     lock(true);
     // Registro sin verificación por correo: la cuenta se crea ya confirmada y entra de una vez.
     const email = val('email'), password = String(F.get('password'));
@@ -3127,7 +3164,7 @@ panel.addEventListener('submit', async e => {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) msg = j.error || 'No se pudo crear la cuenta. Intenta de nuevo.';
     } catch { msg = 'Sin conexión. Revisa tu internet e intenta de nuevo.'; }
-    if (msg) { lock(false); toast(msg, 'err'); return; }
+    if (msg) { lock(false); formErr(f, msg); return; }
     const { error } = await sb.auth.signInWithPassword({ email, password });
     lock(false);
     if (error) { S.authMode = 'login'; render(); toastErr(error); }
@@ -3345,12 +3382,13 @@ document.addEventListener('visibilitychange', () => {
 });
 setNet();
 /* ================= Vitrina (vitrina.js) ================= */
-function goView(v) { S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
+function goView(v) { if (S.view !== v) S.from = S.view; S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const NAV = window.MGN ? window.MGN({ float: () => S.view === 'd' && S.dTrip && S.dTrip.status !== 'llego' ? 'Cómo llegar' : '', nav: () => { if (S.dTrip) NAV.start(tripNav(S.dTrip)); }, S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;
 const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'VillaGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
+const X = window.MGX ? window.MGX({ S, sb, panel, esc, fx, bsf, toast, render }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 /* ================= Segundo vehículo (ej. carro y moto) ================= */
 // El extra se aprueba aparte. Al elegir con cuál trabajar, la base de datos intercambia los datos con el principal.

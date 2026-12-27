@@ -10,16 +10,17 @@ const isOpen = b => { const h = b.hours || {}; if (b.closed_now) return false; i
 const biz = id => g.d.biz.find(b => b.id === id), prods = id => g.d.prod.filter(p => p.b === id);
 const pic = (u, e) => u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async">` : `<span class="gx-em" aria-hidden="true">${e}</span>`;
 const off = p => p.old_price && +p.old_price > +p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
+const pr = p => +p.price < 0.1 ? 'Consultar precio' : fx(p.price); // $0.01 = la tienda aún no puso el precio
 const BACK = t => `<button type="button" class="bkbtn" data-gx="back">${t}</button>`;
 async function load() {
   if (g.loading || g.d || g.fail) return; g.loading = true;
   const [r, a] = await Promise.all([sb.rpc('guest_vitrina'), sb.rpc('active_drivers')].map(x => Promise.resolve(x).catch(() => ({ error: true }))));
   g.loading = false; g.act = a.data || null;
   if (r.error || !r.data || !(r.data.biz || []).length) g.fail = true; else { g.d = r.data; if (g.biz && !biz(g.biz)) g.biz = null; }
-  if (!S.session) render();
+  if (!S.session && !g.auth) render(); // en la entrada no se repinta: borraría lo que la persona escribe
 }
 const on = () => !S.recovery && !g.auth && !g.fail;
-const pCard = (p, shop) => { const o = off(p); return `<button type="button" class="gx-p" data-gx="prod" data-v="${p.id}"><span class="gx-pi">${pic(p.photo_url, '🛍️')}${o ? `<i>-${o}%</i>` : ''}</span><b>${esc(p.name)}</b><span class="gx-pr">${fx(p.price)}${o ? ` <s>${fx(p.old_price)}</s>` : ''}</span>${shop ? `<small>${esc(biz(p.b).name)}</small>` : ''}</button>`; };
+const pCard = (p, shop) => { const o = off(p); return `<button type="button" class="gx-p" data-gx="prod" data-v="${p.id}"><span class="gx-pi">${pic(p.photo_url, '🛍️')}${o ? `<i>-${o}%</i>` : ''}</span><b>${esc(p.name)}</b><span class="gx-pr">${pr(p)}${o ? ` <s>${fx(p.old_price)}</s>` : ''}</span>${shop ? `<small>${esc(biz(p.b).name)}</small>` : ''}</button>`; };
 const bRow = b => { const o = isOpen(b), n = prods(b.id).length; return `<button type="button" class="gx-b" data-gx="biz" data-v="${b.id}"><span class="gx-bl">${pic(b.logo_url || b.cover_url, (CAT[b.category] || CAT.otros)[0])}</span><span class="gx-bt"><b>${esc(b.name)}</b><small>${(CAT[b.category] || CAT.otros)[1]}${n ? ` · ${n} ${n === 1 ? 'producto' : 'productos'}` : ''}</small></span>${o == null ? '' : `<em class="${o ? 'on' : ''}">${o ? 'Abierto' : 'Cerrado'}</em>`}</button>`; };
 // Palabras de la gente → categoría de la tienda
 const SYN = { calzado: 'zapato zapatilla goma sandalia bota chola tacon', comida: 'pizza hamburguesa perro arepa pollo almuerzo cena desayuno empanada tequeno pastel dulce torta helado comer', farmacia: 'medicina remedio pastilla medicamento', ropa: 'camisa franela pantalon jean vestido blusa short', supermercado: 'mercado viveres harina arroz bodegon abasto', tecnologia: 'telefono celular cargador audifono forro', belleza: 'maquillaje una cabello labial crema perfume', motos: 'repuesto caucho aceite casco', hogar: 'cocina cama mueble licuadora' };
@@ -68,7 +69,7 @@ function sheet(id) {
   sh = document.createElement('div'); sh.className = 'cempty gx-sheet';
   sh.innerHTML = `<div class="cs-box" role="dialog" aria-modal="true" aria-label="${esc(p.name)}"><button type="button" class="gx-x" data-x="1" aria-label="Cerrar">×</button><div class="gx-big">${pic(p.photo_url, '🛍️')}${o ? `<i>-${o}%</i>` : ''}</div>
     <div class="gx-in"><h3>${esc(p.name)}</h3><button type="button" class="linkbtn" data-shop="${b.id}">${esc(b.name)}</button>${p.description ? `<p class="mut">${esc(p.description)}</p>` : ''}
-    <div class="gx-buy"><div><b>${fx(p.price)}</b>${o ? ` <s>${fx(p.old_price)}</s>` : ''}<small>${g.d.rate ? '≈ ' + bsf(p.price, g.d.rate) : ''}</small></div><button type="button" class="btn" data-buy="1">Lo quiero 🛒</button></div></div></div>`;
+    <div class="gx-buy"><div><b${+p.price < 0.1 ? ' class="cp"' : ''}>${pr(p)}</b>${o ? ` <s>${fx(p.old_price)}</s>` : ''}<small>${g.d.rate && +p.price >= 0.1 ? '≈ ' + bsf(p.price, g.d.rate) : ''}</small></div><button type="button" class="btn" data-buy="1">Lo quiero 🛒</button></div></div></div>`;
   sh.addEventListener('click', e => {
     if (e.target === sh || e.target.closest('[data-x]')) shut();
     else if (e.target.closest('[data-buy]')) ask('signup', `Crea tu cuenta gratis para pedir <b>${esc(p.name)}</b>. Al entrar te llevamos directo.`, 'n' + b.id + 'p' + p.id);

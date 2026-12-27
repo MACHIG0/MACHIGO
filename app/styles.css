@@ -1793,3 +1793,4 @@ body.hasnav:has(.pdock) #toast{bottom:calc(178px + env(safe-area-inset-bottom))}
 @keyframes gxs{from{opacity:.55}to{opacity:1}}
 .bkbtn{text-align:left}.gx-x{background:rgba(0,0,0,.72);border:2px solid rgba(255,255,255,.85)}
 @media(max-width:359px){.gx-bar .btn{font-size:15px;padding-inline:10px;white-space:nowrap}.gx-bar .btn3{font-size:15px}.gx-hero h2{font-size:30px}}
+.gx-buy>div b.cp{font-size:18px}

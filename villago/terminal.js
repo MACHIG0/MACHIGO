@@ -78,7 +78,7 @@ function buyHTML() {
 }
 function depHTML(d) {
   const p = S.profile || {};
-  return `<button type="button" class="linkbtn" data-a="tback">‹ Volver a las salidas</button>
+  return `<button type="button" class="bkbtn" data-a="tback">Volver a las salidas</button>
     <div class="card"><div class="row between"><h3>${KIND[d.kind][0]} ${esc(d.origin)} → ${esc(d.dest)}</h3><b class="gbig">${fx(d.price)}</b></div>
       <p>${when(d)}${d.meet ? ` · 📍 ${esc(d.meet)}` : ''}</p><p class="mut small">${esc(d.line)} · ${esc(d.vehicle)}${rate() ? ' · ' + bsf(d.price, rate()) : ''}</p></div>
     <h3 class="steph"><span class="stepn">1</span>Elige tu puesto</h3>
@@ -180,11 +180,13 @@ function opHTML() {
 /* ---------- Vista principal ---------- */
 const soon = () => !(S.profile && S.profile.role === 'admin');
 function html() {
-  if (soon()) return `<div class="pad"><div class="hero"><h2>🚌 Terminal</h2><p class="mut">Muy pronto podrás apartar tu puesto en buseta o carro por puesto desde tu casa.</p></div>
-    <div class="card" style="text-align:center"><p style="font-size:56px;margin:0">⏳</p><h3>Próximamente</h3><p class="mut">Te avisamos por notificación cuando esté listo.</p></div></div>`;
+  const bk = '<button type="button" class="bkbtn" data-a="goview" data-v="h">Volver a Inicio</button>';
+  if (soon()) return `<div class="pad">${bk}<div class="tsoon"><div class="ts-sky" aria-hidden="true"><i class="ts-sun"></i><i class="ts-c a"></i><i class="ts-c b"></i><i class="ts-m"></i><i class="ts-m m2"></i><i class="ts-road"></i><span class="ts-bus">🚌</span></div>
+      <div class="ts-b"><span class="ts-tag">Muy pronto</span><h2>Líneas de transporte</h2><p>Vas a apartar tu puesto en buseta o carro por puesto <b>sin salir de tu casa</b>.</p>
+      <ul><li><span aria-hidden="true">🕐</span>Mira a qué hora sale</li><li><span aria-hidden="true">💺</span>Escoge tu puesto</li><li><span aria-hidden="true">🎟️</span>Aparta desde el teléfono</li></ul></div></div></div>`;
   if (!t.d) return '<div class="pad"><p class="mut">Cargando el Terminal…</p></div>';
   const nMine = (t.d.mine || []).filter(b => ['apartado', 'reportado', 'pagado'].includes(b.status)).length;
-  const head = `<div class="hero" style="padding-bottom:8px"><h2>🚌 Terminal</h2><p class="mut">Aparta tu puesto en buseta o carro por puesto desde tu casa.</p></div>
+  const head = bk + `<div class="hero" style="padding-bottom:8px"><h2>🚌 Terminal</h2><p class="mut">Aparta tu puesto en buseta o carro por puesto desde tu casa.</p></div>
     <div class="seg tseg" role="tablist">${[['buy', 'Comprar pasaje'], ['mine', 'Mis boletos' + (nMine ? ` (${nMine})` : '')], ['op', 'Soy chofer']].map(([k, n]) => `<button type="button" role="tab" data-a="ttab" data-v="${k}" aria-selected="${t.tab === k}">${n}</button>`).join('')}</div>`;
   let body;
   if (t.bk && t.bk.status === 'apartado' && t.tab === 'buy') body = payHTML(t.bk);
@@ -321,5 +323,5 @@ panel.addEventListener('submit', async e => {
   });
 });
 
-return { load, enter, html, key, route, ADMIN_TABS, loadAdmin, adminHTML, peek: () => t.d };
+return { hasDeps: () => !soon() && !!((t.d && t.d.deps) || []).length, load, enter, html, key, route, ADMIN_TABS, loadAdmin, adminHTML, peek: () => t.d };
 };
