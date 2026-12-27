@@ -59,7 +59,8 @@ function bizHTML() {
 const bar = () => `<div class="gx-bar"><button type="button" class="btn3" data-gx="in">Entrar</button><button type="button" class="btn" data-gx="up">Crear cuenta gratis</button></div>`;
 /* Cotizador: el mismo cálculo de la app (km por calle × tarifa, con recargo de noche si toca). No pide datos ni cuenta. */
 const T = () => g.d && g.d.tar;
-const price = (v, km, svc) => estPrice(v, km, svc, T().fares, T().set);
+const cent = x => x == null ? null : Math.round(x * 100 + 1e-6) / 100; // igual que el servidor
+const price = (v, km, svc) => cent(estPrice(v, km, svc, T().fares, T().set));
 const envNow = () => fx(price('moto', 1, 'envio')), envTxt = () => (+T().set.envio_moto_per_km ? 'Desde ' : 'En moto ') + envNow();
 const SUG = ['Terminal', 'Hospital', 'Plaza', 'Estadio', 'Aeropuerto'];
 const sug = () => SUG.map(q => localSearch(q)[0]).filter((p, i, L) => p && L.findIndex(x => x && x.n === p.n) === i);

@@ -149,28 +149,25 @@ function html() {
   else spinState = `<div class="gwait"><span>Próximo giro en</span><b id="gcd">${r.next_spin_at ? cdText(r.next_spin_at) : '—'}</b></div>
     <p class="mut small">${r.extra_used ? 'Ya usaste tu giro extra de hoy.' : '💡 Completa un viaje o pedido hoy y ganas un giro extra.'}</p>`;
   const weekDots = Array.from({ length: rules.week_services || 3 }, (_, i) => `<i class="${i < r.week_services ? 'on' : ''}"></i>`).join('');
+  const cups = `<section id="gcups" class="pmx-s" aria-labelledby="gct"><h3 id="gct">Mis cupones</h3>${(r.coupons || []).map(c => `<div class="cpn mine"><div class="cpn-l"><b>${esc(offTxt(c).replace(/ menos$/, ''))}</b>${/ menos$/.test(offTxt(c)) ? '<span>menos</span>' : ''}</div><div class="cpn-r"><b>${esc(c.title)}</b><small>Código <b class="code">${esc(c.code)}</b> · ${SVC[c.service]}${VEHS[c.vehicle]} · ${venceTxt(c.expires_at)}</small>
+      <button type="button" class="btn2" data-a="mguse" data-v="${esc(c.code)}">Usar</button></div></div>`).join('') || '<div class="cpn no"><div class="cpn-l">%</div><div class="cpn-r"><b>Aquí saldrán tus cupones</b><small>Haz tu lección de inglés de hoy, suma puntos y canjéalos.</small></div></div>'}</section>`;
   return `<div class="pad prem">
     <button type="button" class="bkbtn" data-a="mgback">Volver</button>
-    <div><h2>🎁 Premios VillaGo</h2><p class="mut">Aprende inglés gratis, suma puntos y ahorra en tus viajes y deliverys.</p></div>
-    <div class="stats gst"><div><b>⭐ ${pts(r.points)}</b><span>VillaPuntos</span></div><div class="${r.streak_active ? 'fire' : ''}"><b>🔥 ${r.streak}</b><span>${r.streak === 1 ? 'día' : 'días'} de racha</span></div><div><b>🎟️ ${(r.coupons || []).length}</b><span>Cupones</span></div></div>
+    <div class="pmx"><div class="pmx-h"><div><span>Tus VillaPuntos</span><b>${pts(r.points)}</b></div><div class="pmx-g" aria-hidden="true">${window.MGK('regalo', 46)}</div></div>
+      ${top ? `<div class="pmx-b"><i style="--p:${Math.max(pct, 4)}%"></i></div><p>${next ? `Te faltan <b>${pts(next.cost - r.points)}</b> para <b>${esc(next.title)}</b>` : '¡Ya puedes canjear cualquier premio!'}</p>` : ''}
+      <div class="pmx-r"><span class="${r.streak_active ? 'on' : ''}">🔥 ${r.streak} ${r.streak === 1 ? 'día' : 'días'} de racha</span><span>${(r.coupons || []).length === 1 ? '1 cupón' : `${(r.coupons || []).length} cupones`}</span></div></div>
 ${enCard()}
-    <section class="card" id="gpts" aria-labelledby="gpt"><div class="row between"><h3 id="gpt">⭐ VillaPuntos</h3><b class="gbig">${pts(r.points)}</b></div>
-      ${top ? `<div class="prog"><div class="row between small"><span>${next ? `Te faltan <b>${pts(next.cost - r.points)} puntos</b> para <b>${esc(next.title)}</b>` : '¡Ya puedes canjear cualquier premio!'}</span><span class="mut">${pts(r.points)}/${pts(top.cost)}</span></div><i style="--p:${pct}%"></i></div>` : ''}
-      <div class="streak${r.streak_active ? ' on' : ''}"><div><b>${r.streak_active ? '🔥 ¡Racha activa!' : '🔥 Activa tu racha'}</b>
+    ${(r.coupons || []).length ? cups : ''}
+    <section id="gpts" class="pmx-s" aria-labelledby="gpt"><h3 id="gpt">Cambia tus puntos</h3>
+      ${g.left && g.left.cap != null ? `<p class="mut small">Quedan <b>${g.left.left} de ${g.left.cap}</b> premios este mes para todo VillaGo, ${g.left.user_cap === 1 ? '1 por persona' : g.left.user_cap + ' por persona'}.${g.left.mine >= g.left.user_cap ? ' Ya hiciste tu canje de este mes; tus puntos se guardan.' : ''}</p>` : ''}
+      ${(r.rewards || []).map(x => { const ok = x.cost <= r.points, ask = g.confirm === x.id;
+        return `<div class="cpn${ok ? ' ok' : ''}"><div class="cpn-l"><b>${pts(x.cost)}</b><span>puntos</span></div><div class="cpn-r"><b>${esc(x.title)}</b><small>Sirve en ${SVC[x.service].replace(/^solo /, '')}${VEHS[x.vehicle]}</small>
+          ${ok ? `<button type="button" class="btn2" data-a="mgredeem" data-v="${x.id}" ${g.busy ? 'disabled' : ''}>${ask ? `¿Seguro? Cambiar ${pts(x.cost)} puntos` : 'Canjear'}</button>` : `<div class="cpn-b"><i style="--p:${Math.min(100, Math.round(r.points / x.cost * 100))}%"></i></div><small>Te faltan ${pts(x.cost - r.points)}</small>`}</div></div>`; }).join('') || '<p class="mut">Pronto habrá premios para canjear.</p>'}
+      </section>
+    <div class="streak${r.streak_active ? ' on' : ''}"><div><b>${r.streak_active ? '🔥 ¡Racha activa!' : '🔥 Activa tu racha'}</b>
         <span>${r.streak_active ? `Ganas +${rules.bonus_pct}% de puntos en cada servicio.` : `Entra ${rules.streak_days} días seguidos o haz ${rules.week_services} servicios esta semana y gana +${rules.bonus_pct}% de puntos.`}</span></div>
         <div class="sdots" aria-label="${r.week_services} de ${rules.week_services} servicios esta semana">${weekDots}</div></div>
-      <p class="mut small">Ganas ${rules.per_service} puntos por cada viaje o envío completado.${r.best_streak > 1 ? ` Tu mejor racha: ${r.best_streak} días.` : ''}</p>
-      <h3>Cambia tus puntos</h3>
-      ${g.left && g.left.cap != null ? `<p class="note small">🎁 Premios limitados: quedan <b>${g.left.left} de ${g.left.cap}</b> este mes para todo VillaGo, y cada persona puede canjear <b>${g.left.user_cap === 1 ? '1 vez' : g.left.user_cap + ' veces'} al mes</b>.${g.left.mine >= g.left.user_cap ? ' Ya hiciste tu canje de este mes; tus puntos se guardan.' : ''}</p>` : ''}
-      <div class="list">${(r.rewards || []).map(x => { const ok = x.cost <= r.points, ask = g.confirm === x.id;
-        return `<div class="it grw${ok ? ' ok' : ''}"><div class="row between"><b>${esc(x.title)}</b><span class="badge ${ok ? '' : 'w'}">⭐ ${pts(x.cost)}</span></div>
-          <p class="mut small">${SVC[x.service]}${VEHS[x.vehicle]}</p>
-          ${ok ? `<button type="button" class="btn2" data-a="mgredeem" data-v="${x.id}" ${g.busy ? 'disabled' : ''}>${ask ? `¿Seguro? Cambiar ${pts(x.cost)} puntos` : 'Canjear'}</button>` : `<p class="small">Te faltan ${pts(x.cost - r.points)} puntos</p>`}</div>`; }).join('') || '<p class="mut">Pronto habrá premios para canjear.</p>'}</div>
-      </section>
-    <section class="card" id="gcups" aria-labelledby="gct"><h3 id="gct">🎟️ Mis cupones</h3>
-      <div class="list">${(r.coupons || []).map(c => `<div class="it gcup"><div class="row between"><b>${esc(c.title)}</b><span class="badge">${esc(offTxt(c))}</span></div>
-        <p class="mut small">Código <b class="code">${esc(c.code)}</b> · ${SVC[c.service]}${VEHS[c.vehicle]} · ${venceTxt(c.expires_at)}</p>
-        <button type="button" class="btn2" data-a="mguse" data-v="${esc(c.code)}">Usar</button></div>`).join('') || '<p class="mut">Todavía no tienes cupones. ¡Haz tu lección de inglés y canjea tus puntos!</p>'}</div></section>
+    ${(r.coupons || []).length ? '' : cups}
     <details class="card"><summary style="cursor:pointer;font-weight:700">¿Cómo funciona?</summary>
       <ul class="small glist"><li>🇺🇸 Cada día se abre <b>1 lección de inglés de 2 minutos</b>. Al terminarla ganas <b>${(g.en && g.en.points) || 10} puntos</b>. Al día siguiente sigue la próxima.</li>
       <li>⭐ Cada viaje o envío completado suma <b>${rules.per_service} puntos</b>.</li>

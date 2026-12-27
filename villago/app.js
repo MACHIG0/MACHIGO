@@ -19,6 +19,33 @@ const ICON = {
   carro: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 16v-4l2-5h14l2 5v4H3zM3 12h18"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></svg>'
 };
 
+// Iconos propios de VillaGo: el mismo trazo en todos los teléfonos
+const IK = {
+  todo: '<path d="M6 8h12l1.200 12H4.800z"/><path d="M9 10V6.500a3 3 0 0 1 6 0V10"/>',
+  comida: '<path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3.500 14.500h17"/><path d="M5 18h14a2.500 2.500 0 0 1-2.500 2.500h-9A2.500 2.500 0 0 1 5 18z"/><path d="M9 8.200h.01M13 7.500h.01"/>',
+  ropa: '<path d="M8.500 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5.500-3a3.500 3.500 0 0 1-7 0z"/>',
+  calzado: '<path d="M3 8v8.500h18v-1.500c0-2-1.500-2.700-4-3.200-2.500-.5-4-1.800-5-4.300C9.500 9.500 6 9.500 3 8z"/><path d="M3 19.500h18"/><path d="m12 11 1.500-1M14.500 12.500 16 11.300"/>',
+  farmacia: '<rect x="3.500" y="3.500" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/>',
+  supermercado: '<path d="M2.500 4H5l2.200 10.500h10.300L20 7.500H6"/><circle cx="8.500" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>',
+  tecnologia: '<rect x="6.500" y="2.500" width="11" height="19" rx="3"/><path d="M11 18.500h2"/>',
+  belleza: '<path d="M8.500 11V6.500L13 3.500V11"/><path d="M7 11h7.500v9.500H7z"/><path d="M18.500 4v3M17 5.500h3"/>',
+  hogar: '<path d="m3.500 11 8.500-7 8.500 7"/><path d="M6 9.500V20h12V9.500"/><path d="M10 20v-5.500h4V20"/>',
+  motos: '<circle cx="5.500" cy="16.500" r="3"/><circle cx="18.500" cy="16.500" r="3"/><path d="M8.500 16.500h5l2.500-6H8L5.500 13.500M14 7h2.500l2 9.500"/>',
+  servicios: '<path d="M14.500 6.500a4 4 0 0 1 5-1.500l-2.700 2.700 1.500 1.500L21 6.500a4 4 0 0 1-5.500 5L8 19a2.100 2.100 0 0 1-3-3l7.500-7.500z"/>',
+  otros: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>',
+  recibo: '<path d="M6 3h12v18l-2-1.500-2 1.500-2-1.500-2 1.500-2-1.500L6 21z"/><path d="M9 8h6M9 12h6"/>',
+  regalo: '<path d="M4 11h16v9.500H4zM3 7.500h18V11H3zM12 7.500v13"/><path d="M12 7.500C8 7.500 7 6 7.300 4.700 7.800 2.800 11 3 12 7.500zM12 7.500c4 0 5-1.500 4.700-2.800C16.200 2.800 13 3 12 7.500z"/>',
+  bus: '<rect x="4" y="4" width="16" height="13.500" rx="3"/><path d="M4 11h16M12 4v7"/><path d="M7.500 17.500V20M16.500 17.500V20M7.500 14.300h.01M16.500 14.300h.01"/>',
+  tienda: '<path d="M4 9.500 5.500 4h13L20 9.500a2.700 2.700 0 0 1-5.300 0 2.700 2.700 0 0 1-5.400 0 2.700 2.700 0 0 1-5.300 0z"/><path d="M5.500 12.500V20h13v-7.500"/><path d="M10 20v-4.500h4V20"/>',
+  volante: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.300"/><path d="M3.800 10.500 9.700 12M20.200 10.500 14.300 12M12 14.300v6.200"/>',
+  juego: '<rect x="2.500" y="7" width="19" height="11" rx="5.500"/><path d="M8 10.500v4M6 12.500h4M15.500 11.300h.01M18 13.700h.01"/>',
+  escudo: '<path d="M12 3 4.500 6v5.500c0 4.500 3 8 7.500 9.500 4.500-1.500 7.500-5 7.500-9.500V6z"/><path d="m9 12 2.200 2.200L15.300 10"/>'
+};
+const ico = (k, n = 24) => `<svg class="ik" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IK[k] || IK.otros}</svg>`;
+window.MGK = ico;
+// Pantallas vacías con el repartidor en movimiento, qué hacer y un botón
+window.MGE = (t, sub, btns) => `<div class="em0"><div class="em0-a" aria-hidden="true"><i class="em0-o"></i>${ART.town}<div class="em0-r"><i></i></div><div class="em0-b">${ART.bike}</div></div><h3>${t}</h3><p class="mut">${sub}</p>${btns ? `<div class="em0-f">${btns}</div>` : ''}</div>`;
+
 let toastT = 0;
 function toast(m, kind) {
   const t = $('#toast'); t.textContent = m; t.className = 'on' + (kind ? ' ' + kind : '');
@@ -377,15 +404,18 @@ const pushAskable = () => !!S.session && !S.pushOn && pushOk() && Notification.p
 const pushAsk = txt => pushAskable() ? `<div class="card soft vpush"><p class="small">🔔 ${txt} <b>Al activarlos ganas 20 VillaPuntos.</b></p><button type="button" class="btn2" data-a="push">Activar y ganar 20 puntos</button></div>` : '';
 const SHARE_IOS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 function nudgeCard() {
-  const card = (ico, t, p, btns) => `<div class="card pushcard nudge"><div class="row" style="justify-content:flex-start"><span class="uni-ico" aria-hidden="true">${ico}</span><div><h3>${t}</h3><p class="mut small">${p}</p></div></div><div class="row">${btns}</div></div>`;
-  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos y gana 20 VillaPuntos', 'Te avisamos apenas llegue tu conductor, aunque tengas la app cerrada.',
+  // Una línea: el botón directo si se puede activar de un toque; si hay que seguir pasos, se abren al tocar
+  const card = (ico, t, p, btns) => /data-a="(push|install)"/.test(btns)
+    ? `<div class="ndg"><span class="nd-i" aria-hidden="true">${ico}</span><span class="nd-t"><b>${t}</b><small>${p}</small></span>${btns.replace(/ style="[^"]*"/g, '').replace('Activar y ganar', 'Activar').replace('class="btn3"', 'class="nd-x" aria-label="Ahora no"').replace('>Ahora no<', '>×<')}</div>`
+    : `<details class="ndg" id="ndg"${S.ndg ? ' open' : ''}><summary><span class="nd-i" aria-hidden="true">${ico}</span><span class="nd-t"><b>${t}</b><small>Toca para ver cómo</small></span><span class="chev" aria-hidden="true">›</span></summary><p class="small">${p}</p><div class="row">${btns}</div></details>`;
+  if (pushAskable() && !snoozed('push')) return card('🔔', 'Activa los avisos: +20 puntos', 'Sabrás apenas llegue tu conductor',
     '<button type="button" class="btn" data-a="push" style="flex:1.4">Activar y ganar</button><button type="button" class="btn3" data-a="snz" data-v="push">Ahora no</button>');
-  if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tienes los avisos bloqueados', standalone()
+  if (S.session && !S.pushOn && pushOk() && Notification.permission === 'denied' && !snoozed('pushd')) return card('🔕', 'Tus avisos están apagados', standalone()
     ? 'Para activarlos: mantén presionado el ícono de VillaGo → <b>ⓘ Info de la app</b> → <b>Notificaciones</b> → actívalas. Luego vuelve aquí y toca «Ya lo hice». Al activarlos ganas 20 VillaPuntos.'
     : 'Para activarlos: toca el <b>candado 🔒</b> (o ⓘ) al lado de la dirección, arriba → <b>Permisos</b> o <b>Configuración del sitio</b> → <b>Notificaciones</b> → <b>Permitir</b>. Luego toca «Ya lo hice». Al activarlos ganas 20 VillaPuntos.',
     '<button type="button" class="btn" data-a="pushfix" style="flex:1.4">Ya lo hice</button><button type="button" class="btn3" data-a="snz" data-v="pushd">Ahora no</button>');
   if (standalone() || snoozed('inst') || localStorage.getItem('vg_installed')) return '';
-  if (instEv) return card('📲', 'Instala VillaGo', 'Queda como una app en tu teléfono: la abres de un toque, sin buscarla en el navegador. Casi no ocupa espacio.',
+  if (instEv) return card('📲', 'Instala VillaGo', 'Ábrela de un toque, casi no ocupa',
     '<button type="button" class="btn" data-a="install" style="flex:1.4">Instalar</button><button type="button" class="btn3" data-a="snz" data-v="inst">Ahora no</button>');
   if (isIOS) return card('📲', 'Pon VillaGo en tu iPhone', `Toca ${SHARE_IOS} <b>Compartir</b> abajo y luego <b>«Agregar a inicio»</b>. Así se abre como una app y te pueden llegar los avisos.`,
     '<button type="button" class="btn3" data-a="snz" data-v="inst">Listo</button>');
@@ -487,18 +517,18 @@ const zones = () => { const z = S.settings && S.settings.moto_zones; return Arra
 const inMotoZone = ll => !ll || !zones().length || zones().some(z => distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
 const motoOk = () => true; // las motos ya pueden salir de la Villa
 // Zonas con fuera:true dejan entrar motos pero se cobran por kilómetro
-const inVilla = ll => !ll || !zones().length || zones().some(z => !z.fuera && distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
+const inVilla = (ll, z0 = zones()) => !ll || !z0.length || z0.some(z => !z.fuera && distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
 const NOMOTO = 'Fuera de la Villa, Puentecito y Arimpia solo hay servicio en carro.';
 // Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
 const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
 const h12 = x => { const m = hm(x), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
-function nightPct() {
-  const s = S.settings || {}, pct = Number(s.night_pct || 0); if (!pct || !s.night_from || !s.night_to) return 0;
+function nightPct(s = S.settings || {}) {
+  const pct = Number(s.night_pct || 0); if (!pct || !s.night_from || !s.night_to) return 0;
   const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':');
   const n = +h * 60 + +m, a = hm(s.night_from), b = hm(s.night_to);
   return (a <= b ? n >= a && n < b : n >= a || n < b) ? pct : 0;
 }
-const nightTxt = () => { const s = S.settings || {}; return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
+const nightTxt = (s = S.settings || {}) => { return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
 // Personas en el carro: la tarifa incluye 1; cada persona adicional de 5 años o más paga extra (niños menores de 5 no pagan)
 const paxOn = () => false; // Quitado: ya no se cobra persona adicional ni se pregunta por niños
 const paxRate = () => { const f = S.settings && S.settings.extra_pax_fee; return f != null ? +f : 1.5; };
@@ -512,14 +542,14 @@ function paxHTML() {
     ${step('k', S.kids, 'Niños menores de 5', 'No pagan', 0, 3)}
     <p class="small mut">${S.adults > 1 ? `Persona adicional: ${fx(paxRate())} c/u · <b>+${fx(paxFee())}</b> al precio.` : `El precio incluye 1 persona. Cada persona adicional paga ${fx(paxRate())}.`}</p></div>`;
 }
-function estPrice(v, km, out) {
-  const f = S.fares.find(x => x.vehicle_type === v);
+function estPrice(v, km, out, fares = S.fares, st = S.settings || {}) {
+  const f = fares.find(x => x.vehicle_type === v);
   if (!f) return null;
   let p = f.short_km != null ? (km <= +f.short_km ? +f.short_price : f.long_km == null || km <= +f.long_km ? +f.long_price : +f.xlong_price) : Math.max(+f.minimum, +f.base + +f.per_km * km);
   if (f.short_km != null && f.km_from != null && km > +f.km_from) p = Math.max(p || 0, +f.per_km * km);
   // Fuera de la Villa: por km, igual que MachiGo (nunca menos que la tarifa de adentro)
   if (out && +f.out_per_km > 0) p = Math.max(p || 0, +f.out_min || 0, +f.out_base + +f.out_per_km * km);
-  return p * (1 + nightPct() / 100);
+  return p * (1 + nightPct(st) / 100);
 }
 const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
@@ -893,14 +923,16 @@ function locate() {
 
 /* ================= Pantalla de carga ================= */
 const bootAt = performance.now();
-{ const m = $('#spmsg'); if (m && new Date().getMonth() === 11) m.textContent = '¡Feliz Navidad, Villa del Rosario!'; }
+const ART = (() => { const g = c => { const e = document.querySelector('#splash ' + c); return e ? e.outerHTML : ''; }; return { town: g('.es-tw').replace(/esT/g, 'hsT'), bike: g('.es-bk'), mt: g('.es-mt'), st: g('.es-st'), fest: !!document.querySelector('#splash.fest') }; })();
+// La animación se ve completa la primera vez del día; después la app abre más rápido
+const splashMs = (() => { try { const d = new Date().toDateString(), k = localStorage.getItem('vg_ent') === d; localStorage.setItem('vg_ent', d); return k ? 1300 : 2700; } catch (e) { return 1300; } })();
 function hideSplash() {
   const sp = $('#splash'); if (!sp || sp.dataset.out) return;
   sp.dataset.out = '1';
   // Mientras se ve la entrada, un toque solo la adelanta: nunca pasa a lo que hay detrás
-  const go = () => { if (sp.dataset.go) return; sp.dataset.go = '1'; sp.classList.add('out'); setTimeout(() => sp.remove(), 650); };
+  const go = () => { if (sp.dataset.go) return; sp.dataset.go = '1'; sp.classList.add('out'); setTimeout(() => sp.remove(), 620); };
   sp.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); go(); });
-  setTimeout(go, Math.max(0, 1100 - (performance.now() - bootAt)));
+  setTimeout(go, Math.max(0, splashMs - (performance.now() - bootAt)));
 }
 
 /* ================= Sesión ================= */
@@ -992,7 +1024,7 @@ async function loadAll() {
 async function enterView() {
   render();
   if (S.view === 'p') await loadPassenger();
-  else if (S.view === 'h' || S.view === 'u') { await loadPassenger(); if (S.view === 'h' || S.view === 'u') render(); }
+  else if (S.view === 'h' || S.view === 'u') { if (S.view === 'h') homeLive(); await loadPassenger(); if (S.view === 'h' || S.view === 'u') render(); }
   else if (S.view === 'd') await loadDriverView();
   else if (S.view === 'v') { if (V) await V.load(); }
   else if (S.view === 'g') { if (G) await G.enter(); }
@@ -1056,10 +1088,12 @@ async function onTrip(t) {
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');
-    if (t.driver_id) { toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); }
+    if (t.driver_id) { if (S.view !== 'p' || !acceptShow()) toast(isEnv(t) ? '¡Un repartidor aceptó tu envío!' : '¡Un conductor aceptó tu viaje!', 'ok'); buzz(); }
   }
   if (prev.status !== t.status && t.status === 'llego') { toast(isEnv(t) ? 'El repartidor llegó a buscar el pedido.' : '¡Tu conductor llegó!', 'ok'); buzz(); }
   if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) toast('Tu envío va en camino.', 'ok');
+  // Mientras se busca y nada cambió, no se redibuja: la escena sigue sin cortes
+  if (S.trip && t.status === 'buscando' && prev.status === 'buscando' && $('.bsq') && t.driver_id === prev.driver_id && t.requested_driver === prev.requested_driver && t.requested_until === prev.requested_until && S.bsqPh === waitPh(S.trip)) return;
   if (S.view === 'p') render();
 }
 async function onHonk(h) {
@@ -1184,9 +1218,51 @@ function onMapClick(e) {
   S[w === 'o' ? 'oref' : 'dref'] = ''; S[w + 'auto'] = true;
   render(); requote(); autoLabel(w);
 }
+/* Buscando conductor: escena en movimiento, reloj de espera y cuántos hay conectados */
+const CARART = '<svg class="bsq-car" viewBox="0 0 320 170"><ellipse cx="160" cy="156" rx="140" ry="9" fill="#000" opacity=".28"/><path d="M22 118q-4-34 26-40l34-8 36-34q8-8 22-8h66q16 0 26 12l28 34q38 4 42 26l2 20q0 14-14 14H36q-12 0-14-16z" fill="#FF8A1F"/><path d="M22 118h282q0 14-14 16H36q-12 0-14-16z" fill="#D2620C"/><path d="M100 70l28-26q5-5 14-5h22v31zM174 39h30q10 0 17 9l18 22h-65z" fill="#BFE6FA"/><path d="M112 66l22-21h10l-20 21z" fill="#fff" opacity=".7"/><circle cx="196" cy="58" r="10" fill="#0B3A6B"/><path d="M182 72q14-10 28 0z" fill="#1B74CC"/><path d="M169 74v44" stroke="#D2620C" stroke-width="3"/><rect x="182" y="84" width="16" height="5" rx="2.5" fill="#B45309"/><path d="M288 92q14 2 16 12h-16z" fill="#FFF6C9"/><path d="M20 98h12v12H20z" fill="#EF4444"/><g transform="translate(120 26)"><rect width="52" height="13" rx="4" fill="#0B4A8B"/><text x="26" y="10" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-size="10" font-weight="700" fill="#fff">VillaGo</text></g><g class="bsq-wh" style="transform-origin:82px 134px"><circle cx="82" cy="134" r="23" fill="#1B2A3A"/><circle cx="82" cy="134" r="11" fill="#CBD5DD"/><path d="M82 125v18M73 134h18" stroke="#64748B" stroke-width="3"/></g><g class="bsq-wh" style="transform-origin:242px 134px"><circle cx="242" cy="134" r="23" fill="#1B2A3A"/><circle cx="242" cy="134" r="11" fill="#CBD5DD"/><path d="M242 125v18M233 134h18" stroke="#64748B" stroke-width="3"/></g></svg>';
+const waitTxt = t => { const x = Math.max(0, Math.floor(tAge(t) / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+let bsqT = 0;
+const connHTML = t => { const car = t.vehicle_type === 'carro', n = S.act && S.act.moto != null ? S.act[car ? 'carro' : 'moto'] : 0; return n > 0 && !t.requested_driver ? `<small>${car ? 'Carros activos' : 'Motos activas'}</small><b>${n}</b>` : ''; };
+const waitPh = t => (cdLeft(t) > 0) + '|' + (tAge(t) >= 180000) + '|' + lateOk(t);
+function searchHTML(t) {
+  const env = isEnv(t), car = t.vehicle_type === 'carro', w = t.requested_driver && S.pickWait && S.pickWait.id === t.requested_driver ? first(S.pickWait.full_name) : '';
+  const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
+  if (!bsqT) bsqT = setInterval(() => { const e = $('#bsq-t'); if (!e || !S.trip || S.trip.status !== 'buscando') { clearInterval(bsqT); bsqT = 0; return; } e.textContent = waitTxt(S.trip); }, 1000);
+  S.bsqPh = waitPh(t);
+  let sc = heroHTML(h, `<h2>${t.requested_driver ? `Le avisamos a ${esc(w || 'tu conductor')}` : env ? 'Buscando tu repartidor' : car ? 'Buscando tu carro' : 'Buscando tu moto'}<span class="bsq-d" aria-hidden="true"><i></i><i></i><i></i></span></h2><p>${t.requested_driver ? 'Esperando a que acepte.' : 'Les avisamos a los conductores conectados.'}</p>`);
+  if (car) sc = sc.replace(/<div class="hs-b">[\s\S]*?<\/svg><\/div>/, `<div class="hs-b">${CARART}</div>`);
+  return `<div class="bsq" role="status">${sc.replace('<div class="hs-b">', '<div class="bsq-w"><i></i><i></i><i></i></div><div class="hs-b">')}
+    <div class="bsq-s"><div><small>Esperando</small><b id="bsq-t" aria-live="off">${waitTxt(t)}</b></div><div id="bsq-c">${connHTML(t)}</div><div><small>${env ? 'Envío' : 'Viaje'}</small><b>#${t.id}</b></div></div>
+    <p class="bsq-n">Deja la app abierta: suena apenas alguien acepte.</p></div>`;
+}
+/* ¡Aceptó! Celebración con los datos para reconocer al conductor */
+function acceptShow() {
+  const t = S.trip, d = S.tDriver, p = S.tDriverP; if (!t || !d || !p || $('.acx')) return false;
+  const el = document.createElement('div'), car = d.vehicle_type === 'carro', cols = ['#FF8A1F', '#10B981', '#F43F5E', '#38BDF8', '#fff']; el.className = 'acx';
+  el.innerHTML = `<div class="acx-c" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${cols[i % 5]};animation-delay:${(i % 9) * .11}s;animation-duration:${2.1 + (i % 5) * .3}s"></i>`).join('')}</div>
+    <div class="acx-b" role="dialog" aria-modal="true" aria-labelledby="acx-t"><p class="acx-k">${isEnv(t) ? 'Tu envío tiene repartidor' : 'Tu viaje tiene conductor'}</p><div class="acx-p"><span class="av">${avatarIn(p)}</span><em>✓</em></div>
+      <h2 id="acx-t">¡${esc(first(p.full_name))} va en camino!</h2><p class="acx-r">${d.rating_count ? `<b>★ ${Number(d.rating || 5).toFixed(1).replace('.', ',')}</b> · ${d.rating_count} ${d.rating_count === 1 ? 'calificación' : 'calificaciones'}` : 'Conductor verificado por VillaGo'}</p>
+      <div class="acx-v"><div><small>${VEH[d.vehicle_type] || 'Vehículo'}</small><b>${esc(d.vehicle_desc || '')}</b></div><div class="acx-pl"><small>Placa</small><b>${esc(d.plate || '—')}</b></div></div>
+      <p class="acx-n">Revisa la placa antes de subirte.</p><button type="button" class="btn acc">Ver por dónde viene</button></div><div class="acx-m" aria-hidden="true">${car ? CARART : ART.bike}</div>`;
+  if (isEnv(t)) el.querySelector('.acx-n').textContent = 'Revisa la placa antes de entregar tu pedido.';
+  const prev = document.activeElement; let out = 0;
+  const close = () => { if (out) return; out = 1; clearTimeout(tm); document.removeEventListener('keydown', key); el.classList.add('out'); setTimeout(() => el.remove(), 300); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
+  const key = e => { if (e.key === 'Escape') close(); }, tm = setTimeout(close, 12000);
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('.btn')) { close(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  document.addEventListener('keydown', key); document.body.appendChild(el); el.querySelector('.btn').focus({ preventScroll: true });
+  return true;
+}
+// Ondas en el mapa, en el punto de recogida, mientras se busca
+let radar = null;
+function drawRadar(ll) {
+  if (radar && !ll) { map.removeLayer(radar); radar = null; }
+  if (!ll) return;
+  if (radar) radar.setLatLng(ll); else radar = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="rdr"><i></i><i></i><i></i></div>', iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: -500 }).addTo(map);
+}
 function drawP() {
   if (!map) return;
   const t = S.trip;
+  drawRadar(t && t.status === 'buscando' ? [t.origin_lat, t.origin_lng] : null);
   if (t) {
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
@@ -1412,9 +1488,10 @@ async function loadAct() {
   if (error || !data) return;
   const ch = !S.act || S.act.moto !== data.moto || S.act.carro !== data.carro;
   S.act = data; S.actAt = Date.now();
+  if (S.trip && S.trip.status === 'buscando') { const e = $('#bsq-c'); if (e) e.innerHTML = connHTML(S.trip); return; }
   if (ch && S.view === 'p' && !S.trip && !S.done && !panel.querySelector('input:focus,textarea:focus')) renderPanel();
 }
-setInterval(() => { if (S.view === 'p' && !S.trip && !S.done && !document.hidden && S.session) loadAct(); }, 60000);
+setInterval(() => { if (S.view === 'p' && (!S.trip || S.trip.status === 'buscando') && !S.done && !document.hidden && S.session) loadAct(); }, 60000);
 async function loadPromos() {
   if (!V || !V.loadPromos) return;
   if (await V.loadPromos()) { const e = $('#ppromo'); if (e && S.view === 'p') { e.innerHTML = V.promoHTML(); } }
@@ -1474,8 +1551,8 @@ function pHTML() {
     })[t.status];
     const stages = isEnv(t) ? [['aceptado', 'Repartidor asignado'], ['llego', 'Recogiendo'], ['en_viaje', 'En camino']] : [['aceptado', 'Conductor asignado'], ['llego', 'Llegó por ti'], ['en_viaje', 'En viaje']];
     const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
-    let h = `<div class="pad trkpad"><div class="live" role="status">${t.status === 'buscando' ? '<span class="spin" aria-hidden="true"></span>' : '<span class="livedot" aria-hidden="true"></span>'}<div><b>${t.status === 'buscando' ? head[0] : 'Seguimiento en vivo'}</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${t.status === 'buscando' ? head[1] : head[0]}</small></div></div>
-      <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`;
+    let h = '<div class="pad trkpad">' + (t.status === 'buscando' ? searchHTML(t) : `<div class="live" role="status"><span class="livedot" aria-hidden="true"></span><div><b>Seguimiento en vivo</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${head[0]}</small></div></div>
+      <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`);
     if (t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de la Villa y al equipo de VillaGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
     if (t.status === 'buscando' && t.requested_driver) {
       const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
@@ -1610,45 +1687,76 @@ function inflHome() {
     ${wait ? `<p class="small">${wait === 1 ? '1 persona va' : wait + ' personas van'} en camino: ganas ${fx(x.reward)} cuando cada una complete ${x.trips} viajes.</p>` : x.referred ? '' : '<p class="small">Comparte tu código: quien lo use tiene ' + Number(x.discount) + '% en su primer viaje.</p>'}
   </button>`;
 }
+// Accesos con dibujo propio (iguales en todos los teléfonos)
+const TILE = {
+  bag: '<svg viewBox="0 0 64 64"><path d="M22 24v-6a10 10 0 0 1 20 0v6" fill="none" stroke="#7A2E0E" stroke-width="4" stroke-linecap="round"/><path d="M11 21h42l4 36a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4z" fill="#fff"/><path d="M11 21h42l1.200 11H9.800z" fill="#FFE3B0"/><path d="M22 40q10 11 20 0" fill="none" stroke="#EA6A12" stroke-width="4.500" stroke-linecap="round"/><circle cx="22" cy="27" r="2.600" fill="#7A2E0E"/><circle cx="42" cy="27" r="2.600" fill="#7A2E0E"/></svg>',
+  box: '<svg viewBox="0 0 64 64"><path d="M32 6 58 18v28L32 60 6 46V18z" fill="#E9B872"/><path d="M32 32 58 18v28L32 60z" fill="#C98F45"/><path d="M32 6 58 18 32 32 6 18z" fill="#F8D9A4"/><path d="M19 12l26 13v11l-7 3.500V28L12 15z" fill="#fff"/><path d="M12 40l9 5v5l-9-5z" fill="#0B4A8B"/></svg>',
+  bus: '<svg viewBox="0 0 64 64"><rect x="4" y="12" width="56" height="38" rx="9" fill="#fff"/><path d="M4 34h56v8H4z" fill="#FF8A1F"/><rect x="9" y="18" width="12" height="13" rx="3" fill="#7CC4F5"/><rect x="24" y="18" width="12" height="13" rx="3" fill="#7CC4F5"/><path d="M39 18h11q5 0 5 5v8H39z" fill="#A9DBFA"/><circle cx="18" cy="50" r="7" fill="#1B2A3A"/><circle cx="46" cy="50" r="7" fill="#1B2A3A"/><circle cx="18" cy="50" r="2.800" fill="#CBD5DD"/><circle cx="46" cy="50" r="2.800" fill="#CBD5DD"/></svg>'
+};
+// Escena de Inicio: el mismo repartidor de la entrada, con el cielo de la hora que es
+function heroHTML(h, txt) {
+  const sky = h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night', first = !S.hscIn; S.hscIn = true;
+  return `<div class="hsc ${sky}${ART.fest ? ' fest' : ''}${first ? ' in' : ''}" style="--t:-${Math.round(performance.now() % 60000)}ms"><div class="hs-a" aria-hidden="true">${sky === 'night' ? ART.st : ''}<i class="hs-o"></i>${sky === 'night' ? '' : '<i class="hs-c"></i><i class="hs-c b"></i>'}${ART.mt}${ART.town}<div class="hs-r"><i></i></div><div class="hs-b">${ART.bike}</div></div><div class="hs-t">${txt}</div></div>`;
+}
 function homeHTML() {
-  const p = S.profile || {}, n = first(p.full_name);
+  const p = S.profile || {}, n = first(p.full_name), h = new Date().getHours();
   const last = S.history.find(x => x.dest_label);
-  const tile = (a, v, ico, t, s) => `<button type="button" class="htile" data-a="${a}" data-v="${v}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+  const hi = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const tile = (a, v, c, ico, t, s, tag) => `<button type="button" class="tl3 ${c}" data-a="${a}" data-v="${v}">${tag ? `<em>${tag}</em>` : ''}<span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+  const f = k => { const x = S.fares.find(y => y.vehicle_type === k); return x ? fx(x.short_price != null ? x.short_price : x.minimum) : ''; };
   const nudge = nudgeCard(), top = nudge.includes('data-a="push"'); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
   return `<div class="pad home">
-    <div><h2 class="hi">Hola${n ? ', ' + esc(n) : ''} 👋</h2><p class="mut">¿A dónde vamos hoy?</p></div>
-    <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
+    ${heroHTML(h, `<h2 class="hi">${hi}${n ? ', ' + esc(n) : ''}</h2><p id="hnow">${homeNow()}</p>`)}
+    <div class="hgo"><button type="button" class="hg-m" data-a="hdest"><span class="hg-p" aria-hidden="true"><i></i></span><span><b>¿A dónde vamos?</b><small>${f('moto') ? `Moto desde ${f('moto')} · Carro ${f('carro')}` : 'Moto y carro en Villa del Rosario'}</small></span><span class="hg-a" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
+      ${last ? `<button type="button" class="hg-l" data-a="hlast"><span aria-hidden="true">🕘</span>Volver a <b>${esc(last.dest_label)}</b></button>` : ''}</div>
+
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${top ? nudge : ''}
-    <div class="hcard go">
-      <div class="hc-top"><div><h3>Viajar</h3><p>Moto y carro en Villa del Rosario</p></div><span class="hc-ico" aria-hidden="true">${ICON.moto}</span></div>
-      ${last ? `<p class="hc-meta">Último destino: <b>${esc(last.dest_label)}</b></p>` : '<p class="hc-meta">Elige tu destino en el mapa y te decimos el precio.</p>'}
-      <button type="button" class="hc-btn" data-a="goview" data-v="p">Pedir viaje</button>
-    </div>
-    <div class="htiles">${tile('goview', 'v', '🛍️', 'Comprar', 'Tiendas y comida')}${tile('goenv', '', '📦', 'Envíos', 'Y mandados')}${T ? tile('goview', 't', '🚌', 'Líneas', T.hasDeps() ? 'Buseta y carro' : 'Pronto').replace('class="htile"', T.hasDeps() ? 'class="htile"' : 'class="htile pronto"') : ''}</div>
+<form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
+    <div class="tl3s">${tile('goview', 'v', 'a', TILE.bag, 'Comprar', 'Tiendas y comida')}${tile('goenv', '', 'b', TILE.box, 'Envíos', 'Lo llevamos por ti')}${T ? tile('goview', 't', 'c', TILE.bus, 'Líneas', 'Buseta y carro', T.hasDeps() ? '' : 'Pronto') : ''}</div>
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>Paga la mitad en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
     ${top ? '' : nudge}
+    <div id="hlive">${homeLiveHTML()}</div>
   </div>`;
 }
+// Lo que cambia durante el día: se pinta al instante con lo que ya hay y se actualiza por partes, sin repintar la pantalla
+const homeNow = () => { const k = V ? V.openCount() : 0; return k > 1 ? `<span class="hdot" aria-hidden="true"></span><b>${k} negocios abiertos</b> ahora en Villa del Rosario` : 'Esto es lo que hay hoy en Villa del Rosario'; };
+const homeLiveHTML = () => (V ? V.homeOpenHTML() + V.promoHTML() : '');
+async function homeLive() {
+  if (!V || !S.session) return;
+  await Promise.all([V.loadPromos(), null].map(x => Promise.resolve(x).catch(() => {})));
+  if (S.view !== 'h') return;
+  const set = (id, html) => { const e = $(id); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
+  set('#hnow', homeNow()); set('#hlive', homeLiveHTML());
+}
 const prow = (a, v, ico, t, sub) => `<button type="button" class="prow" data-a="${a}" data-v="${v}"><span class="pr-ico" aria-hidden="true">${ico}</span><span class="pr-t"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+const ptile = (a, v, k, c, t, sub) => `<button type="button" class="pt3" data-a="${a}" data-v="${v}"><span class="pt3-i ${c}">${ico(k, 26)}</span><b>${t}</b><small>${sub}</small></button>`;
+// Cuenta de viajes para el carnet: se pide una vez, y otra solo si terminó un viaje nuevo
+function tripCount() {
+  const k = uid() + '-' + ((S.history[0] || {}).id || 0); if (S.nTk === k) return; S.nTk = k;
+  sb.from('trips').select('id', { count: 'exact', head: true }).eq('passenger_id', uid()).eq('status', 'completado').then(x => { if (x.error) return; S.nTrips = x.count; const e = $('#crn-v'); if (e) e.textContent = x.count; });
+}
 function profileHTML() {
+  tripCount();
   const p = S.profile || {}, d = S.driver;
   const role = isAdm() ? 'Administrador' : isStaff() ? 'Ayudante' : d && d.status === 'aprobado' ? 'Conductor ✓' : 'Pasajero';
   let h = `<div class="pad prof">
-    <div class="pcard"><span class="av xl" aria-hidden="true">${avatarIn(p)}</span><div class="pc-t"><h2>${esc(p.full_name || 'Mi perfil')}</h2><p class="mut small">${esc(S.session.user.email)}</p><span class="pbadge">${role}</span></div></div>
-    ${inflCard()}
-    <p class="sect">Tu actividad</p><div class="prows">
-    ${prow('goview', 'p', '🛵', 'Mis viajes', S.history.length ? 'Pide un viaje o un envío' : 'Pide tu primer viaje')}
-    ${prow('vtab', 'orders', '🧾', 'Mis pedidos', 'Tus compras en la Vitrina')}
-    ${G ? prow('goview', 'g', '🎁', 'Premios y puntos', 'Inglés diario gratis, rachas y cupones') : ''}
-    ${T ? prow('goview', 't', '🚌', 'Terminal', 'Próximamente: pasajes en buseta y carro por puesto') : ''}
-    ${prow('vtab', 'mine', '🏪', 'Mi negocio', 'Vende en la Vitrina de VillaGo')}
-    ${prow('goview', 'd', '🏍️', d ? 'Panel de conductor' : 'Quiero ser conductor', d ? (d.status === 'aprobado' ? 'Conéctate y recibe viajes' : 'Revisa el estado de tu registro') : 'Regístrate y gana con tu moto o carro')}
-    ${isStaff() ? prow('goview', 'a', '🛡️', 'Administración', 'Viajes en vivo, conductores, negocios') : ''}
+    <div class="crn"><div class="crn-h"><span class="crn-m">Villa<b>Go</b></span><span class="crn-k">${role}</span></div>
+      <div class="crn-p"><span class="av xl" aria-hidden="true">${avatarIn(p)}</span><div><h2>${esc(p.full_name || 'Mi perfil')}</h2><p>${esc(S.session.user.email)}</p>${p.created_at ? `<p>Con VillaGo desde ${new Date(p.created_at).toLocaleDateString('es-VE', { month: 'long', year: 'numeric' })}</p>` : ''}</div></div>
+      <div class="crn-s"><div><b id="crn-v">${S.nTrips != null ? S.nTrips : '–'}</b><span>Viajes</span></div><button type="button" data-a="goview" data-v="g"><b>${S.rw ? Number(S.rw.points || 0).toLocaleString('es-VE') : '–'}</b><span>VillaPuntos</span></button><button type="button" data-a="goview" data-v="g"><b>${S.rw ? S.rw.streak || 0 : '–'}</b><span>Días de racha</span></button></div></div>
+    <p class="sect">Tu actividad</p><div class="pt3s">
+    ${ptile('goview', 'p', 'motos', 'g', 'Mis viajes', S.history.length ? 'Pide otro' : 'Pide el primero')}
+    ${ptile('vtab', 'orders', 'recibo', 'o', 'Mis pedidos', 'Tus compras')}
+    ${G ? ptile('goview', 'g', 'regalo', 'p', 'Premios', 'Inglés y cupones') : ''}
+    ${T ? ptile('goview', 't', 'bus', 'b', 'Terminal', 'Muy pronto') : ''}
+    ${ptile('vtab', 'mine', 'tienda', 'r', 'Mi negocio', 'Vende en la Vitrina')}
+    ${ptile('goview', 'd', 'volante', 'k', d ? 'Conductor' : 'Ser conductor', d ? (d.status === 'aprobado' ? 'Recibe viajes' : 'Mira tu registro') : 'Gana manejando')}
+    ${isStaff() ? ptile('goview', 'a', 'escudo', 'd', 'Administración', 'Viajes y negocios') : ''}
     </div>
+    ${inflCard()}
     ${accountHTML()}
     ${helpCard()}
     <button type="button" class="btn3 out" data-a="logout">Cerrar sesión</button>
@@ -2749,7 +2857,7 @@ tabsEl.addEventListener('click', e => {
   S.view = b.dataset.v; S.confirm = null; lastFit = ''; if (map) clearMarkers();
   window.scrollTo(0, 0); enterView();
 });
-panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.target.open; }, true);
+panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.target.open; else if (e.target.id === 'ndg') S.ndg = e.target.open; }, true);
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
   if (el.id === 'dq') { S.aDq = el.value; const t = norm(el.value); let n = 0; panel.querySelectorAll('#dlist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); if (!x.hidden) n++; }); const c = panel.querySelector('#dqn'); if (c) c.textContent = t ? (n ? `${n} encontrado${n === 1 ? '' : 's'}` : 'No encontré ningún conductor con eso.') : ''; return; }
@@ -2788,6 +2896,8 @@ panel.addEventListener('click', async e => {
   if (a === 'pweye') { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Ocultar la contraseña' : 'Ver la contraseña'); }
   else if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
+  else if (a === 'hdest') { S.svc = 'viaje'; goView('p'); [350, 1100].forEach(t => setTimeout(() => { const q = $('#q-d'); if (q && !S.dest && document.activeElement === document.body) q.focus(); }, t)); }
+  else if (a === 'hlast') { const t = S.history.find(x => x.dest_label); S.svc = 'viaje'; if (t && t.dest_lat != null) { S.dest = [t.dest_lat, t.dest_lng]; S.dref = t.dest_label; S.dauto = false; S.pick = 'none'; S.quote = null; requote(); } goView('p'); }
   else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
   else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }
   else if (a === 'theme') { setTheme(v); renderAccount(); }
@@ -3408,7 +3518,7 @@ const V = window.MGV ? window.MGV({ S, sb, $, panel, esc, fx, bsf, kmf, toast, t
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'VillaGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
-const X = window.MGX ? window.MGX({ S, sb, panel, esc, fx, bsf, toast, render }) : null;
+const X = window.MGX ? window.MGX({ inVilla, S, sb, panel, esc, fx, bsf, toast, render, localSearch, estPrice, distKm, nightPct, nightTxt }) : null;
 boot().catch(e => { console.error(e); hideSplash(); panel.innerHTML = `<div class="pad"><p class="bad">${esc(errMsg(e))}</p><button type="button" class="btn" onclick="location.reload()">Reintentar</button></div>`; });
 /* ================= Segundo vehículo (ej. carro y moto) ================= */
 // El extra se aprueba aparte. Al elegir con cuál trabajar, la base de datos intercambia los datos con el principal.

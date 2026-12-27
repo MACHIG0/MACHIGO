@@ -4,7 +4,9 @@ const VERSION = 'villago-v66';
 // Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
 const TILES = 'villago-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
 const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|^tiles\.openfreemap\.org$/;
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'visita.js', 'vitrina.js', 'ingles-data.js', 'ingles.js', 'premios.js', 'terminal.js', 'ruta.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
+// Fotos de tiendas y productos: cada teléfono las baja una sola vez (no se gasta Supabase ni datos de más)
+const FOTOS = 'villago-fotos-v1', FOTO_MAX = 500;
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'visita.js', 'pv/lista.js', 'portadas.js', 'vitrina.js', 'ingles-data.js', 'ingles.js', 'premios.js', 'terminal.js', 'ruta.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -13,11 +15,12 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.startsWith('villago-') && k !== VERSION && k !== TILES).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('villago-') && k !== VERSION && k !== TILES && k !== FOTOS).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'GET' && e.request.destination === 'image' && (/\/object\/public\/business-media\//.test(url.pathname) || (url.origin === location.origin && /\/pv\/[^/]+\.webp$/.test(url.pathname)))) { e.respondWith(foto(e)); return; }
   if (e.request.method === 'GET' && TILE_HOST.test(url.hostname)) { e.respondWith(tile(e)); return; }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Primero internet (para recibir actualizaciones); si falla, la copia guardada.
@@ -69,3 +72,12 @@ self.addEventListener('notificationclick', e => {
     return self.clients.openWindow(url);
   }));
 });
+
+/* Fotos: cada una tiene su propia dirección (si la tienda la cambia, cambia la dirección), así que la guardada siempre sirve. */
+let fotoPuts = 0;
+async function foto(e) {
+  const c = await caches.open(FOTOS), u = e.request.url, hit = await c.match(u); if (hit) return hit;
+  let res; try { res = await fetch(u, { mode: 'cors', credentials: 'omit' }); } catch (err) { return fetch(e.request); }
+  if (res.ok) { const copy = res.clone(); e.waitUntil(c.put(u, copy).then(async () => { if (++fotoPuts % 40 === 0) { const k = await c.keys(); await Promise.all(k.slice(0, Math.max(0, k.length - FOTO_MAX)).map(x => c.delete(x))); } }).catch(() => {})); }
+  return res;
+}

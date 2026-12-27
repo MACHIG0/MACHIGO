@@ -117,7 +117,7 @@ function ticket(b) {
 function mineHTML() {
   const L = (t.d && t.d.mine) || [];
   return L.length ? L.map(ticket).join('') + `<p class="mut small">Puedes cancelar con devolución hasta 6 horas antes de la salida (se descuenta la comisión de ${brand}). Si el vehículo cancela, te devolvemos todo.</p>`
-    : '<div class="card soft"><p>Todavía no tienes boletos.</p><button type="button" class="btn2" data-a="ttab" data-v="buy">Ver salidas</button></div>';
+    : window.MGE('Todavía no tienes boletos', 'Cuando compres tu pasaje, lo verás aquí con su código.', '<button type="button" class="btn" data-a="ttab" data-v="buy">Ver salidas</button>');
 }
 
 /* ---------- Chofer o dueño ---------- */

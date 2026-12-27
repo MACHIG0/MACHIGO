@@ -161,7 +161,7 @@ ${enCard()}
     <section id="gpts" class="pmx-s" aria-labelledby="gpt"><h3 id="gpt">Cambia tus puntos</h3>
       ${g.left && g.left.cap != null ? `<p class="mut small">Quedan <b>${g.left.left} de ${g.left.cap}</b> premios este mes para todo MachiGo, ${g.left.user_cap === 1 ? '1 por persona' : g.left.user_cap + ' por persona'}.${g.left.mine >= g.left.user_cap ? ' Ya hiciste tu canje de este mes; tus puntos se guardan.' : ''}</p>` : ''}
       ${(r.rewards || []).map(x => { const ok = x.cost <= r.points, ask = g.confirm === x.id;
-        return `<div class="cpn${ok ? ' ok' : ''}"><div class="cpn-l"><b>${pts(x.cost)}</b><span>puntos</span></div><div class="cpn-r"><b>${esc(x.title)}</b><small>Sirve en ${SVC[x.service]}${VEHS[x.vehicle]}</small>
+        return `<div class="cpn${ok ? ' ok' : ''}"><div class="cpn-l"><b>${pts(x.cost)}</b><span>puntos</span></div><div class="cpn-r"><b>${esc(x.title)}</b><small>Sirve en ${SVC[x.service].replace(/^solo /, '')}${VEHS[x.vehicle]}</small>
           ${ok ? `<button type="button" class="btn2" data-a="mgredeem" data-v="${x.id}" ${g.busy ? 'disabled' : ''}>${ask ? `¿Seguro? Cambiar ${pts(x.cost)} puntos` : 'Canjear'}</button>` : `<div class="cpn-b"><i style="--p:${Math.min(100, Math.round(r.points / x.cost * 100))}%"></i></div><small>Te faltan ${pts(x.cost - r.points)}</small>`}</div></div>`; }).join('') || '<p class="mut">Pronto habrá premios para canjear.</p>'}
       </section>
     <div class="streak${r.streak_active ? ' on' : ''}"><div><b>${r.streak_active ? '🔥 ¡Racha activa!' : '🔥 Activa tu racha'}</b>

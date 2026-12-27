@@ -4,7 +4,8 @@ Uso: python3 tools/miniaturas.py vitrina.json [carpeta_cache]   (vitrina.json = 
 Solo baja las fotos nuevas, borra las que ya no se usan y reescribe app/pv/lista.js."""
 import json, sys, os, io, hashlib, urllib.request, concurrent.futures as cf
 from PIL import Image, ImageOps
-OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'pv')
+APP = os.environ.get('APP', 'app')   # APP=villago para VillaGo
+OUT = os.path.join(os.path.dirname(__file__), '..', APP, 'pv')
 def key(u):                      # mismo cálculo que tn() en app/vitrina.js
     h = 5381
     for c in u: h = (h * 33 ^ ord(c)) & 0xFFFFFFFF
@@ -18,6 +19,7 @@ def main():
     for b in d['biz']:
         if b['logo_url']: todo[b['logo_url']] = 200
         if b['cover_url']: todo[b['cover_url']] = 760
+    os.makedirs(OUT, exist_ok=True)
     keys = {key(u) for u in todo}; assert len(keys) == len(todo), 'claves repetidas'
     def one(it):
         u, w = it; f = os.path.join(OUT, key(u) + '.webp')
