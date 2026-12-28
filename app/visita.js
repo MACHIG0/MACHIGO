@@ -3,7 +3,7 @@ window.MGX = ({ S, sb, panel, esc, fx, bsf, toast, render, localSearch, estPrice
 const CAT = { comida: ['🍔', 'Comida'], ropa: ['👕', 'Ropa'], calzado: ['👟', 'Calzado'], farmacia: ['💊', 'Farmacia'], supermercado: ['🛒', 'Mercado'], tecnologia: ['📱', 'Tecnología'], belleza: ['💅', 'Belleza'], hogar: ['🏠', 'Hogar'], motos: ['🏍️', 'Motos'], servicios: ['🛠️', 'Servicios'], otros: ['🛍️', 'Otros'] };
 const g = { d: null, act: null, fail: false, loading: false, auth: false, want: '', biz: null, cat: '', q: '', y: 0, est: null };
 try { g.auth = !!localStorage.getItem('mg_known'); } catch (e) { /* sin almacenamiento */ } // quien ya tiene cuenta ve primero la entrada
-{ const q = new URLSearchParams(location.search), v = q.get('v') || '', m = /^n(\d+)/.exec(v); if (m) { g.biz = +m[1]; g.auth = false; } else if (v || q.get('c')) g.auth = true; } // el QR de una tienda abre esa tienda
+{ const q = new URLSearchParams(location.search), v = q.get('v') || '', m = /^n(\d+)/.exec(v); if (m) { g.biz = +m[1]; g.auth = false; } else if (v || q.get('c') || q.get('amigo')) g.auth = true; } // el QR de una tienda abre esa tienda
 const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const t12 = t => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'p. m.' : 'a. m.'; h = h % 12 || 12; return h + (m ? ':' + String(m).padStart(2, '0') : '') + ' ' + ap; };
 const isOpen = b => { const h = b.hours || {}; if (b.closed_now) return false; if (!Array.isArray(h.d) || !h.o || !h.c) return null; const n = new Date(), d = n.getDay(), t = n.toTimeString().slice(0, 5); return h.c > h.o ? h.d.includes(d) && t >= h.o && t < h.c : (h.d.includes(d) && t >= h.o) || (h.d.includes((d + 6) % 7) && t < h.c); };

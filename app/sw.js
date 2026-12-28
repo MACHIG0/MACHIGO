@@ -69,7 +69,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'MachiGo', {
     body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag || 'machigo', renotify: true,
     vibrate: d.horn ? [500, 150, 500, 150, 500, 150, 500] : [300, 120, 300, 120, 300], requireInteraction: d.kind === 'new_trip',
-    data: { url: d.url || './' }
+    data: { url: /^amigo-\d/.test(d.tag || '') ? './?v=am' : d.url || './' }
   }));
 });
 self.addEventListener('notificationclick', e => {
