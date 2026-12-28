@@ -30,6 +30,7 @@ const IK = {
   tecnologia: '<rect x="6.500" y="2.500" width="11" height="19" rx="3"/><path d="M11 18.500h2"/>',
   belleza: '<path d="M8.500 11V6.500L13 3.500V11"/><path d="M7 11h7.500v9.500H7z"/><path d="M18.500 4v3M17 5.500h3"/>',
   hogar: '<path d="m3.500 11 8.500-7 8.500 7"/><path d="M6 9.500V20h12V9.500"/><path d="M10 20v-5.500h4V20"/>',
+  amigos: '<circle cx="8.500" cy="8" r="3.500"/><path d="M2 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6"/><path d="M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.600c2.400.9 4 2.900 4 5.400"/>',
   motos: '<circle cx="5.500" cy="16.500" r="3"/><circle cx="18.500" cy="16.500" r="3"/><path d="M8.500 16.500h5l2.500-6H8L5.500 13.500M14 7h2.500l2 9.500"/>',
   servicios: '<path d="M14.500 6.500a4 4 0 0 1 5-1.500l-2.700 2.700 1.500 1.500L21 6.500a4 4 0 0 1-5.500 5L8 19a2.100 2.100 0 0 1-3-3l7.500-7.500z"/>',
   otros: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>',
@@ -574,6 +575,7 @@ const rate = () => Number(S.settings && S.settings.bs_rate || 0);
 
 /* ================= Estado ================= */
 // QR del conductor: ?c=<id> elige a ese conductor (se guarda para después del inicio de sesión)
+try { const m = new URLSearchParams(location.search).get('amigo'); if (/^[0-9a-f]{10}$/i.test(m || '')) localStorage.setItem('vg_amigo', m.toLowerCase()); } catch (e) { /* sin almacenamiento */ } // enlace de amigo
 try { const c = new URLSearchParams(location.search).get('c'); if (/^[0-9a-f-]{36}$/i.test(c || '')) localStorage.setItem('vg_pickdrv', c); } catch (e) { /* sin almacenamiento */ }
 const S = {
   session: null, recovery: false, authMode: 'login', busy: false,
@@ -996,8 +998,9 @@ async function boot() {
   if (S.session) await loadAll(); else render();
 }
 function resetAll() {
+  if (AM) AM.close();
   Object.keys(ch).forEach(unsub); stopGps();
-  Object.assign(S, { profile: null, driver: null, trip: null, dTrip: null, done: null, origin: null, dest: null, quote: null, history: [], open: [], view: 'h' });
+  Object.assign(S, { profile: null, driver: null, trip: null, dTrip: null, amN: 0, wantMe: false, done: null, origin: null, dest: null, quote: null, history: [], open: [], view: 'h' });
   if (map) clearMarkers();
 }
 /* ===== Cédula de identidad (solo la ven la persona y el administrador) ===== */
@@ -1037,8 +1040,9 @@ async function loadAll() {
   if (qv === 'a' && adm) S.aTab = 'live';
   S.view = S.pickD && !qv ? 'p' : qv === 'a' && adm ? 'a' : qv === 'd' && S.driver ? 'd' : qv === 'p' ? 'p' : qv === 'g' && G ? 'g' : T && T.route(qv) ? 't' : V && V.route(qv) ? 'v' : qv === 'u' ? 'u' : S.driver && S.driver.status === 'aprobado' ? 'd' : 'h';
   if (G) G.checkin();
+  let ami = null; try { ami = localStorage.getItem('vg_amigo'); localStorage.removeItem('vg_amigo'); } catch (e) { /* sin almacenamiento */ }
   await enterView();
-  if (G) setTimeout(() => G.promo(), 600);
+  if (ami) openAM({ code: ami }); else if (qv === 'am') openAM(); else { amLoad(); if (G) setTimeout(() => G.promo(), 600); }
 }
 async function enterView() {
   render();
@@ -1553,7 +1557,7 @@ function pHTML() {
       <div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === S.stars}" data-a="star" data-v="${n}" class="${n <= S.stars ? 'on' : ''}" aria-label="${n} ${n === 1 ? 'estrella' : 'estrellas'}">★</button>`).join('')}</div>
       <p class="mut small" aria-live="polite">${words[S.stars]}</p>
       <button type="button" class="btn" data-a="rate" ${S.stars ? '' : 'disabled'}>Enviar calificación</button>
-      <button type="button" class="btn3" data-a="skiprate">Ahora no</button></div>${G ? G.doneCard() : ''}</div>`;
+      <button type="button" class="btn3" data-a="skiprate">Ahora no</button></div>${t.driver_id ? `<button type="button" class="amc" data-a="amadd" data-v="${t.driver_id}"><span aria-hidden="true">🤝</span><span><b>Agregar a ${esc(first(t.driverName) || 'tu conductor')} como amigo</b><small>La próxima vez se lo pides directo</small></span><em aria-hidden="true">+</em></button>` : ''}${G ? G.doneCard() : ''}</div>`;
   }
   if (S.trip) {
     const t = S.trip, d = S.tDriver, p = S.tDriverP;
@@ -1575,7 +1579,7 @@ function pHTML() {
     if (t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de la Villa y al equipo de VillaGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
     if (t.status === 'buscando' && t.requested_driver) {
       const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
-      h += `<div class="pickd wait">${w ? `<span class="av" aria-hidden="true">${avatarIn(w)}</span>` : ''}<div><small>🎯 Elegiste a este conductor por su QR</small><b>Esperando a que ${esc(w ? first(w.full_name) : 'tu conductor')} acepte…</b><span>Si no responde, pásale el viaje a todos los conductores.</span></div></div>
+      h += `<div class="pickd wait">${w ? `<span class="av" aria-hidden="true">${avatarIn(w)}</span>` : ''}<div><small>🎯 Elegiste a este conductor</small><b>Esperando a que ${esc(w ? first(w.full_name) : 'tu conductor')} acepte…</b><span>Si no responde, pásale el viaje a todos los conductores.</span></div></div>
         <button type="button" class="btn3" data-a="release" data-v="${t.id}">Pedir a cualquier conductor</button>`;
     }
     if (d && p) {
@@ -1633,7 +1637,7 @@ function pHTML() {
       <label>¿El repartidor debe comprarlo? Monto aproximado en $ (opcional)<input data-f="purchase" value="${esc(S.purchase)}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Déjalo vacío si ya está pagado"><small class="mut">Si lo compra el repartidor, podrá escribirte por WhatsApp para confirmar la compra y el pago.</small></label>
       <div class="grid2"><label>Quién recibe (opcional)<input data-f="rcpName" value="${esc(S.rcpName)}" maxlength="80" placeholder="Nombre"></label>
       <label>Teléfono de quien recibe<input data-f="rcpPhone" value="${esc(S.rcpPhone)}" type="tel" maxlength="20" placeholder="0414-1234567"></label></div></div>` : ''}
-    ${S.pickD && S.svc === 'viaje' ? pickHTML() : ''}
+    ${S.pickD && S.svc === 'viaje' ? pickHTML() : S.svc === 'viaje' ? amCard('p') : ''}
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km, outV) + paxFee(v) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}><span class="vh-i ${v}" aria-hidden="true">${v === 'moto' ? '🏍️' : '🚗'}</span><b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Solo en la zona de motos' : p != null ? '<strong>' + fx(p) + '</strong> ≈ ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.short_km != null ? f.short_price : f.minimum) : ''}</small></button>`; }).join('')}</div>
@@ -1769,6 +1773,7 @@ function profileHTML() {
     <p class="sect">Tu actividad</p><div class="pt3s">
     ${ptile('goview', 'p', 'motos', 'g', 'Mis viajes', S.history.length ? 'Pide otro' : 'Pide el primero')}
     ${ptile('vtab', 'orders', 'recibo', 'o', 'Mis pedidos', 'Tus compras')}
+    ${ptile('amigos', '', 'amigos', 'b', 'Amigos' + amBdg(), 'Chat y viajes')}
     ${G ? ptile('goview', 'g', 'regalo', 'p', 'Premios', 'Inglés y cupones') : ''}
     ${T ? ptile('goview', 't', 'bus', 'b', 'Terminal', 'Muy pronto') : ''}
     ${ptile('vtab', 'mine', 'tienda', 'r', 'Mi negocio', 'Vende en la Vitrina')}
@@ -1852,7 +1857,9 @@ async function loadDriverView() {
     S.dTrip = t || null;
     if (S.dTrip) { await loadPass(); watchDTrip(); }
     await loadEarn(); await loadBal();
+    S.wantMe = false;
     if (S.driver.online) { startGps(); await loadOpen(); subOpen(); }
+    else { const { data: w } = await sb.from('trips').select('id').eq('requested_driver', id).eq('status', 'buscando').limit(1); S.wantMe = !!(w && w.length); }
   }
   if (S.view === 'd') render();
 }
@@ -1868,7 +1875,7 @@ async function loadOpen() {
 let openT = 0;
 function subOpen() {
   if (ch.open) return;
-  const refresh = () => { clearTimeout(openT); openT = setTimeout(async () => { const n = S.open.length, had = new Set(S.open.map(t => t.id)); await loadOpen(); if (S.open.length > n) { buzz(); const t = S.open.find(x => !had.has(x.id)); if (t && !S.dTrip) aviso(isEnv(t) ? 'envio' : 'carrera'); } if (S.view === 'd' && !S.dTrip) render(); }, 400); };
+  const refresh = () => { clearTimeout(openT); openT = setTimeout(async () => { const n = S.open.length, had = new Set(S.open.map(t => t.id)); await loadOpen(); if (S.open.length > n) { buzz(); const t = S.open.find(x => !had.has(x.id)); if (t && !S.dTrip) aviso(isEnv(t) ? 'envio' : 'carrera'); } if (S.view === 'd' && !S.dTrip) render(); reqBar(); }, 400); };
   ch.open = sb.channel('open-trips').on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, refresh).subscribe();
   timers.open = setInterval(refresh, 20000);
 }
@@ -2101,7 +2108,7 @@ const pickOn = () => !!(S.pickD && S.svc === 'viaje' && S.veh === S.pickD.vehicl
 function pickClear() { S.pickD = null; try { localStorage.removeItem('vg_pickdrv'); } catch (e) { /* nada */ } }
 function pickHTML() {
   const d = S.pickD;
-  return `<div class="pickd"><span class="av" aria-hidden="true">${avatarIn(d)}</span><div><small>🎯 Conductor elegido por QR</small><b>${esc(d.full_name || 'Conductor')}</b>
+  return `<div class="pickd"><span class="av" aria-hidden="true">${avatarIn(d)}</span><div><small>${d.src === 'amigo' ? '🤝 Le pides a tu amigo' : '🎯 Conductor elegido por QR'}</small><b>${esc(d.full_name || 'Conductor')}</b>
     <span>${VEH[d.vehicle_type] || ''} · ${esc(d.vehicle_desc || '')} · Placa ${esc(d.plate || '')}</span>${d.online ? '' : '<span class="bad">Ahora está desconectado; igual le avisamos.</span>'}</div>
     <button type="button" class="linkbtn" data-a="pickx">Quitar</button></div>`;
 }
@@ -2143,6 +2150,52 @@ async function drvPoster(id) {
   const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `qr-${(first(d.full_name) || 'conductor').toLowerCase()}-${(d.plate || '').toLowerCase()}.png`; a.click();
   toast(d.vehicle_type === 'moto' ? 'QR descargado. Imprímelo y pégalo en tu moto o tu casco.' : 'QR descargado. Imprímelo y pégalo en el carro.', 'ok');
 }
+// Solicitudes por aceptar: primero las que lo eligieron a él, con lo que gana y el botón a la vista
+const pickMin = t => Math.max(1, Math.round((Date.parse(t.requested_until) - Date.parse(t.created_at)) / 60000));
+const minWord = n => n === 1 ? '1 minuto' : n + ' minutos';
+const openSort = () => [...S.open].sort((a, b) => (b.requested_driver === uid()) - (a.requested_driver === uid()));
+function reqCard(t) {
+  const mine = t.requested_driver === uid(), env = isEnv(t), far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) : '';
+  return `<div class="rq${mine ? ' mine' : ''}" data-rq="${t.id}">${mine ? `<p class="rq-tag">${t.store_driver ? '🏪 Pedido de tu tienda: tienes 90 segundos para aceptar' : `🎯 Te eligió a ti${t.requested_until ? ': tienes ' + minWord(pickMin(t)) : ''}`}</p>` : ''}
+    <div class="rq-h"><div><small>Ganas</small><b>${fx(t.total - t.commission)}</b></div><p>${env ? '📦 ' + KIND[t.pkg_kind] : (t.vehicle_type === 'moto' ? '🛵' : '🚗') + ' Viaje'} · <b>${kmf(t.distance_km)}</b>${far ? `<br>${env ? 'Se recoge' : 'El pasajero está'} a <b>${far}</b>` : ''}</p></div>
+    ${t.origin_label || t.dest_label ? `<div class="rq-r">${t.origin_label ? `<span><i class="o"></i>${esc(t.origin_label)}</span>` : ''}${t.dest_label ? `<span><i class="d"></i>${esc(t.dest_label)}</span>` : ''}</div>` : ''}
+    ${t.big_load ? '<p class="small"><b>👥 Pedido grande: lleva a alguien que te ayude a cargarlo</b></p>' : ''}${env ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}
+    <button type="button" class="btn rq-b" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${env ? 'Aceptar envío' : 'Aceptar viaje'}</button>
+    ${mine ? `<button type="button" class="btn3" data-a="release" data-v="${t.id}">No puedo, pásalo a otros conductores</button>` : ''}
+    <p class="mut small">${esc(timeAgo(t.created_at))} · Cobras ${fx(t.total)} en ${PAY[t.payment_method]}${t.origin_note ? ` · 🏠 ${esc(t.origin_note)}` : ''}${paxTxt(t) ? ` · ${paxTxt(t)}` : ''}${t.notes ? ` · Nota: ${esc(t.notes)}` : ''}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: VillaGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}</div>`;
+}
+function reqHTML() {
+  return S.open.length ? `<div class="rqs" id="reqs"><h2>${S.open.length === 1 ? 'Tienes 1 viaje por aceptar' : `Tienes ${S.open.length} viajes por aceptar`}</h2>${openSort().map(reqCard).join('')}</div>`
+    : `<div class="card row rq-w" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p><b>Esperando viajes…</b><br><span class="mut small">Aparecen aquí mismo.</span></p></div>`;
+}
+// Barra fija: hay un viaje esperando y el conductor está en otra pantalla o bajó en la suya
+function reqBar() {
+  let e = $('#reqbar'); const on = !!(S.session && S.driver && S.driver.online && !S.dTrip && S.open.length && !(S.trip && S.view === 'p')), r = S.view === 'd' && $('#reqs'), seen = r && r.getBoundingClientRect().bottom > 130 && r.getBoundingClientRect().top < innerHeight - 190;
+  if (!on || seen) { if (e) e.remove(); return; }
+  const t = openSort()[0], k = S.open.length + '-' + t.id; if (e && e.dataset.k === k) return; if (e) e.remove();
+  e = document.createElement('button'); e.type = 'button'; e.id = 'reqbar'; e.dataset.k = k;
+  e.innerHTML = `<span class="rb-i" aria-hidden="true">${isEnv(t) ? '📦' : t.vehicle_type === 'moto' ? '🛵' : '🚗'}</span><span><b>${S.open.length === 1 ? '1 viaje esperando' : S.open.length + ' viajes esperando'}</b><small>Ganas ${fx(t.total - t.commission)}</small></span><em>Ver</em>`;
+  e.onclick = () => { if (S.view !== 'd') { S.view = 'd'; lastFit = ''; if (map) clearMarkers(); enterView(); } setTimeout(() => { const q = $('#reqs'); if (q) window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 76), behavior: 'smooth' }); }, 80); };
+  document.body.appendChild(e);
+}
+let rbT = 0; window.addEventListener('scroll', () => { if (!S.open.length || rbT) return; rbT = setTimeout(() => { rbT = 0; reqBar(); }, 150); }, { passive: true });
+/* ================= Amigos (amigos.js, se descarga al abrirlo) ================= */
+let AM = null, amP = null; S.amN = 0;
+const loadAM = () => amP || (amP = new Promise((ok, no) => {
+  const c = document.createElement('link'), j = document.createElement('script'); c.rel = 'stylesheet'; c.href = 'amigos.css'; j.src = 'amigos.js'; let n = 0; const done = () => { if (++n === 2) ok(); };
+  c.onload = j.onload = done; c.onerror = j.onerror = () => { amP = null; c.remove(); j.remove(); no(new Error('No se pudo abrir. Revisa tu conexión e intenta otra vez.')); }; document.head.append(c, j);
+}).then(() => { AM = window.MGAM({ S, sb, esc, uid, avatarIn, timeAgo, toast, toastErr, sfx, first, VEH, brand: 'VillaGo', link: 'https://machig0.github.io/MACHIGO/villago/?amigo=', ask: amAsk, badge: n => { S.amN = n; amBadge(); }, closed: () => { if (S.view !== 'd' || !S.dTrip) render(); } }); }));
+async function openAM(o) { try { await loadAM(); await AM.open(o); } catch (e) { toastErr(e); } }
+// Pedirle el viaje a un amigo conductor: queda elegido y solo falta el destino
+async function amAsk(x) {
+  if (S.trip) { toast('Ya tienes un viaje en curso.', 'err'); return false; }
+  const { data, error } = await sb.rpc('driver_card', { p_driver: x.uid }); if (error || !data) { toast('Ahora no puede recibir viajes. Escríbele por el chat.', 'err'); return false; }
+  S.pickD = { ...data, src: 'amigo' }; S.veh = data.vehicle_type; S.svc = 'viaje'; S.done = null; goView('p'); return true;
+}
+function amBadge() { document.querySelectorAll('.am-bdg').forEach(e => { e.textContent = S.amN || ''; e.hidden = !S.amN; }); }
+const amBdg = () => `<i class="am-bdg" ${S.amN ? '' : 'hidden'}>${S.amN || ''}</i>`;
+const amLoad = () => { sb.rpc('friends_badge').then(({ data }) => { if (data != null && data !== S.amN) { S.amN = data; amBadge(); } }, () => {}); };
+const amCard = k => `<button type="button" class="amc" data-a="amigos"><span aria-hidden="true">🤝</span><span><b>${k === 'd' ? 'Mis pasajeros de confianza' : 'Pedirle a un amigo'}</b><small>${k === 'd' ? 'Agrégalos para que te pidan directo a ti' : 'Tus conductores de confianza'}</small></span>${amBdg()}<em aria-hidden="true">›</em></button>`;
 function dHTML() {
   const d = S.driver;
   if (!d) return `<div class="pad"><div><h2>Maneja con VillaGo</h2><p class="mut">Regístrate como conductor o repartidor. Revisamos tus datos y te avisamos cuando estés aprobado.</p></div>
@@ -2165,12 +2218,14 @@ function dHTML() {
     <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}${S.profile && S.profile.avatar_url ? ' · ✓ Foto' : ''}</p>
     <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div>
     ${d.status === 'pendiente' ? profileCard(d) : ''}</div>`;
-  let h = `<div class="pad"><div class="card"><div class="row between"><div style="flex:1"><h2>${d.online ? 'Conectado' : 'Desconectado'}</h2>
+  const on = d.online && !S.dTrip, st0 = `<div class="card"><div class="row between"><div style="flex:1"><h2>${d.online ? 'Conectado' : 'Desconectado'}</h2>
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
-    <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>
-    <div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
+    <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>`, st1 = `<div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
+  // Lo primero siempre: los viajes por aceptar (o el viaje que lleva); lo demás va debajo
+  let h = '<div class="pad">' + (S.dTrip ? '' : (on && S.open.length ? reqHTML() + st0 : st0 + (on ? reqHTML() : S.wantMe ? `<div class="card rq mine"><p class="rq-tag">🎯 Un pasajero te está pidiendo a ti</p><p>Conéctate para ver el viaje y aceptarlo.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>` : '')) + st1);
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
+  if (!S.dTrip) h += amCard('d');
   if (!S.dTrip) h += dShopsCard() + actCard() + profileCard(d) + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` : '');
   if (S.dTrip) {
     const t = S.dTrip, p = S.dPass || {};
@@ -2193,17 +2248,7 @@ function dHTML() {
       <button type="button" class="btn" data-a="advance" data-v="${next[0]}">${next[1]}</button>
       ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
     h += chatHTML(t, (p.full_name || '').split(' ')[0] || (env ? 'el cliente' : 'el pasajero'), true);
-  } else if (d.online) {
-    h += `<h3>Solicitudes esperando (${S.open.length})</h3>`;
-    h += S.open.length ? `<div class="list">${S.open.map(t => {
-      const far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) + ' de ti' : '';
-      return `<div class="it${t.requested_driver === uid() ? ' mine' : ''}">${t.requested_driver === uid() ? '<p class="pickme">🎯 Este pasajero te eligió por tu QR</p>' : ''}<div class="row between"><b>${isEnv(t) ? '<span class="badge w">Envío · ' + KIND[t.pkg_kind] + '</span> ' : ''}${kmf(t.distance_km)}${far ? ' · ' + far : ''}</b><b>${fx(t.total)}</b></div>
-        <p class="mut small">${esc(timeAgo(t.created_at))} · ${PAY[t.payment_method]}${t.origin_label ? ' · ' + esc(t.origin_label) : ''}</p>
-        ${isEnv(t) ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}${t.origin_note ? `<p class="small">🏠 ${esc(t.origin_note)}</p>` : ''}${paxTxt(t) ? `<p class="small"><b>${paxTxt(t)}</b></p>` : ''}${t.notes ? `<p class="small mut">Nota: ${esc(t.notes)}</p>` : ''}
-        <p class="ok">Ganas ${fx(t.total - t.commission)}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: cobras ${fx(t.total)} y VillaGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}
-        <button type="button" class="btn" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${isEnv(t) ? 'Aceptar envío' : 'Aceptar viaje'}</button>
-        ${t.requested_driver === uid() ? `<button type="button" class="btn3" data-a="release" data-v="${t.id}">No puedo, pásalo a otros conductores</button>` : ''}</div>`; }).join('')}</div>`
-      : '<div class="card row" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p>Esperando solicitudes…</p></div>';
+    h += st0 + st1;
   }
   h += helpCard();
   return h + '</div>';
@@ -2828,7 +2873,7 @@ function render() {
   if (logged) paintNav();
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
   chatDock();
-  if (!logged) { showMap(false); setHint(''); if (X) X.load(); panel.innerHTML = X && X.on() ? X.html() : authHTML(); animate(); hideSplash(); syncWake(); return; }
+  if (!logged) { reqBar(); showMap(false); setHint(''); if (X) X.load(); panel.innerHTML = X && X.on() ? X.html() : authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
   if (S.view !== 'g' && document.body.classList.contains('enlock') && G && G.closeEn) G.closeEn();
   if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
@@ -2840,7 +2885,7 @@ function render() {
   else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
   else if (aFix(), S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); if (PN) PN.after(); drawLive(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } if (PN) PN.after(); }
-  animate(); hideSplash(); if (NAV) NAV.sync();
+  animate(); hideSplash(); if (NAV) NAV.sync(); mapwrap.classList.toggle('rqm', S.view === 'd' && !S.dTrip && S.open.length > 0); reqBar();
 }
 function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHint(pHint()); animate(); } else render(); }
 // Animación de entrada solo cuando cambia la pantalla (no en cada actualización)
@@ -2932,6 +2977,8 @@ panel.addEventListener('click', async e => {
   if (a === 'pweye') { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Ocultar la contraseña' : 'Ver la contraseña'); }
   else if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
+  else if (a === 'amigos') { b.disabled = true; await openAM(); b.disabled = false; }
+  else if (a === 'amadd') { b.disabled = true; const { data, error } = await sb.rpc('friend_add', { p_user: v }); if (error) { toastErr(error); b.disabled = false; } else { toast(data === 'amigos' ? '¡Ya son amigos!' : 'Solicitud enviada. Te avisamos cuando acepte.', 'ok'); b.querySelector('b').textContent = data === 'amigos' ? '¡Ya son amigos!' : 'Solicitud enviada ✓'; b.querySelector('em').textContent = '✓'; } }
   else if (a === 'hdest') { S.svc = 'viaje'; goView('p'); [350, 1100].forEach(t => setTimeout(() => { const q = $('#q-d'); if (q && !S.dest && document.activeElement === document.body) q.focus(); }, t)); }
   else if (a === 'hlast') { const t = S.history.find(x => x.dest_label); S.svc = 'viaje'; if (t && t.dest_lat != null) { S.dest = [t.dest_lat, t.dest_lng]; S.dref = t.dest_label; S.dauto = false; S.pick = 'none'; S.quote = null; requote(); } goView('p'); }
   else if (a === 'goenv') { S.svc = 'envio'; goView('p'); }
@@ -3518,6 +3565,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     if (!e.data || e.data.type !== 'villago-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
     if (new URL(e.data.url).searchParams.get('chat')) S.chatOpen = true;
+    if (v === 'am') { if (AM && AM.isOpen()) AM.refresh(); else openAM(); return; } amLoad();
     if (v && T && T.route(v)) { S.view = 't'; lastFit = ''; if (map) clearMarkers(); }
     else if (v && V && V.route(v)) { S.view = 'v'; lastFit = ''; if (map) clearMarkers(); }
     else if (v === 'g' && G) { S.view = 'g'; lastFit = ''; if (map) clearMarkers(); }

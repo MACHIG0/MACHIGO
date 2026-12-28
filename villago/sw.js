@@ -1,6 +1,6 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) siempre se piden a internet; el mapa se guarda para verse sin señal.
-const VERSION = 'villago-v71';
+const VERSION = 'villago-v72';
 // Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
 const TILES = 'villago-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
 const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|^tiles\.openfreemap\.org$/;
@@ -60,7 +60,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'VillaGo', {
     body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag || 'villago', renotify: true,
     vibrate: d.horn ? [500, 150, 500, 150, 500, 150, 500] : [300, 120, 300, 120, 300], requireInteraction: d.kind === 'new_trip',
-    data: { url: d.url || './' }
+    data: { url: /^amigo-\d/.test(d.tag || '') ? './?v=am' : d.url || './' }
   }));
 });
 self.addEventListener('notificationclick', e => {
