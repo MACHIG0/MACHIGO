@@ -1,6 +1,6 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) siempre se piden a internet; el mapa se guarda para verse sin señal.
-const VERSION = 'villago-v72';
+const VERSION = 'villago-v73';
 // Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
 const TILES = 'villago-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
 const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|^tiles\.openfreemap\.org$/;
@@ -20,7 +20,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method === 'GET' && e.request.destination === 'image' && (/\/object\/public\/business-media\//.test(url.pathname) || (url.origin === location.origin && /\/pv\/[^/]+\.webp$/.test(url.pathname)))) { e.respondWith(foto(e)); return; }
+  if (e.request.method === 'GET' && e.request.destination === 'image' && (/\/object\/public\/(business-media|avatars|promo)\//.test(url.pathname) || (url.origin === location.origin && /\/pv\/[^/]+\.webp$/.test(url.pathname)))) { e.respondWith(foto(e)); return; }
   if (e.request.method === 'GET' && TILE_HOST.test(url.hostname)) { e.respondWith(tile(e)); return; }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Primero internet (para recibir actualizaciones); si falla, la copia guardada.

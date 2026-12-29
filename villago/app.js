@@ -3,7 +3,29 @@
 
 /* ================= Utilidades ================= */
 const C = window.VILLAGO_CONFIG;
-const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey);
+// Si el servidor queda en pausa (402: límite del plan), se avisa, no se insiste y NO se cierra la sesión de nadie:
+// a la librería se le responde 503 («intenta luego») y se comprueba cada minuto si ya volvió.
+const PAUSA = { on: false, t: 0 };
+const pausaRes = () => new Response(JSON.stringify({ message: 'VillaGo está en pausa por un momento. Tu cuenta y tus datos están a salvo.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+function pausaSet(on) {
+  if (on === PAUSA.on) return;
+  PAUSA.on = on;
+  let b = document.getElementById('pausabar');
+  if (!b) { b = document.createElement('div'); b.id = 'pausabar'; b.setAttribute('role', 'status'); document.body.append(b); }
+  b.innerHTML = '<b>VillaGo está en pausa por un momento</b><span>Estamos trabajando para volver. Tu cuenta y tus datos están a salvo.</span>'; b.hidden = !on;
+  clearTimeout(PAUSA.t);
+  if (on) { const again = () => { PAUSA.t = setTimeout(async () => {
+    if (!document.hidden) try { const r = await fetch(C.supabaseUrl + '/auth/v1/health', { headers: { apikey: C.supabaseKey }, cache: 'no-store' }); if (r.ok) { location.reload(); return; } } catch (e) { /* sin señal */ }
+    again();
+  }, 45000 + Math.random() * 30000); }; again(); }
+}
+const sbFetch = async (u, o) => {
+  if (PAUSA.on) return pausaRes();
+  const r = await fetch(u, o);
+  if (r.status !== 402) return r;
+  pausaSet(true); return pausaRes();
+};
+const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { global: { fetch: sbFetch } });
 const $ = s => document.querySelector(s);
 const panel = $('#panel'), tabsEl = $('#tabs'), mapwrap = $('#mapwrap'), hint = $('#maphint');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3312,7 +3334,7 @@ async function uploadAvatar(file) {
   try {
     const blob = await toJpeg(file, 320, true);
     const path = uid() + '/avatar.jpg';
-    const up = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+    const up = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '31536000' });
     if (up.error) throw up.error;
     const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
     const { error } = await sb.from('profiles').update({ avatar_url: url }).eq('id', uid());
