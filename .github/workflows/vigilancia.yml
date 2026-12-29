@@ -1,6 +1,6 @@
 name: Vigilancia MachiGo
 
-# Cada 30 minutos revisa que la app abra y que el servidor (Supabase) responda.
+# Cada 30 minutos revisa que MachiGo y VillaGo abran y que sus servidores (Supabase) respondan.
 # - Si algo falla, abre un aviso en "Issues" del repositorio (GitHub te manda un correo).
 # - Cuando vuelve a funcionar, cierra ese aviso solo.
 # - De paso mantiene activo el proyecto para que Supabase no lo pause por inactividad.
@@ -27,6 +27,9 @@ jobs:
       APP: https://machig0.github.io/MACHIGO/app/
       SB: https://aqgoeqenrujpwfbmycex.supabase.co
       KEY: sb_publishable_e32F5Im4G7cA190Nmyl34g_JZ_mMyxD
+      APP2: https://machig0.github.io/MACHIGO/villago/
+      SB2: https://kposovkcvszltfhnwkrh.supabase.co
+      KEY2: sb_publishable_S7HvlmN3FJxcCmLtnMfmXQ_KXiuTTbw
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -44,6 +47,12 @@ jobs:
           app=$(intento -f "$APP") && echo "$app" | grep -q 'MachiGo' || fallas="$fallas\n- La página de la app no abre ($APP)"
           auth=$(intento -f "$SB/auth/v1/health" -H "apikey: $KEY") && echo "$auth" | grep -q 'GoTrue' || fallas="$fallas\n- El inicio de sesión (Supabase Auth) no responde"
           db=$(intento -f -X POST "$SB/rest/v1/rpc/health" -H "apikey: $KEY" -H 'Content-Type: application/json' -d '{}') && echo "$db" | grep -q '"ok": *true' || fallas="$fallas\n- La base de datos no responde: $(echo "$db" | head -c 300)"
+          app2=$(intento -f "$APP2") && echo "$app2" | grep -q 'VillaGo' || fallas="$fallas\n- La página de VillaGo no abre ($APP2)"
+          db2=$(intento -f -X POST "$SB2/rest/v1/rpc/health" -H "apikey: $KEY2" -H 'Content-Type: application/json' -d '{}') && echo "$db2" | grep -q '"ok": *true' || fallas="$fallas\n- La base de datos de VillaGo no responde: $(echo "$db2" | head -c 300)"
+          for x in "$SB $KEY MachiGo" "$SB2 $KEY2 VillaGo"; do
+            set -- $x
+            [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$1/auth/v1/health" -H "apikey: $2")" = 402 ] && fallas="$fallas\n- **Supabase bloqueó $3 por el plan o el pago.** Entra a https://supabase.com/dashboard/org/_/billing y revisa la tarjeta, las facturas y el consumo"
+          done
           if [ -n "$fallas" ]; then
             printf 'Fallas:%b\n' "$fallas"
             { echo 'fallas<<EOF'; printf '%b\n' "$fallas"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
@@ -62,7 +71,7 @@ jobs:
           if [ -z "$abierto" ]; then
             gh label create caida --color B91C1C --description 'MachiGo no responde' --force >/dev/null 2>&1 || true
             hora=$(TZ=America/Caracas date '+%d/%m/%Y %I:%M %p')
-            gh issue create --label caida --title "⚠️ MachiGo tiene un problema ($hora)" --body "$(printf 'La vigilancia automática encontró esto:\n%s\n\n**Qué revisar:**\n1. Entra a https://supabase.com/dashboard y mira si el proyecto dice *Paused* (pausado): si es así, toca *Restore*.\n2. Mira https://status.supabase.com y https://www.githubstatus.com por si es una falla general.\n3. Revisa en Supabase → Settings → Usage si se llegó a algún límite del plan gratis.\n\nEste aviso se cierra solo cuando todo vuelva a funcionar.' "$FALLAS")" || true
+            gh issue create --label caida --title "⚠️ MachiGo tiene un problema ($hora)" --body "$(printf 'La vigilancia automática encontró esto:\n%s\n\n**Qué revisar:**\n1. Entra a https://supabase.com/dashboard y mira si el proyecto dice *Paused* (pausado): si es así, toca *Restore*.\n2. Mira https://status.supabase.com y https://www.githubstatus.com por si es una falla general.\n3. Revisa en Supabase → Settings → Usage si se llegó a algún límite del plan o si falló el cobro.\n\nEste aviso se cierra solo cuando todo vuelva a funcionar.' "$FALLAS")" || true
           fi
           exit 1
 

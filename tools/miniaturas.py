@@ -21,16 +21,23 @@ def main():
         if b['cover_url']: todo[b['cover_url']] = 760
     os.makedirs(OUT, exist_ok=True)
     keys = {key(u) for u in todo}; assert len(keys) == len(todo), 'claves repetidas'
+    viejas = [f for f in os.listdir(OUT) if f.endswith('.webp')]
+    if len(keys) < len(viejas) / 2: sys.exit('La lista llegó incompleta: no se cambia nada')
+    malas = set()
     def one(it):
         u, w = it; f = os.path.join(OUT, key(u) + '.webp')
         if os.path.exists(f): return
         c = cache and os.path.join(cache, hashlib.md5(u.encode()).hexdigest()[:10])
-        raw = open(c, 'rb').read() if c and os.path.exists(c) else urllib.request.urlopen(u, timeout=30).read()
-        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))); im = im.convert('RGBA' if im.mode in ('RGBA', 'LA', 'P') else 'RGB')
+        try:
+            raw = open(c, 'rb').read() if c and os.path.exists(c) else urllib.request.urlopen(u, timeout=30).read()
+            im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))); im.load()
+        except Exception as e: print('sin miniatura:', u, e); malas.add(key(u)); return   # la app usa la original
+        im = im.convert('RGBA' if im.mode in ('RGBA', 'LA', 'P') else 'RGB')
         m = min(im.size) if w < 700 else im.size[0]
         if m > w: im = im.resize((round(im.size[0] * w / m), round(im.size[1] * w / m)), Image.LANCZOS)
         im.save(f, 'WEBP', quality=68, method=5)
     with cf.ThreadPoolExecutor(8) as ex: list(ex.map(one, todo.items()))
+    keys -= malas
     for f in os.listdir(OUT):
         if f.endswith('.webp') and f[:-5] not in keys: os.remove(os.path.join(OUT, f))
     open(os.path.join(OUT, 'lista.js'), 'w').write("window.MGPV=new Set('" + ' '.join(sorted(keys)) + "'.split(' '));\n")

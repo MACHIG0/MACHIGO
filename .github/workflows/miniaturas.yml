@@ -1,0 +1,46 @@
+name: Fotos livianas de las tiendas
+
+# Cada madrugada crea copias pequeñas de las fotos nuevas de tiendas y productos y las guarda en la página,
+# para que los teléfonos las bajen de GitHub y no gasten la cuota de descarga de Supabase.
+# Solo toca app/pv y villago/pv. Si algo sale mal no cambia nada: la app sigue usando la foto original.
+
+on:
+  schedule:
+    - cron: '22 8 * * *' # 4:22 a. m. en Venezuela
+  push:
+    branches: [main]
+    paths: ['.github/workflows/miniaturas.yml', 'tools/miniaturas.py']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: miniaturas
+
+jobs:
+  crear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow
+      - name: Crear las que falten
+        run: |
+          for a in app villago; do
+            url=$(grep -oE 'https://[a-z]+\.supabase\.co' $a/config.js | head -1); key=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' $a/config.js | head -1)
+            curl -sSf --max-time 60 -X POST "$url/rest/v1/rpc/guest_vitrina" -H "apikey: $key" -H 'Content-Type: application/json' -d '{}' -o "$RUNNER_TEMP/$a.json"
+            APP=$a python3 tools/miniaturas.py "$RUNNER_TEMP/$a.json"
+          done
+      - name: Guardar y publicar si hubo cambios
+        run: |
+          git add app/pv villago/pv
+          if git diff --cached --quiet; then echo "No hay fotos nuevas."; exit 0; fi
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Fotos livianas de las tiendas al día (automático)'
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+          gh workflow run pages.yml --ref main
