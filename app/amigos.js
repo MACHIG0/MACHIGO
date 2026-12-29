@@ -42,6 +42,29 @@ window.MGAM = function (A) { // A: { S, sb, esc, uid, avatarIn, timeAgo, toast, 
   const wave = id => Array.from({ length: 26 }, (_, i) => `<i style="height:${28 + Math.abs(Math.sin(id * 1.7 + i * 1.3) * 42 + Math.sin(i * .7 + id) * 26)}%"></i>`).join('');
   const inner = m => m.kind === 'sticker' && STK[m.media] ? `<img class="am-st s-${m.media}" src="st/${m.media}.webp" width="150" height="150" alt="${STK[m.media]}">`
     : m.kind === 'voz' ? `<div class="am-v" data-m="${m.id}"><button type="button" data-q="play" data-v="${m.id}" aria-label="Escuchar nota de voz de ${m.secs} segundos">${PLAY}</button><span class="am-wv" aria-hidden="true">${wave(m.id)}</span><time>${mmss(m.secs || 0)}</time></div>` : `<span>${esc(m.body)}</span>`;
+  /* Los audios viven en el teléfono (IndexedDB). El servidor solo los pasa: al llegar se borran de allá. */
+  let dbP = null; const VDB = 'machigo-voces', KEEP = 80;
+  const idb = () => dbP || (dbP = new Promise((ok, no) => { const q = indexedDB.open(VDB, 1); q.onupgradeneeded = () => q.result.createObjectStore('v', { keyPath: 'k' }).createIndex('t', 't'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }).catch(e => { dbP = null; throw e; }));
+  const vTx = async (mode, f) => { const d = await idb(); return new Promise((ok, no) => { const t = d.transaction('v', mode), q = f(t.objectStore('v')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); };
+  async function vPut(k, blob) {
+    const buf = await blob.arrayBuffer(); await vTx('readwrite', o => o.put({ k, t: Date.now(), ty: blob.type, buf }));
+    try { const K = await vTx('readonly', o => o.index('t').getAllKeys()); if (K && K.length > KEEP) await vTx('readwrite', o => { K.slice(0, K.length - KEEP).forEach(x => o.delete(x)); return null; }); } catch (e) { /* luego */ }
+  }
+  const vGet = async k => { try { const x = await vTx('readonly', o => o.get(k)); return x ? new Blob([x.buf], { type: x.ty }) : null; } catch (e) { return null; } };
+  const vJobs = new Map();
+  // Devuelve la dirección para oírla. Si viene de camino, la guarda en este teléfono y la borra del servidor.
+  function vLoad(m) {
+    if (blobs.has(m.media)) return Promise.resolve(blobs.get(m.media)); if (vJobs.has(m.media)) return vJobs.get(m.media);
+    const j = (async () => {
+      let b = await vGet(m.media);
+      if (!b) {
+        const { data, error } = await sb.storage.from('friend-voices').download(m.media); if (error || !data) throw error || new Error('sin audio'); b = data;
+        if (m.sender !== uid()) { try { await vPut(m.media, b); sb.storage.from('friend-voices').remove([m.media]).then(() => {}, () => {}); } catch (e) { /* sin espacio: queda allá hasta que venza */ } }
+      }
+      const u = URL.createObjectURL(b); blobs.set(m.media, u); return u;
+    })().finally(() => vJobs.delete(m.media)); vJobs.set(m.media, j); return j;
+  }
+  const vTake = L => L.filter(m => m.kind === 'voz' && m.sender !== uid() && Date.now() - Date.parse(m.created_at) < 1728e5).forEach(m => vLoad(m).catch(() => {}));
   const vEl = id => box && box.querySelector(`.am-v[data-m="${id}"]`);
   function vPaint(m, on, k) { const e = vEl(m.id); if (!e) return; const b = e.querySelector('button'); if (b.dataset.on !== String(on)) { b.dataset.on = on; b.innerHTML = on ? PAUSE : PLAY; } e.classList.remove('ld'); e.querySelectorAll('.am-wv i').forEach((x, i) => x.classList.toggle('on', i / 26 < k)); e.querySelector('time').textContent = mmss(on || k ? (m.secs || 0) * k : m.secs || 0); }
   function hush() { if (au) { au.onended = au.ontimeupdate = au.onerror = null; au.pause(); } if (playing) vPaint(playing, false, 0); playing = null; }
@@ -50,11 +73,9 @@ window.MGAM = function (A) { // A: { S, sb, esc, uid, avatarIn, timeAgo, toast, 
     if (playing === m && au) { if (au.paused) { au.play().catch(() => {}); vPaint(m, true, au.currentTime / m.secs); } else { au.pause(); vPaint(m, false, au.currentTime / m.secs); } return; }
     hush(); playing = m; au = au || new Audio();
     let u = blobs.get(m.media);
-    if (!u) { // se baja solo al tocarla y una sola vez
+    if (!u) { // todavía no ha llegado o no se ha abierto
       const e = vEl(id); if (e) e.classList.add('ld'); au.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; au.onerror = null; au.play().catch(() => {}); // iPhone: el permiso para sonar se pide en el toque
-      const { data, error } = await sb.storage.from('friend-voices').download(m.media); if (e) e.classList.remove('ld');
-      if (error || !data) { if (playing === m) playing = null; toast(Date.now() - Date.parse(m.created_at) > 15 * 864e5 ? 'Esta nota de voz ya venció. Duran 15 días.' : 'No se pudo abrir la nota de voz. Revisa tu conexión.', 'err'); return; }
-      u = URL.createObjectURL(data); blobs.set(m.media, u);
+      try { u = await vLoad(m); } catch (x) { if (playing === m) playing = null; toast(navigator.onLine === false ? 'Sin conexión. Intenta otra vez.' : 'Esta nota de voz ya no está en este teléfono.', 'err'); return; } finally { if (e) e.classList.remove('ld'); }
     }
     if (playing !== m) return;
     au.src = u; au.ontimeupdate = () => vPaint(m, !au.paused, Math.min(1, au.currentTime / (m.secs || 1))); au.onended = () => { playing = null; vPaint(m, false, 0); };
@@ -72,7 +93,7 @@ window.MGAM = function (A) { // A: { S, sb, esc, uid, avatarIn, timeAgo, toast, 
     if (rec !== me || !cur) { st.getTracks().forEach(t => t.stop()); if (rec === me) rec = null; return; }
     // m4a primero: lo reproducen iPhone y Android por igual
     const ty = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
-    try { me.mr = new MediaRecorder(st, { ...(ty ? { mimeType: ty } : {}), audioBitsPerSecond: 32000 }); } catch (e) { st.getTracks().forEach(t => t.stop()); rec = null; toast('Tu teléfono no permite grabar aquí.', 'err'); return; }
+    try { me.mr = new MediaRecorder(st, { ...(ty ? { mimeType: ty } : {}), audioBitsPerSecond: 24000 }); } catch (e) { st.getTracks().forEach(t => t.stop()); rec = null; toast('Tu teléfono no permite grabar aquí.', 'err'); return; }
     me.st = st; me.wait = false; me.t0 = performance.now(); me.mr.ondataavailable = e => { if (e.data.size) me.parts.push(e.data); };
     me.end = new Promise(ok => { me.mr.onstop = ok; }); me.mr.start();
     try { const C = window.AudioContext || window.webkitAudioContext; me.ac = new C(); me.an = me.ac.createAnalyser(); me.an.fftSize = 256; me.ac.createMediaStreamSource(st).connect(me.an); } catch (e) { /* sin medidor */ }
@@ -90,7 +111,7 @@ window.MGAM = function (A) { // A: { S, sb, esc, uid, avatarIn, timeAgo, toast, 
     r.busy = true; const id = cur.id; recStop(r); recPaint(); await r.end;
     const ty = (r.mr.mimeType || r.parts[0] && r.parts[0].type || 'audio/webm').split(';')[0], ext = /mp4|aac|m4a/.test(ty) ? 'm4a' : /ogg/.test(ty) ? 'ogg' : 'webm', blob = new Blob(r.parts, { type: ty });
     try {
-      if (!r.path) { const path = `${id}/${uid()}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`; const up = await sb.storage.from('friend-voices').upload(path, blob, { contentType: ty, cacheControl: '1209600' }); if (up.error) throw up.error; r.path = path; }
+      if (!r.path) { const path = `${id}/${uid()}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`; const up = await sb.storage.from('friend-voices').upload(path, blob, { contentType: ty, cacheControl: '0' }); if (up.error) throw up.error; r.path = path; await vPut(path, blob).catch(() => {}); }
       const { data, error } = await sb.rpc('friend_send', { p_id: id, p_body: '', p_kind: 'voz', p_media: r.path, p_secs: Math.max(1, Math.min(MAX, Math.round(r.s))) }); if (error) throw error;
       blobs.set(r.path, URL.createObjectURL(blob)); if (rec === r) rec = null; if (cur && cur.id === id) { recPaint(); add(data, true); } A.sfx('ok');
     } catch (e) { r.busy = false; if (rec === r) recPaint(); toastErr(e); } // queda grabada: puede reintentar
@@ -125,11 +146,11 @@ window.MGAM = function (A) { // A: { S, sb, esc, uid, avatarIn, timeAgo, toast, 
   const off = () => { recDrop(); hush(); tray = false; if (ch) sb.removeChannel(ch); ch = null; clearInterval(tick); };
   async function pull(id) {
     const last = msgs.length ? msgs[msgs.length - 1].id : 0; let q = sb.from('friend_messages').select('*').eq('friend_id', id); q = last ? q.gt('id', last).order('id').limit(100) : q.order('id', { ascending: false }).limit(60);
-    const { data } = await q; if (!cur || cur.id !== id) return; (data || []).slice().sort((a, b) => a.id - b.id).forEach(m => add(m, last > 0));
+    const { data } = await q; if (!cur || cur.id !== id) return; const N = (data || []).slice().sort((a, b) => a.id - b.id); N.forEach(m => add(m, last > 0)); vTake(N);
   }
   async function open(id) {
     const x = D.list.find(y => y.id === id && y.st === 'amigos'); if (!x) return; off(); cur = x; msgs = []; menu = false; draft = ''; const un = x.unread; x.unread = 0; count(); paint();
-    ch = sb.channel('amigo-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friend_messages', filter: 'friend_id=eq.' + id }, p => add(p.new, true)).subscribe();
+    ch = sb.channel('amigo-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friend_messages', filter: 'friend_id=eq.' + id }, p => { add(p.new, true); vTake([p.new]); }).subscribe();
     tick = setInterval(() => { if (!document.hidden) pull(id); }, 30000); // respaldo si se corta la conexión en vivo
     await pull(id); if (un) sb.rpc('friend_read', { p_id: id }).then(() => {}, () => {});
   }

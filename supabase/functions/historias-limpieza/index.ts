@@ -11,7 +11,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Método no permitido.' }, 405);
-  // Notas de voz del chat con más de 15 días
+  // Notas de voz que nadie recibió en 48 horas
   const v = await db.rpc('voices_old');
   const V = ((v.data ?? []) as string[]).filter((n) => /^\d+\/[0-9a-f-]{36}\/[0-9a-z]+\.(m4a|webm|ogg)$/.test(n));
   if (V.length) { const q = await db.storage.from('friend-voices').remove(V); if (q.error) console.error(q.error.message); }

@@ -1,23 +1,32 @@
--- Chat de amigos: stickers de MachiGo y notas de voz de hasta 1 minuto. Los audios son privados y se borran a los 15 días.
+-- Chat de amigos: stickers de MachiGo y notas de voz de hasta 1 minuto. Los audios NO se guardan aquí:
+-- solo pasan. Apenas llegan al otro teléfono se borran, y lo que nadie recibió se borra a las 48 horas.
 alter table public.friend_messages add column if not exists kind text not null default 'texto' check (kind in ('texto', 'sticker', 'voz'));
 alter table public.friend_messages add column if not exists media text check (char_length(media) <= 120);
 alter table public.friend_messages add column if not exists secs smallint check (secs between 1 and 60);
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('friend-voices', 'friend-voices', false, 1048576, array['audio/mp4', 'audio/webm', 'audio/ogg', 'audio/aac', 'audio/x-m4a'])
+values ('friend-voices', 'friend-voices', false, 716800, array['audio/mp4', 'audio/webm', 'audio/ogg', 'audio/aac', 'audio/x-m4a'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
--- Carpeta: <id de la amistad>/<quien envía>/<archivo>. Solo los dos del chat pueden oírlo, y el admin si lo reportan.
+-- Carpeta: <id de la amistad>/<quien envía>/<archivo>. Solo los dos del chat pueden bajarlo o borrarlo.
 create or replace function private.voice_chat(p_name text) returns bigint language sql immutable set search_path to '' as $function$
   select case when p_name ~ '^\d{1,15}/[0-9a-f-]{36}/[0-9a-z]{6,24}\.(m4a|webm|ogg)$' then split_part(p_name, '/', 1)::bigint end $function$;
 revoke all on function private.voice_chat(text) from public, anon;
 grant execute on function private.voice_chat(text) to authenticated;
+-- Tope de seguridad: 10 en camino por persona y 300 en total (unos 60 MB en el peor caso)
+create or replace function private.voice_room() returns boolean language sql stable security definer set search_path to '' as $function$
+  select count(*) < 300 and count(*) filter (where split_part(name, '/', 2) = (select auth.uid())::text) < 10 from storage.objects where bucket_id = 'friend-voices' $function$;
+revoke all on function private.voice_room() from public, anon;
+grant execute on function private.voice_room() to authenticated;
 drop policy if exists friend_voices_insert on storage.objects;
 create policy friend_voices_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'friend-voices' and split_part(name, '/', 2) = (select auth.uid())::text and private.in_friend_chat(private.voice_chat(name)));
+  with check (bucket_id = 'friend-voices' and split_part(name, '/', 2) = (select auth.uid())::text and private.in_friend_chat(private.voice_chat(name)) and (select private.voice_room()));
 drop policy if exists friend_voices_select on storage.objects;
 create policy friend_voices_select on storage.objects for select to authenticated
-  using (bucket_id = 'friend-voices' and (private.in_friend_chat(private.voice_chat(name)) or (select private.is_admin())));
+  using (bucket_id = 'friend-voices' and private.in_friend_chat(private.voice_chat(name)));
+drop policy if exists friend_voices_delete on storage.objects;
+create policy friend_voices_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'friend-voices' and private.in_friend_chat(private.voice_chat(name)));
 
 drop function if exists public.friend_send(bigint, text);
 create or replace function public.friend_send(p_id bigint, p_body text, p_kind text default 'texto', p_media text default null, p_secs int default null) returns public.friend_messages language plpgsql security definer set search_path to '' as $function$
@@ -51,10 +60,9 @@ end $function$;
 revoke all on function public.friend_send(bigint, text, text, text, int) from public, anon;
 grant execute on function public.friend_send(bigint, text, text, text, int) to authenticated;
 
--- El borrado de archivos lo hace la función historias-limpieza; esto solo le dice cuáles vencieron (los reportados se guardan 180 días)
+-- El borrado de archivos lo hace la función historias-limpieza; esto solo le dice cuáles vencieron
 create or replace function public.voices_old() returns setof text language sql stable security definer set search_path to '' as $function$
-  select o.name from storage.objects o where o.bucket_id = 'friend-voices' and o.created_at < now() - interval '15 days'
-    and not exists (select 1 from public.friend_reports r where r.created_at > now() - interval '180 days' and split_part(o.name, '/', 2) in (r.against::text, r.by_user::text) and o.created_at > r.created_at - interval '15 days' and o.created_at < r.created_at)
+  select o.name from storage.objects o where o.bucket_id = 'friend-voices' and o.created_at < now() - interval '48 hours'
   order by o.created_at limit 200 $function$;
 revoke all on function public.voices_old() from public, anon, authenticated;
 grant execute on function public.voices_old() to service_role;
@@ -66,4 +74,4 @@ begin
   end if;
 end $function$;
 revoke all on function private.voices_clean() from public, anon, authenticated;
-select cron.schedule('voces-limpieza', '11 8 * * *', 'select private.voices_clean()');
+select cron.schedule('voces-limpieza', '11 */6 * * *', 'select private.voices_clean()');
