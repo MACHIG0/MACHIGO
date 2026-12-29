@@ -1279,11 +1279,11 @@ const CARART = '<svg class="bsq-car" viewBox="0 0 320 170"><ellipse cx="160" cy=
 const waitTxt = t => { const x = Math.max(0, Math.floor(tAge(t) / 1000)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
 let bsqT = 0;
 const connHTML = t => { const car = t.vehicle_type === 'carro', n = S.act && S.act.moto != null ? S.act[car ? 'carro' : 'moto'] : 0; return n > 0 && !t.requested_driver ? `<small>${car ? 'Carros activos' : 'Motos activas'}</small><b>${n}</b>` : ''; };
-const waitPh = t => (cdLeft(t) > 0) + '|' + (tAge(t) >= 180000) + '|' + lateOk(t);
+const waitPh = t => (cdLeft(t) > 0) + '|' + (tAge(t) >= RS_AT) + '|' + (tAge(t) >= 180000) + '|' + lateOk(t);
 function searchHTML(t) {
   const env = isEnv(t), car = t.vehicle_type === 'carro', w = t.requested_driver && S.pickWait && S.pickWait.id === t.requested_driver ? first(S.pickWait.full_name) : '';
   const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
-  if (!bsqT) bsqT = setInterval(() => { const e = $('#bsq-t'); if (!e || !S.trip || S.trip.status !== 'buscando') { clearInterval(bsqT); bsqT = 0; return; } e.textContent = waitTxt(S.trip); }, 1000);
+  if (!bsqT) bsqT = setInterval(() => { const e = $('#bsq-t'); if (!e || !S.trip || S.trip.status !== 'buscando') { clearInterval(bsqT); bsqT = 0; return; } e.textContent = waitTxt(S.trip); if (S.bsqPh !== waitPh(S.trip) && S.view === 'p' && !S.cAsk) renderPanel(); }, 1000);
   S.bsqPh = waitPh(t);
   let sc = heroHTML(h, `<h2>${t.requested_driver ? `Le avisamos a ${esc(w || 'tu conductor')}` : env ? 'Buscando tu repartidor' : car ? 'Buscando tu carro' : 'Buscando tu moto'}<span class="bsq-d" aria-hidden="true"><i></i><i></i><i></i></span></h2><p>${t.requested_driver ? 'Esperando a que acepte.' : 'Les avisamos a los conductores conectados.'}</p>`);
   if (car) sc = sc.replace(/<div class="hs-b">[\s\S]*?<\/svg><\/div>/, `<div class="hs-b">${CARART}</div>`);
@@ -1370,6 +1370,75 @@ setInterval(() => {
 }, 200);
 const WHY = ['Me equivoqué al pedir', 'Tarda mucho', 'Ya no lo necesito', 'Conseguí otro transporte'];
 const WHY_LATE = ['Tarda mucho en llegar', 'Me pidió que cancelara', 'Ya no lo necesito', 'Me equivoqué de dirección', 'Otro motivo'];
+/* ================= Rescate del viaje =================
+   Si nadie acepta en 90 s: cambiar de vehículo, «Avísame» o seguir esperando. Una sola consulta por viaje, nada en vivo. */
+const RS_AT = 90000, LS_AVISO = 'mg_aviso', RSV = { moto: ['🏍️', 'una moto', 'motos libres', 'moto libre'], carro: ['🚗', 'un carro', 'carros libres', 'carro libre'] };
+const rsClock = d => { try { return clock(new Date(d)); } catch (e) { return ''; } };
+async function rescLoad(t) {
+  if (S.rs && S.rs.id === t.id) return;
+  const r = S.rs = { id: t.id, o: null };
+  const { data, error } = await sb.rpc('rescue_options', { p_trip: t.id });
+  if (S.rs !== r) return; if (!error && data && (data.alt || data.notify)) r.o = data;
+  if (r.o && S.view === 'p' && S.trip && S.trip.id === t.id && !S.cAsk) { renderPanel(); buzz(); }
+}
+function rescHTML(t) {
+  if (tAge(t) < RS_AT) return '';
+  if (!S.rs || S.rs.id !== t.id) { setTimeout(() => rescLoad(t), 0); return ''; }
+  const r = S.rs, o = r.o, a = o && o.alt; if (!o) return '';
+  if (r.hide) return '<button type="button" class="linkbtn rsc-re" data-a="rsopen">Ver otras opciones para tu viaje</button>';
+  const V1 = a && RSV[a.vehicle], here = RSV[t.vehicle_type], dif = a ? Math.round((a.total - a.now) * 100) / 100 : 0;
+  if (r.ask && a) return `<div class="rsc" role="alertdialog" aria-label="Cambiar de vehículo"><h3>¿Pedir ${V1[1]} por ${fx(a.total)}?</h3>
+    <p>Dejamos de buscar ${VEH[t.vehicle_type].toLowerCase()} y les avisamos a ${a.vehicle === 'moto' ? 'las motos' : 'los carros'}. Mismo punto de recogida y mismo destino.${a.vehicle === 'moto' ? ' <b>En la moto va 1 solo pasajero.</b>' : ''}${a.coupon ? ' <b>Tu cupón no se aplica en este cambio.</b>' : ''}</p>
+    <div class="row"><button type="button" class="btn3" data-a="rsback" ${r.busy ? 'disabled' : ''}>Volver</button><button type="button" class="btn" data-a="rsgo" style="flex:1.5" ${r.busy ? 'disabled' : ''}>${r.busy ? 'Cambiando…' : 'Sí, pedir ' + VEH[a.vehicle].toLowerCase()}</button></div></div>`;
+  const nw = r.seen ? '' : ' new'; r.seen = true;
+  return `<div class="rsc${nw}" role="status"><h3>Está tardando más de lo normal</h3><p>${o.free ? `Hay ${o.free} ${o.free === 1 ? here[3] : here[2]}, pero nadie ha respondido.` : `Ahora no hay ${here[2]} en tu zona.`} ¿Qué prefieres?</p>
+    ${a ? `<button type="button" class="rsc-o top" data-a="rsask"><span aria-hidden="true">${V1[0]}</span><span><b>Cambiar a ${VEH[a.vehicle].toLowerCase()} por ${fx(a.total)}</b><small>${a.n} ${a.n === 1 ? V1[3] : V1[2]} ahora${dif ? ` · ${dif < 0 ? 'pagas ' + fx(-dif) + ' menos' : fx(dif) + ' más'}` : ''}</small></span><em aria-hidden="true">›</em></button>` : ''}
+    ${o.notify ? `<button type="button" class="rsc-o" data-a="rsbell" ${r.busy ? 'disabled' : ''}><span aria-hidden="true">🔔</span><span><b>Avísame cuando haya ${here[1]}</b><small>Cierra la app tranquilo. Vale por 2 horas.</small></span><em aria-hidden="true">›</em></button>` : ''}
+    <button type="button" class="rsc-o" data-a="rshide"><span aria-hidden="true">⏳</span><span><b>Seguir esperando</b><small>Les volvemos a avisar cada minuto.</small></span></button>
+    <p class="rsc-f">Cambiar o pedir que te avisemos no suma puntos por cancelar.</p></div>`;
+}
+async function rescDo(k) {
+  const t = S.trip, r = S.rs; if (!t || !r || r.busy) return;
+  if (k === 'rsbell' && !S.pushOn && !await enablePush('ask')) return;
+  if (S.trip !== t && (!S.trip || S.trip.id !== t.id || S.trip.status !== 'buscando')) return;
+  r.busy = true; unsub('trip'); renderPanel();
+  const { data, error } = k === 'rsgo' ? await sb.rpc('rescue_switch', { p_trip: t.id, p_max: r.o.alt.total }) : await sb.rpc('rescue_notify', { p_trip: t.id });
+  r.busy = false; r.ask = false;
+  if (error) { toastErr(error); S.rs = null; await loadPassenger(); return; }
+  S.origin = [t.origin_lat, t.origin_lng]; S.dest = [t.dest_lat, t.dest_lng]; S.oref = t.origin_label || ''; S.dref = t.dest_label || ''; S.cAsk = ''; S.rs = null; lastFit = '';
+  if (k === 'rsgo') { sfx('ok'); S.veh = data.vehicle_type; S.skew = Date.now() - Date.parse(data.created_at); S.trip = data; S.quote = null; toast(`Listo: ahora buscamos ${RSV[data.vehicle_type][1]}.`, 'ok'); await watchTrip(); render(); window.scrollTo(0, 0); return; }
+  const m = { u: uid(), v: t.vehicle_type, until: data, o: S.origin, d: S.dest, ol: S.oref, dl: S.dref, a: t.pax_adults || 1, k: t.pax_kids || 0, p: t.payment_method };
+  try { localStorage.setItem(LS_AVISO, JSON.stringify(m)); } catch (e) { /* sin espacio */ }
+  S.veh = t.vehicle_type; S.trip = null; toast(`Hecho. Te avisamos apenas haya ${RSV[t.vehicle_type][1]} libre.`, 'ok'); await loadPassenger(); requote(); window.scrollTo(0, 0);
+}
+const avisoGet = () => { const m = lsGet(LS_AVISO, null); return m && m.u === uid() && RSV[m.v] && Date.parse(m.until) > Date.now() ? m : null; };
+function avisoEnd() { if (!lsGet(LS_AVISO, null)) return; localStorage.removeItem(LS_AVISO); sb.rpc('rescue_forget').then(() => {}, () => {}); }
+function avisoHTML() {
+  const m = avisoGet(); if (!m) return '';
+  return `<div class="rsc bell" role="status"><h3><span aria-hidden="true">🔔</span> Te avisamos cuando haya ${RSV[m.v][1]}</h3><p>Hasta las ${rsClock(m.until)}. ${m.dl ? `Guardamos tu viaje a <b>${esc(m.dl)}</b>.` : 'Guardamos tu viaje.'}</p>
+    <div class="row"><button type="button" class="btn3" data-a="avdel">Quitar aviso</button><button type="button" class="btn" data-a="avgo" style="flex:1.4">Pedir ahora</button></div></div>`;
+}
+/* ¿Cuesta conseguir conductor a esta hora? Se pregunta una vez por hora y solo con destino puesto */
+function hintLoad() {
+  const h = Math.floor(Date.now() / 36e5); if (S.hintH === h) return; S.hintH = h;
+  sb.rpc('wait_hint').then(({ data }) => { S.hint = data || null; if (data && (data.moto || data.carro) && S.view === 'p' && !S.trip && S.dest) renderPanel(); }, () => {});
+}
+function hintHTML(noMoto) {
+  if (!S.dest) return ''; hintLoad();
+  if (!S.hint || !S.hint[S.veh] || pickOn()) return '';
+  const alt = S.svc === 'viaje' && S.veh === 'carro' && !noMoto && S.adults === 1 && !S.kids && S.hint.moto === false && S.act && S.act.moto > 0;
+  return `<div class="cwarn rsc-h" role="status"><b>🕐 A esta hora cuesta conseguir ${S.veh}</b><span>Puede tardar varios minutos. Pídelo con tiempo${alt ? ' o, si vas solo, ve en moto: suele responder más rápido' : ''}.</span>${alt ? '<button type="button" class="btn3" data-a="veh" data-v="moto">Cambiar a moto</button>' : ''}</div>`;
+}
+/* Conductor: ¿sigues disponible? */
+async function availLoad() { const { data, error } = await sb.rpc('avail_me'); S.av = error ? null : data; }
+function availHTML() {
+  const a = S.av, d = S.driver; if (!a || S.dTrip) return '';
+  if (d.online && a.ask_until && Date.parse(a.ask_until) > Date.now()) return `<div class="rsc ask" role="alertdialog" aria-label="¿Sigues disponible?"><h3>🙋 ¿Sigues disponible?</h3>
+    <p>${a.missed === 1 ? 'Pasó <b>1 viaje</b>' : `Pasaron <b>${+a.missed || 0} viajes</b>`} sin tu respuesta. Si no contestas, te desconectamos a las <b>${rsClock(a.ask_until)}</b>.</p>
+    <div class="row"><button type="button" class="btn3" data-a="online">No, desconectarme</button><button type="button" class="btn" data-a="avok" style="flex:1.3">Sí, aquí estoy</button></div></div>`;
+  if (!d.online && a.off) return `<div class="rsc" role="status"><h3>😴 Te desconectamos por ahora</h3><p>No contestaste si seguías disponible. No pierdes nada: vuelve cuando quieras trabajar.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>`;
+  return '';
+}
 /* ================= Teléfonos privados ================= */
 async function phonesOf(ids) {
   ids = [...new Set((ids || []).filter(Boolean))]; if (!ids.length) return {};
@@ -1516,7 +1585,7 @@ async function pedir() {
   S.skew = Date.now() - Date.parse(data.created_at); S.trip = data; S.code = ''; S.codeInput = ''; S.cupMsg = ''; S.quote = null; lastFit = '';
   rememberNote(S.origin, S.onote); rememberNote(S.dest, S.dnote);
   S.pkgDesc = ''; S.rcpName = ''; S.rcpPhone = ''; S.purchase = ''; S.notes = ''; S.onote = ''; S.dnote = ''; S._onote = ''; S._dnote = '';
-  await watchTrip(); render();
+  avisoEnd(); await watchTrip(); render();
 }
 async function shareTrip() {
   const t = S.trip, d = S.tDriver, p = S.tDriverP;
@@ -1609,7 +1678,8 @@ function pHTML() {
     const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
     let h = '<div class="pad trkpad">' + (t.status === 'buscando' ? searchHTML(t) : `<div class="live" role="status"><span class="livedot" aria-hidden="true"></span><div><b>Seguimiento en vivo</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${head[0]}</small></div></div>
       <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`);
-    if (t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de ${t.zone === 'sj' ? 'tu zona' : 'Machiques'} y al equipo de MachiGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
+    const rs = t.status === 'buscando' && !t.requested_driver ? rescHTML(t) : ''; h += rs;
+    if (!rs && t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de ${t.zone === 'sj' ? 'tu zona' : 'Machiques'} y al equipo de MachiGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
     if (t.status === 'buscando' && t.requested_driver) {
       const w = S.pickWait && S.pickWait.id === t.requested_driver ? S.pickWait : null;
       pickTimer(t);
@@ -1657,7 +1727,7 @@ function pHTML() {
   let h = `<div class="pad pform"><div class="svc slim" role="group" aria-label="Tipo de servicio">
       <button type="button" data-a="svc" data-v="viaje" aria-pressed="${!env}"><span class="svc-ico v" aria-hidden="true"><i>🏍️</i><em>🚗</em></span><b>Viaje</b><small>Moto o carro</small></button>
       <button type="button" data-a="svc" data-v="envio" aria-pressed="${env}"><span class="svc-ico e" aria-hidden="true"><i>📦</i><em>🍔</em></span><b>Envío o delivery</b><small>Comida, ropa, paquetes</small></button></div>
-    ${S.act && !(S.act.moto + S.act.carro) ? actHTML(env) : ''}
+    ${avisoHTML()}${S.act && !(S.act.moto + S.act.carro) ? actHTML(env) : ''}
     <h2 class="steph"><span class="stepn">1</span>${env ? '¿Qué llevamos y a dónde?' : '¿A dónde vamos?'}</h2>
     ${S.origin ? '' : `<p class="mut">${S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…'}</p>`}
     ${routeHTML(env)}
@@ -1674,7 +1744,7 @@ function pHTML() {
     <h3 class="steph"><span class="stepn">2</span>${env ? '¿En qué lo llevamos?' : '¿En qué te vas?'}</h3>
     <div class="veh">${['moto', 'carro'].map(v => { const p = km ? estPrice(v, km) + paxFee(v) : null; const f = S.fares.find(x => x.vehicle_type === v); const off = v === 'moto' && noMoto;
       return `<button type="button" data-a="veh" data-v="${v}" aria-pressed="${S.veh === v}" ${off ? 'disabled' : ''}><span class="vh-i ${v}" aria-hidden="true">${v === 'moto' ? '🏍️' : '🚗'}</span><b>${VEH[v]}</b>${S.act ? `<em class="vact${S.act[v] ? '' : ' no'}">${S.act[v] ? '🟢 ' + S.act[v] + (v === 'moto' ? (S.act[v] === 1 ? ' activa' : ' activas') : (S.act[v] === 1 ? ' activo' : ' activos')) : 'Ninguno conectado'}</em>` : ''}<small>${off ? 'Fuera de la zona de moto' : p != null ? '<strong>' + fx(p) + '</strong> ≈ ' + bsf(p, rate()) : f ? 'Desde ' + fx(f.minimum) : ''}</small></button>`; }).join('')}</div>
-    ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}
+    ${noMoto ? `<div class="cwarn" role="status">🚗 ${NOMOTO}</div>` : ''}${hintHTML(noMoto)}
     ${paxHTML()}
     ${statsHTML()}
     ${S.history.some(x => x.status === 'completado') || Date.now() >= WELCOME_UNTIL ? '' : !S.code ? `<button type="button" class="welcup" data-a="cupw"><b>🎁 ¿Primer viaje? 25% de descuento</b><span>Toca aquí para usar el cupón <b>${WELCOME}</b></span></button>`
@@ -1896,7 +1966,7 @@ async function loadDriverView() {
     S.dTrip = t || null;
     if (S.dTrip) { await loadPass(); watchDTrip(); }
     await loadEarn(); await loadBal();
-    S.wantMe = false;
+    S.wantMe = false; if (!S.dTrip) await availLoad();
     if (S.driver.online) { startGps(); await loadOpen(); subOpen(); }
     else { const { data: w } = await sb.from('trips').select('id').eq('requested_driver', id).eq('status', 'buscando').limit(1); S.wantMe = !!(w && w.length); }
   }
@@ -2035,7 +2105,7 @@ async function toggleOnline() {
   if (on && !S.pushOn) enablePush('quiet');
   const { error } = await sb.from('drivers').update({ online: on }).eq('id', uid());
   if (error) { toastErr(error); return; }
-  S.driver.online = on;
+  S.driver.online = on; S.av = null;
   if (on) { startGps(); await loadOpen(); subOpen(); toast('Estás conectado. Mantén la app abierta para recibir viajes.'); }
   else { stopGps(); unsub('open'); S.open = []; }
   render();
@@ -2356,7 +2426,7 @@ function dHTML() {
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
     <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>`, st1 = `<div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   // Lo primero siempre: los viajes por aceptar (o el viaje que lleva); lo demás va debajo
-  let h = '<div class="pad">' + (S.dTrip ? '' : (on && S.open.length ? reqHTML() + st0 : st0 + (on ? reqHTML() : S.wantMe ? `<div class="card rq mine"><p class="rq-tag">🎯 Un pasajero te está pidiendo a ti</p><p>Conéctate para ver el viaje y aceptarlo.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>` : '')) + st1);
+  let h = '<div class="pad">' + availHTML() + (S.dTrip ? '' : (on && S.open.length ? reqHTML() + st0 : st0 + (on ? reqHTML() : S.wantMe ? `<div class="card rq mine"><p class="rq-tag">🎯 Un pasajero te está pidiendo a ti</p><p>Conéctate para ver el viaje y aceptarlo.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>` : '')) + st1);
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
   if (!S.dTrip) h += amCard('d');
@@ -3239,6 +3309,11 @@ panel.addEventListener('click', async e => {
     toast('⭐ Punto guardado. Lo verás en el buscador y en el mapa.'); renderPanel(); drawRefs(true);
   }
   else if (a === 'cancel') { S.cAsk = S.trip.id + S.trip.status; S.cWhy = ''; S.cTxt = ''; renderPanel(); }
+  else if (a === 'rsask' || a === 'rsback' || a === 'rshide' || a === 'rsopen') { if (S.rs) { S.rs.ask = a === 'rsask'; S.rs.hide = a === 'rshide'; } renderPanel(); }
+  else if (a === 'rsgo' || a === 'rsbell') rescDo(a);
+  else if (a === 'avdel') { avisoEnd(); toast('Aviso quitado.'); renderPanel(); }
+  else if (a === 'avgo') { const m = avisoGet(); if (!m) { renderPanel(); return; } S.svc = 'viaje'; S.origin = m.o; S.dest = m.d; S.oref = m.ol; S.dref = m.dl; S.oauto = S.dauto = false; S.veh = m.v; S.adults = m.a; S.kids = m.k; S.pay = m.p; S.pick = 'none'; lastFit = ''; render(); requote(); const k = $('.veh'); if (k) k.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  else if (a === 'avok') { b.disabled = true; const { error } = await sb.rpc('avail_ok'); if (error) { toastErr(error); b.disabled = false; return; } S.av = null; toast('¡Listo! Sigues recibiendo viajes.', 'ok'); render(); }
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
   else if (a === 'chatopen') chatOpen(true);
   else if (a === 'chatq') chatSend(v);
@@ -3394,6 +3469,7 @@ panel.addEventListener('click', async e => {
     if (error) toastErr(error); else { x.cedula = data; toast(data ? 'Cédula guardada.' : 'Cédula borrada.', 'ok'); render(); }
   }
   else if (a === 'pngo') { const [t, f] = v.split('|'); pnGo(t, f); }
+  else if (a === 'pnresc') { if (PN) PN.resc(v); }
   else if (a === 'pnmet') { if (PN) PN.setMet(v); }
   else if (a === 'pnref') { b.classList.add('sp'); if (PN) await PN.load(true); if (S.aTab !== 'home') await loadAdmin(); toast('Actualizado.', 'ok'); }
   else if (a === 'adf') { S.aDf = v; render(); }
@@ -3781,6 +3857,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     else document.addEventListener('visibilitychange', () => { if (document.hidden) location.reload(); });
   });
   navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'machigo-avail' && S.session && S.view === 'd' && !S.dTrip) { loadDriverView(); return; }
     if (!e.data || e.data.type !== 'machigo-refresh' || !S.session) return;
     const v = new URL(e.data.url).searchParams.get('v');
     if (new URL(e.data.url).searchParams.get('chat')) S.chatOpen = true;

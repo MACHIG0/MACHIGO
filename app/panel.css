@@ -112,3 +112,15 @@
 @media(max-width:340px){.pn-bt{gap:9px}.pn-bt h1{font-size:19px}.pn-bt .pn-i{width:38px;height:38px}.pd>summary{gap:10px}}
 @media(max-width:340px){.pnb .stats div{padding:12px 8px}.pnb .stats span{font-size:12.5px}}
 .two .pn-m1 em{top:-7px;right:-4px}
+
+/* viajes sin conductor */
+.pn-rb .pn-i{color:#fff}.pn-rb .pn-x>b{font-size:17px}
+.pn-rs{--m:light-dark(#D9482B,#E8674A);--y:light-dark(#0B8A63,#1F9D74);display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:var(--sh2)}
+.pn-rt{display:flex;justify-content:space-between;align-items:flex-start}.pn-rt h2{font-size:18px}.pn-rt p{font-size:13.5px;color:var(--mut)}.pn-rs .pn-bk{background:var(--soft);color:var(--ink);border:0;width:44px;height:44px;border-radius:50%}
+.pn-rn{font-size:15px}.pn-rn b{font:700 24px/1.1 "Space Grotesk",Inter,sans-serif}.pn-rd1{font-size:14.5px;padding:8px 12px;border-radius:12px;background:var(--soft)}
+.pn-rf{display:flex;gap:8px}.pn-rf button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink);font:600 14px Inter,sans-serif}.pn-rf [aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:#fff}
+.pn-rc{display:flex;height:132px;border-bottom:1px solid var(--line)}.pn-rc button{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 1px;border:0;border-radius:6px 6px 0 0;background:none}
+.pn-rc [aria-pressed=true]{background:var(--soft)}.pn-rc i{display:block;background:var(--y)}.pn-rc i:first-child{border-radius:4px 4px 0 0}.pn-rc i.m{background:var(--m)}
+.pn-rx{display:grid;grid-template-columns:repeat(4,1fr);font-size:12.5px;color:var(--mut);margin-top:-6px}
+.pn-rl{display:flex;gap:18px;font-size:13.5px}.pn-rl span{display:flex;align-items:center;gap:6px}.pn-rl i{width:12px;height:12px;border-radius:4px;background:var(--y)}.pn-rl .m{background:var(--m)}
+.pn-rz{font-size:14px;padding-top:10px;border-top:1px solid var(--line)}
