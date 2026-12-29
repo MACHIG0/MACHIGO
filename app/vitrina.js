@@ -130,10 +130,10 @@ const HB = { cone: 'Barquilla', cup: 'Vaso', tub: 'Tina' }, HS = { choc: 'chocol
   HT = { lluv: 'Lluvia de colores', chis: 'Chispas de chocolate', mani: 'Maní', whip: 'Crema batida', cher: 'Cereza', cook: 'Galleta', waf: 'Barquillita', straw: 'Fresa entera' };
 // Nombre y precio de un helado armado; null si algo ya no está disponible (el servidor lo vuelve a calcular)
 function mixOf(o, s) {
-  const pr = !o || !s || !o.b.includes(s.b) ? null : s.b === 'tub' ? o.tub : o.p[s.n - 1]; if (pr == null) return null;
+  const pr = !o || !s || !o.b.includes(s.b) ? null : (o.p[s.b] || [])[s.n - 1]; if (pr == null) return null;
   const F = s.f.map(i => o.f.find(f => f.i === i && f.on)); if (F.length !== s.n || F.some(f => !f) || (s.s && o.s[s.s] == null) || s.t.some(k => o.t[k] == null)) return null;
-  const x = [s.s ? 'Sirope de ' + HS[s.s] : '', ...s.t.map(k => HT[k])].filter(Boolean);
-  return { t: `${HB[s.b]} de ${s.n} ${s.b === 'tub' ? 'sabor' + (s.n > 1 ? 'es' : '') : 'bola' + (s.n > 1 ? 's' : '')}`, f: F.map(f => [f.n, f.h]), x, who: s.who || '', price: Math.round((+pr + (s.s ? +o.s[s.s] : 0) + s.t.reduce((a, k) => a + +o.t[k], 0)) * 100) / 100 };
+  const x = [s.s ? 'Sirope de ' + HS[s.s] : '', ...s.t.map(k => HT[k] || (o.tn || {})[k])].filter(Boolean);
+  return { t: `${(o.bn || {})[s.b] || HB[s.b]} de ${s.n} ${s.b === 'tub' ? 'sabor' + (s.n > 1 ? 'es' : '') : 'bola' + (s.n > 1 ? 's' : '')}`, f: F.map(f => [f.n, f.h]), x, who: s.who || '', price: Math.round((+pr + (s.s ? +o.s[s.s] : 0) + s.t.reduce((a, k) => a + +o.t[k], 0)) * 100) / 100 };
 }
 const mixLines = () => (cart.mix || []).map(m => { const p = st.products.find(x => x.id === m.id && x.available), d = p && mixOf(p.opts, m.sel);
   return d && { p: { id: m.k, name: d.t, price: d.price, mix: d }, q: m.q, sel: m.sel, pid: p.id }; }).filter(Boolean);
@@ -1458,14 +1458,14 @@ function openHelado(p, mode) {
 }
 /* Heladería de ejemplo: solo para el administrador y solo en su teléfono. No consulta ni guarda nada en el servidor. */
 const DEMO = -1;
-const DEMO_OPTS = () => ({ k: 'helado', b: ['cone', 'cup', 'tub'], p: [1, 1.8, 2.5], tub: 7, s: { choc: .3, fres: .3, areq: .3, parc: .3 }, t: { lluv: 0, chis: .3, mani: .3, whip: .5, cher: 0, cook: .4, waf: .4, straw: .4 },
+const DEMO_OPTS = () => ({ k: 'helado', b: ['cone', 'cup', 'tub'], p: { cone: [1, 1.8, 2.5], cup: [1.2, 2, 2.8], tub: [7, 7.5, 8] }, s: { choc: .3, fres: .3, areq: .3, parc: .3 }, t: { lluv: 0, chis: .3, mani: .3, whip: .5, cher: 0, cook: .4, waf: .4, straw: .4 },
   f: [['Mantecado', '#FFE9AE', 'blanco', 1], ['Coco', '#FFFDF6', 'blanco', 2], ['Guanábana', '#F6F6E4', 'blanco', 2], ['Galleta', '#F1EBE0', 'blanco', 1, '#2B1F1C'], ['Torta de queso', '#FFF1CC', 'blanco', 1, 0, '#D7263D'], ['Parchita', '#FFD02E', 'amarillo', 2, '#2E2714'], ['Piña', '#FFE36B', 'amarillo', 2], ['Mango', '#FFAE1F', 'naranja', 2], ['Mandarina', '#FF8B2B', 'naranja', 2], ['Fresa', '#F98BA4', 'rosa', 2, '#D9304F'], ['Chicle', '#FFA9D4', 'rosa', 1, '#58B7F0'], ['Patilla', '#FF5C66', 'rojo', 2, '#2A1717'], ['Frutos rojos', '#D22A48', 'rojo', 2, 0, '#8E0F2E'], ['Mora', '#8E3B80', 'morado', 2], ['Uva', '#A57BD6', 'morado', 2], ['Pitufo', '#69B7F5', 'azul', 1], ['Algodón de azúcar', '#A9D8FF', 'azul', 1, 0, '#FF9CCB'], ['Menta con chocolate', '#A6E3C6', 'verde', 1, '#3A2119'], ['Limón', '#DDF08A', 'verde', 2], ['Pistacho', '#BCCB7C', 'verde', 1, '#7E8F3C'], ['Chocolate', '#6E3F27', 'marron', 3], ['Choco avellana', '#8F5B38', 'marron', 3, '#E2B078'], ['Arequipe', '#DDA15A', 'marron', 1, 0, '#A85F1C'], ['Café', '#A87A55', 'marron', 1]]
     .map((a, i) => ({ i, n: a[0], h: a[1], g: a[2], t: a[3], ...(a[4] ? { c: a[4] } : {}), ...(a[5] ? { v: a[5] } : {}), on: a[0] !== 'Uva' })) });
 function openDemo(quiet) {
   if (!isAdmin()) { st.biz = null; return; }
   let o = null; try { o = JSON.parse(localStorage.getItem('mg_demo_hel')); } catch (e) { /* de fábrica */ }
-  if (!o || !Array.isArray(o.f) || !o.f.length) o = DEMO_OPTS();
-  const pr = [...(o.b.some(k => k !== 'tub') ? o.p : []), o.b.includes('tub') ? o.tub : null].filter(v => v != null);
+  if (!o || !Array.isArray(o.f) || !o.f.length || !o.p || Array.isArray(o.p)) o = DEMO_OPTS();
+  const pr = o.b.flatMap(k => o.p[k]).filter(v => v != null);
   st.biz = { id: DEMO, demo: true, name: 'Heladería de ejemplo', category: 'comida', description: 'Una vitrina de muestra para enseñar cómo funciona MachiGo en una heladería.', status: 'activo', free_left: 3, delivery: true, pickup: true, lat: 10.061, lng: -72.552, address: 'Machiques', logo_url: 'helado/especial.webp', cover_url: 'helado/portada.webp',
     pm_bank: 'Banco de EJEMPLO', pm_phone: '0400-0000000', pm_id: 'V-00.000.000' };
   st.products = [{ id: -10, demo: true, business_id: DEMO, name: 'Arma tu helado', price: Math.min(...pr), available: true, opts: o },
