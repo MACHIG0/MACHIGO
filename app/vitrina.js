@@ -137,6 +137,15 @@ function mixOf(o, s) {
 }
 const mixLines = () => (cart.mix || []).map(m => { const p = st.products.find(x => x.id === m.id && x.available), d = p && mixOf(p.opts, m.sel);
   return d && { p: { id: m.k, name: d.t, price: d.price, mix: d }, q: m.q, sel: m.sel, pid: p.id }; }).filter(Boolean);
+// La barquilla no aguanta el viaje: en delivery hay que pasarla a vaso o retirarla
+const coneLines = () => st.ful === 'delivery' ? cartLines().filter(l => (l.sel && l.sel.b === 'cone') || l.p.pick) : [];
+const coneTo = l => l.sel && ['cup', 'tub'].map(b => { const p = st.products.find(x => x.id === l.pid), sel = { ...l.sel, b }, d = p && mixOf(p.opts, sel); return d && { sel, d }; }).find(Boolean);
+function coneHTML() {
+  const L = coneLines(); if (!L.length) return '';
+  const T = L.map(coneTo), ok = T.every(Boolean), dif = ok ? L.reduce((s, l, i) => s + (T[i].d.price - l.p.price) * l.q, 0) : 0, nm = ok ? T[0].d.t.split(' de ')[0].toLowerCase() : '';
+  return `<div class="hel-w" role="alert"><b>🍦 La barquilla no se puede enviar por delivery</b><p>Se derrite y se rompe en el camino. ${ok ? `Cámbiala a ${esc(nm)} con los mismos sabores${Math.abs(dif) > .004 ? ` (${dif > 0 ? '+' : '−'}${fx(Math.abs(dif))})` : ''}${st.biz.pickup ? ' o retírala en la tienda' : ''}.` : st.biz.pickup ? 'Retírala en la tienda o quítala del pedido.' : 'Quítala del pedido para continuar.'}</p>
+    ${ok ? `<button type="button" class="btn" data-a="vcone" data-v="cup">Cambiar a ${esc(nm)}</button>` : ''}${st.biz.pickup ? '<button type="button" class="btn2" data-a="vcone" data-v="retiro">Lo retiro en la tienda</button>' : ''}${ok ? '' : '<button type="button" class="btn3" data-a="vcone" data-v="quitar">Quitar la barquilla</button>'}</div>`;
+}
 const mixInfo = d => `<span class="hel-f">${d.f.map(f => `<i style="background:${esc(f[1])}"></i>${esc(f[0])}`).join('<br>')}</span>${d.x.length ? `<small>+ ${esc(d.x.join(', '))}</small>` : ''}${d.who ? `<small>Para <b>${esc(d.who)}</b></small>` : ''}`;
 const cartLines = () => st.biz && cart.biz === st.biz.id ? [...st.products.filter(p => cart.items[p.id] > 0 && p.available && !p.opts).map(p => ({ p, q: cart.items[p.id] })), ...mixLines()] : [];
 const cartTotal = () => cartLines().reduce((s, l) => s + l.q * Number(l.p.price), 0);
@@ -727,7 +736,7 @@ function claimBtn(b) {
 // Sugerencia honesta: productos reales y baratos de la misma tienda que aún no están en el carrito
 function addonsHTML(sub) {
   const inCart = new Set(cartLines().map(l => l.p.id));
-  const L = st.products.filter(p => p.available && !p.opts && !inCart.has(p.id) && +p.price > 0 && +p.price <= Math.max(3, sub * 0.3)).sort((a, b) => a.price - b.price).slice(0, 3);
+  const L = st.products.filter(p => p.available && !p.opts && !p.pick && !inCart.has(p.id) && +p.price > 0 && +p.price <= Math.max(3, sub * 0.3)).sort((a, b) => a.price - b.price).slice(0, 3);
   if (!L.length) return '';
   return `<div class="vaddon"><b>¿Le sumas algo?</b><div class="va-row">${L.map(p => `<button type="button" class="va-it" data-a="vplus" data-v="${p.id}"><span class="vp-img sm">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : '<span aria-hidden="true">🛍️</span>'}</span><span><small>${esc(p.name)}</small><b>+ ${fx(p.price)}</b></span></button>`).join('')}</div></div>`;
 }
@@ -758,6 +767,7 @@ function checkoutHTML() {
       <div class="colist">${L.map(({ p, q: c }) => `<div class="coitem"><span class="vp-img sm">${p.mix ? '<img src="helado/vaso.webp" alt="">' : p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : `<span aria-hidden="true">${CAT[b.category] ? CAT[b.category][0] : '🛍️'}</span>`}</span>
         <div class="coi-t"><b>${esc(p.name)}</b>${p.mix ? mixInfo(p.mix) : ''}<small>${fx(p.price)} c/u</small>
         <div class="vp-row"><div class="vqty"><button type="button" data-a="vminus" data-v="${p.id}" aria-label="Quitar uno">−</button><b>${c}</b><button type="button" data-a="vplus" data-v="${p.id}" aria-label="Agregar uno">+</button></div><b class="coi-p">${fx(c * p.price)}</b></div></div></div>`).join('')}</div>
+      ${coneHTML()}
       ${addonsHTML(sub)}
       ${!canDel ? '<p class="note small">🏪 Esta tienda no hace delivery: retiras tu pedido en el local.</p>' : ''}
       ${summary}
@@ -788,7 +798,7 @@ function checkoutHTML() {
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
     ${summary}
-    ${st.ful !== 'delivery' && isOpen(b) === false ? `<p class="note small">🌙 La tienda está cerrada a esta hora. ${opensTxt(b)} Ahí confirma tu pedido.</p>` : ''}${st.ful === 'delivery' ? coDrvHTML(b) : `<button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>`}
+    ${st.ful !== 'delivery' && isOpen(b) === false ? `<p class="note small">🌙 La tienda está cerrada a esta hora. ${opensTxt(b)} Ahí confirma tu pedido.</p>` : ''}${st.ful === 'delivery' ? coneHTML() || coDrvHTML(b) : `<button type="button" class="btn" data-a="vorder" ${st.busy ? 'disabled' : ''}>Hacer pedido</button>`}
     <p class="mut small">${st.ful === 'delivery' ? 'Cuando el conductor acepte, la tienda confirma tu pedido. Al estar listo, el conductor lo recoge y te lo lleva.' : 'El negocio confirma tu pedido. Te avisamos cuando esté listo.'}</p>`;
   const G = gcOn() && M.gc().teaser ? M.gc().teaser() : [];
   if (G.length) h += `<div class="promo gcco"><div class="promo-h"><div><h3>Aprovecha y lleva 🎁</h3><p class="mut small">Gift cards pagando en bolívares. Tu código llega aquí en minutos.</p></div></div>
@@ -863,6 +873,7 @@ function coDrvHTML(b) {
 }
 async function placeOrder(drv) {
   const b = st.biz, L = cartLines();
+  if (coneLines().length) { toast('La barquilla no va por delivery. Cámbiala a vaso o retírala en la tienda.', 'err'); return; }
   const phone = normPhone(st.phone || (S.profile && S.profile.phone));
   if (phone && !/^04\d{9}$/.test(phone)) { toast('Escribe tu teléfono como 0414-1234567.', 'err'); return; }
   if (st.ful === 'delivery') {
@@ -1434,7 +1445,7 @@ function openHelado(p, mode) {
   const ov = document.createElement('div'), pr = document.createElement('i'); ov.className = 'hel-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Arma tu helado');
   pr.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(pr); const cs = getComputedStyle(pr), sat = cs.paddingTop, sab = cs.paddingBottom; pr.remove();
   const close = () => { ov.remove(); document.documentElement.style.overflow = ''; delete window.MGHEL; };
-  window.MGHEL = { mode: own ? 'own' : 'cli', opts: p && p.opts, shop: b.name, demo, theme: document.documentElement.dataset.theme || '', sat, sab, bs: v => bsf(v, rate()), close,
+  window.MGHEL = { mode: own ? 'own' : 'cli', opts: p && p.opts, shop: b.name, demo, del1: !!(b.delivery && b.lat != null), theme: document.documentElement.dataset.theme || '', sat, sab, bs: v => bsf(v, rate()), close,
     add: sel => {
       if (!st.biz || !mixOf(p.opts, sel)) { close(); toast('Algo de ese helado ya no está. Ármalo otra vez.', 'err'); return; }
       if (st.mine && st.mine.id === b.id) { close(); toast('Así lo arman tus clientes. No puedes pedirle a tu propio negocio.'); return; }
@@ -1469,7 +1480,7 @@ function openDemo(quiet) {
   st.biz = { id: DEMO, demo: true, name: 'Heladería de ejemplo', category: 'comida', description: 'Una vitrina de muestra para enseñar cómo funciona MachiGo en una heladería.', status: 'activo', free_left: 3, delivery: true, pickup: true, lat: 10.061, lng: -72.552, address: 'Machiques', logo_url: 'helado/especial.webp', cover_url: 'helado/portada.webp',
     pm_bank: 'Banco de EJEMPLO', pm_phone: '0400-0000000', pm_id: 'V-00.000.000' };
   st.products = [{ id: -10, demo: true, business_id: DEMO, name: 'Arma tu helado', price: Math.min(...pr), available: true, opts: o },
-    { id: -11, name: 'Barquilla triple', description: 'Mora, mandarina y menta, con sirope de fresa', section: 'Listos para pedir', price: 3, available: true, photo_url: 'helado/barquilla.webp', media: [] },
+    { id: -11, name: 'Barquilla triple', description: 'Solo para retirar. Mora, mandarina y menta, con sirope de fresa', section: 'Listos para pedir', price: 3, pick: true, available: true, photo_url: 'helado/barquilla.webp', media: [] },
     { id: -12, name: 'Vaso especial', description: 'Tres bolas con chocolate, cereza y galleta', section: 'Listos para pedir', price: 3.5, available: true, photo_url: 'helado/especial.webp', media: [] }];
   if (cart.biz === DEMO) pruneMix();
   if (!quiet) { st.bTab = 'prod'; st.bq = ''; st.bTesti = []; st.checkout = false; goTop(); rr(); }
@@ -1622,6 +1633,14 @@ panel.addEventListener('click', async e => {
     toast(`«${b.name}» ya no está en destacados.`, 'ok'); const l = $('#vlist'); if (l) l.innerHTML = listHTML(); else rr();
   }
   else if (a === 'vbiz') { st.tab = 'shop'; if (!st.loaded) await loadList(); await openBiz(+v); }
+  else if (a === 'vcone') {
+    if (v === 'retiro') st.ful = 'retiro';
+    else for (const l of coneLines()) {
+      const t = v === 'cup' && coneTo(l), m = l.sel && cart.mix.find(x => x.k === l.p.id);
+      if (t) m.sel = t.sel; else if (m) cart.mix = cart.mix.filter(x => x !== m); else delete cart.items[l.p.id];
+    }
+    saveCart(); sfx('tap'); toast(v === 'retiro' ? 'Listo: lo retiras en la tienda.' : v === 'cup' ? 'Listo: mismos sabores, ahora va por delivery.' : 'La quitamos de tu pedido.', 'ok'); rr();
+  }
   else if (a === 'vdemo') await openBiz(DEMO);
   else if (a === 'vdemoown') openHelado(st.products.find(p => p.opts), 'own');
   else if (a === 'vhel') openHelado(st.mProducts.find(p => p.opts) || null, 'own');
