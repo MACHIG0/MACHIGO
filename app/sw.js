@@ -66,6 +66,7 @@ async function foto(e) {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  if (d.tag === 'disponible') e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l.forEach(c => c.postMessage({ type: 'machigo-avail' }))));
   e.waitUntil(self.registration.showNotification(d.title || 'MachiGo', {
     body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag || 'machigo', renotify: true,
     vibrate: d.horn ? [500, 150, 500, 150, 500, 150, 500] : [300, 120, 300, 120, 300], requireInteraction: d.kind === 'new_trip',

@@ -148,12 +148,36 @@ function homeHTML() {
       <p class="pn-wk">Últimos 7 días <b id="pn-w"></b></p></section>` : `<h2>${hi()}${nm ? ', ' + esc(nm) : ''}</h2>`}
     ${todoHTML()}
     ${vivo}
+    <div id="pn-rs">${rescHTML()}</div>
     ${adm ? `<div class="pn-2"><form id="pnrate" class="pn-b"><label for="pnr">Tasa del dólar</label><div><input id="pnr" name="r" type="number" inputmode="decimal" step="0.01" min="1" required value="${+A.rate || ''}"><span>Bs</span></div><button type="submit">Guardar tasa</button></form>
       <button type="button" class="pn-b" data-a="pngo" data-v="pay"><span class="pn-bl">Te deben</span><b data-n="${+D.total || 0}" data-f="fx">${fx(D.total || 0)}</b><small>${D.n || 0} ${D.n === 1 ? 'conductor' : 'conductores'}${D.block ? ` · ${D.block} ${D.block === 1 ? 'bloqueado' : 'bloqueados'}` : ''}</small><i>Ver cobros</i></button>
       <button type="button" class="pn-b" data-a="pngo" data-v="people"><span class="pn-bl">Personas</span><b data-n="${A.people || 0}">${Number(A.people || 0).toLocaleString('es-VE')}</b><i>Ver lista</i></button>
       <button type="button" class="pn-b" data-a="pngo" data-v="biz"><span class="pn-bl">Tiendas activas</span><b data-n="${A.shops || 0}">${A.shops || 0}</b><i>Ver tiendas</i></button></div>` : ''}
     <label class="pn-q"><span class="sr">Buscar en el panel</span>${ic('lupa', 20)}<input id="pnq" type="search" value="${esc(tq)}" placeholder="¿Qué quieres hacer? Ej. tasa, cédula" autocomplete="off"></label>
     <div id="pnmenu">${menuHTML()}</div></div>`;
+}
+/* ---------- Viajes sin conductor, por hora (se pide solo al abrirlo) ---------- */
+let rs = null, rsV = 'all', rsH = null, rsBusy = false;
+const h12 = h => (h % 12 || 12) + (h < 12 ? ' am' : ' pm');
+function rescHTML() {
+  if (!rs) return `<button type="button" class="pn-lv pn-rb" data-a="pnresc" data-v="open" ${rsBusy ? 'disabled' : ''}><span class="pn-i">${ic('reloj')}</span><span class="pn-x"><b>Viajes sin conductor</b><small>${rsBusy ? 'Cargando…' : 'Mira a qué horas faltan conductores'}</small></span>${ic('ir', 18)}</button>`;
+  const D = Array.from({ length: 24 }, (_, h) => { const L = rs.hours.filter(x => x.h === h && (rsV === 'all' || x.v === rsV)); return { h, n: L.reduce((a, x) => a + x.n, 0), m: L.reduce((a, x) => a + x.m, 0) }; });
+  const n = D.reduce((a, x) => a + x.n, 0), m = D.reduce((a, x) => a + x.m, 0), mx = Math.max(4, ...D.map(x => x.n)), worst = D.reduce((a, x) => x.m > a.m ? x : a, D[0]), s = rsH == null ? worst : D[rsH], pct = n ? Math.round(m / n * 100) : 0;
+  return `<section class="pn-rs"><div class="pn-rt"><div><h2>Viajes sin conductor</h2><p>Últimos 14 días, por hora</p></div><button type="button" class="pn-bk" data-a="pnresc" data-v="shut" aria-label="Cerrar">✕</button></div>
+    <p class="pn-rn"><b>${m} de ${n}</b> no consiguieron conductor (${pct}%)</p>
+    <div class="pn-rf" role="group" aria-label="Vehículo">${[['all', 'Todos'], ['moto', 'Moto'], ['carro', 'Carro']].map(([k, t]) => `<button type="button" data-a="pnresc" data-v="${k}" aria-pressed="${rsV === k}">${t}</button>`).join('')}</div>
+    ${n ? `<p class="pn-rd1" role="status"><b>${h12(s.h)}:</b> ${s.n ? `${s.m} sin conductor de ${s.n}` : 'nadie pidió'}${rsH == null ? ' (la hora con más)' : ''}</p>
+    <div class="pn-rc">${D.map(x => `<button type="button" data-a="pnresc" data-v="h${x.h}" aria-label="${h12(x.h)}: ${x.m} sin conductor de ${x.n}" aria-pressed="${s.h === x.h}">${x.m ? `<i class="m" style="height:${x.m / mx * 100}%"></i>` : ''}${x.n - x.m ? `<i style="height:${(x.n - x.m) / mx * 100}%"></i>` : ''}</button>`).join('')}</div>
+    <div class="pn-rx" aria-hidden="true"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span></div>
+    <p class="pn-rl"><span><i class="m"></i>Sin conductor</span><span><i></i>Atendidos</span></p>` : '<p class="mut">No hay viajes de este vehículo en estos días.</p>'}
+    ${rs.switched + rs.waiting ? `<p class="pn-rz">Rescates: <b>${rs.saved} de ${rs.switched + rs.waiting}</b> terminaron en viaje. ${rs.switched} cambiaron de vehículo y ${rs.waiting} pidieron aviso.</p>` : ''}</section>`;
+}
+async function resc(v) {
+  const put = () => { const e = $('#pn-rs'); if (e) e.innerHTML = rescHTML(); };
+  if (v === 'open') { if (rsBusy) return; rsBusy = true; put(); const { data, error } = await sb.rpc('admin_rescue'); rsBusy = false; if (error) toastErr(error); else { rs = data; rsH = null; } }
+  else if (v === 'shut') rs = null;
+  else if (v[0] === 'h') rsH = +v.slice(1); else { rsV = v; rsH = null; }
+  put();
 }
 /* ---------- Encabezado de cada sección ---------- */
 function bar(tab) {
@@ -162,5 +186,5 @@ function bar(tab) {
     ${a[3].length > 1 ? `<nav class="pn-n" aria-label="${a[1]}">${a[3].map(x => { const n = pendN(x[0]); return `<button type="button" data-a="pngo" data-v="${x[0]}"${x[0] === tab ? ' aria-current="page"' : ''}>${x[1]}${n ? `<em>${n}</em>` : ''}</button>`; }).join('')}</nav>` : ''}</div>`;
 }
 panel.addEventListener('input', e => { if (e.target.id === 'pnq') { tq = e.target.value; $('#pnmenu').innerHTML = menuHTML(); } });
-return { load, homeHTML, bar, after, setMet, enter: () => { fresh = true; sel = null; tq = ''; }, stale: () => { at = 0; }, areaOf };
+return { load, resc, homeHTML, bar, after, setMet, enter: () => { fresh = true; sel = null; tq = ''; }, stale: () => { at = 0; }, areaOf };
 };

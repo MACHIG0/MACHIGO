@@ -2030,3 +2030,15 @@ body.navon #reqbar{display:none}
 @media (prefers-reduced-motion:reduce){.rq,.rq-b::after,#reqbar,.rb-i{animation:none!important}}
 .pickd .av{color:#fff}
 .rq-w{flex-direction:row;align-items:center;gap:14px}.rq-w .spin{flex:none;margin:0}.rq-w p{margin:0}
+
+/* Rescate del viaje */
+.rsc{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh1);color:var(--ink)}
+.rsc h3{font-size:18px;line-height:1.25}.rsc p{font-size:15px;line-height:1.45}.rsc .row{gap:10px}.rsc .row .btn,.rsc .row .btn3{min-height:52px;flex:1}
+.rsc-o{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px;border:1.5px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rsc-o>span:first-child{font-size:26px;width:34px;text-align:center;flex:none}.rsc-o>span:nth-child(2){flex:1;display:flex;flex-direction:column;gap:2px}
+.rsc-o b{font-size:16px;line-height:1.25}.rsc-o small{font-size:14px;opacity:.8;line-height:1.3}.rsc-o em{font-style:normal;font-size:22px;opacity:.6}
+.rsc-o.top{background:var(--acc);border-color:var(--acc);color:#0B2B22}.rsc-o:active{transform:scale(.985)}
+.rsc .rsc-f{font-size:13.5px;opacity:.75}.rsc-re{align-self:center;min-height:44px}
+.rsc.ask{border:2px solid var(--acc)}.rsc.bell{border:1.5px solid var(--ok)}
+.rsc-h .btn3{align-self:flex-start;min-height:44px}
+@media(prefers-reduced-motion:no-preference){.rsc.new{animation:rscin .35s cubic-bezier(.2,.9,.3,1)}@keyframes rscin{from{opacity:0;transform:translateY(10px)}}}
