@@ -2318,7 +2318,7 @@ function chatNews() {
   el.innerHTML = `<div class="pbox" role="dialog" aria-modal="true" aria-labelledby="pmt"><button type="button" class="px" data-cn="x" aria-label="Cerrar">×</button>
     <div class="cn-art" aria-hidden="true"><p class="a">Mijo, ¿me buscas a las 7?</p><p class="b"><i></i><i></i><i></i><span>¡Listo, doña! Ahí estaré 🛵</span></p></div>
     <div class="pbody"><p class="ptag">Nuevo en MachiGo</p><h2 id="pmt">${d ? 'Chatea con tus clientes fijos' : 'Chatea con tu conductor de confianza'}</h2>
-      <p>${d ? 'Agrégalos, escríbanse por la app y que te pidan el viaje directo a ti.' : 'Agrégalo, escríbele por la app y pídele el viaje directo.'}</p>
+      <p>${d ? 'Mándense mensajes, notas de voz y stickers, y que te pidan el viaje directo a ti.' : 'Mándale mensajes, notas de voz y stickers, y pídele el viaje directo.'}</p>
       ${n ? '<p class="cn-w">💬 Ya hay alguien esperando tu respuesta</p>' : ''}
       <button type="button" class="btn" data-cn="go">${n ? 'Ver quién es' : d ? 'Agregar clientes' : 'Agregar a mi conductor'}</button><button type="button" class="btn3" data-cn="x">Ahora no</button></div></div>`;
   const close = () => { document.removeEventListener('keydown', key); el.remove(); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
