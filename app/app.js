@@ -1074,7 +1074,7 @@ async function loadAll() {
   if (G) G.checkin();
   let ami = null; try { ami = localStorage.getItem('mg_amigo'); localStorage.removeItem('mg_amigo'); } catch (e) { /* sin almacenamiento */ }
   await enterView();
-  if (ami) openAM({ code: ami }); else if (qv === 'am') openAM(); else { amLoad(); if (G) setTimeout(() => G.promo(), 600); }
+  if (ami) openAM({ code: ami }); else if (qv === 'am') openAM(); else { amLoad(); setTimeout(() => { if (!chatNews() && G) G.promo(); }, 900); }
 }
 async function enterView() {
   render();
@@ -2308,6 +2308,26 @@ async function amAsk(x) {
 function amBadge() { document.querySelectorAll('.am-bdg').forEach(e => { e.textContent = S.amN || ''; e.hidden = !S.amN; }); }
 const amBdg = () => `<i class="am-bdg" ${S.amN ? '' : 'hidden'}>${S.amN || ''}</i>`;
 const amLoad = () => { sb.rpc('friends_badge').then(({ data }) => { if (data != null && data !== S.amN) { S.amN = data; amBadge(); } }, () => {}); };
+// Anuncio del chat: una sola vez por persona, hasta el 31 de enero. Luego sigue el anuncio normal de Novedades.
+function chatNews() {
+  const K = 'mg_novchat';
+  if (S.trip || S.dTrip || $('#pmodal') || Date.now() > Date.parse('2027-02-01T00:00:00-04:00')) return false;
+  try { if (localStorage.getItem(K)) return false; localStorage.setItem(K, '1'); } catch (e) { return false; }
+  const d = !!(S.driver && S.driver.status === 'aprobado'), n = S.amN, prev = document.activeElement, el = document.createElement('div');
+  el.id = 'pmodal'; el.className = 'pmodal';
+  el.innerHTML = `<div class="pbox" role="dialog" aria-modal="true" aria-labelledby="pmt"><button type="button" class="px" data-cn="x" aria-label="Cerrar">×</button>
+    <div class="cn-art" aria-hidden="true"><p class="a">Mijo, ¿me buscas a las 7?</p><p class="b"><i></i><i></i><i></i><span>¡Listo, doña! Ahí estaré 🛵</span></p></div>
+    <div class="pbody"><p class="ptag">Nuevo en MachiGo</p><h2 id="pmt">${d ? 'Chatea con tus clientes fijos' : 'Chatea con tu conductor de confianza'}</h2>
+      <p>${d ? 'Agrégalos, escríbanse por la app y que te pidan el viaje directo a ti.' : 'Agrégalo, escríbele por la app y pídele el viaje directo.'}</p>
+      ${n ? '<p class="cn-w">💬 Ya hay alguien esperando tu respuesta</p>' : ''}
+      <button type="button" class="btn" data-cn="go">${n ? 'Ver quién es' : d ? 'Agregar clientes' : 'Agregar a mi conductor'}</button><button type="button" class="btn3" data-cn="x">Ahora no</button></div></div>`;
+  const close = () => { document.removeEventListener('keydown', key); el.remove(); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
+  const key = e => { if (e.key === 'Escape') close(); if (e.key === 'Tab') { const f = [...el.querySelectorAll('button')], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } };
+  el.addEventListener('click', e => { const b = e.target.closest('[data-cn]'); if (e.target !== el && !b) return; close(); if (b && b.dataset.cn === 'go') openAM(); });
+  document.addEventListener('keydown', key); document.body.appendChild(el);
+  setTimeout(() => { const b = el.querySelector('[data-cn=go]'); if (b) b.focus({ preventScroll: true }); }, 50);
+  return true;
+}
 const amCard = k => `<button type="button" class="amc" data-a="amigos"><span aria-hidden="true">🤝</span><span><b>${k === 'd' ? 'Mis pasajeros de confianza' : 'Pedirle a un amigo'}</b><small>${k === 'd' ? 'Agrégalos para que te pidan directo a ti' : 'Tus conductores de confianza'}</small></span>${amBdg()}<em aria-hidden="true">›</em></button>`;
 function dHTML() {
   const d = S.driver;

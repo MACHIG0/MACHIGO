@@ -2030,3 +2030,17 @@ body.navon #reqbar{display:none}
 @media (prefers-reduced-motion:reduce){.rq,.rq-b::after,#reqbar,.rb-i{animation:none!important}}
 .pickd .av{color:#fff}
 .rq-w{flex-direction:row;align-items:center;gap:14px}.rq-w .spin{flex:none;margin:0}.rq-w p{margin:0}
+
+/* Anuncio del chat */
+.cn-art{position:relative;height:212px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:34px 20px 18px;background:radial-gradient(circle at 80% 0,#10B981,#065F46 70%)}
+.cn-art p{text-wrap:balance;position:relative;max-width:82%;padding:13px 18px;font-size:18px;font-weight:700;line-height:1.25;border-radius:22px}
+.cn-art .a{align-self:flex-start;background:#fff;color:#0B2B22;border-bottom-left-radius:6px}
+.cn-art .b{align-self:flex-end;background:#FBBF24;color:#2B1D00;border-bottom-right-radius:6px}.cn-art .b i{display:none}
+.cn-w{padding:10px 14px;border-radius:12px;background:var(--soft);color:var(--prit);font-weight:700}
+@media(prefers-reduced-motion:no-preference){
+  .cn-art .a{animation:cnin .45s cubic-bezier(.2,1.3,.4,1) .35s both;transform-origin:0 100%}
+  .cn-art .b{animation:cnin .4s cubic-bezier(.2,1.3,.4,1) 1.1s both;transform-origin:100% 100%}
+  .cn-art .b span{animation:cnshow .3s 2.2s both}
+  .cn-art .b i{display:block;position:absolute;top:50%;left:50%;width:9px;height:9px;margin:-4px;border-radius:50%;background:#7A5200;animation:cndot .5s ease-in-out 1.2s 4 alternate,cnhide .01s 2.2s both}
+  .cn-art .b i:nth-child(1){transform:translateX(-18px)}.cn-art .b i:nth-child(3){transform:translateX(18px)}
+  @keyframes cnin{from{opacity:0;transform:scale(.5)}}@keyframes cnshow{from{opacity:0}}@keyframes cnhide{to{opacity:0}}@keyframes cndot{to{margin-top:-10px}}}
