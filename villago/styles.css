@@ -1727,3 +1727,4 @@ body.navon #reqbar{display:none}
 .pickd .av{color:#fff}
 .rq-w{flex-direction:row;align-items:center;gap:14px}.rq-w .spin{flex:none;margin:0}.rq-w p{margin:0}
 #pausabar{position:fixed;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:2200;max-width:480px;margin:0 auto;padding:14px 16px;border-radius:18px;background:#5B3A00;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.35}#pausabar b{font-size:17px}#pausabar[hidden]{display:none}
+#pausabar a{margin-top:8px;padding:13px;border-radius:13px;background:#FBBF24;color:#231A00;font-weight:700;text-align:center;text-decoration:none}

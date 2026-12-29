@@ -12,7 +12,7 @@ function pausaSet(on) {
   PAUSA.on = on;
   let b = document.getElementById('pausabar');
   if (!b) { b = document.createElement('div'); b.id = 'pausabar'; b.setAttribute('role', 'status'); document.body.append(b); }
-  b.innerHTML = '<b>MachiGo está en pausa por un momento</b><span>Estamos trabajando para volver. Tu cuenta y tus datos están a salvo.</span>'; b.hidden = !on;
+  b.innerHTML = '<b>MachiGo está en pausa por un momento</b><span>Estamos trabajando para volver. Tu cuenta y tus datos están a salvo.</span><a href="emergencia.html">Pedir por mensaje mientras tanto</a>'; b.hidden = !on;
   clearTimeout(PAUSA.t);
   if (on) { const again = () => { PAUSA.t = setTimeout(async () => {
     if (!document.hidden) try { const r = await fetch(C.supabaseUrl + '/auth/v1/health', { headers: { apikey: C.supabaseKey }, cache: 'no-store' }); if (r.ok) { location.reload(); return; } } catch (e) { /* sin señal */ }
