@@ -46,6 +46,10 @@ const enReady = () => !!(g.en && !g.en.done_today);
 /* ---------- Barra en la pantalla del pasajero ---------- */
 function bar() {
   const r = g.rw; if (!r) return '';
+  if (S.view === 'h') { // en Inicio: cuánto falta para el próximo premio
+    const L = (r.rewards || []).slice().sort((x, y) => x.cost - y.cost), nx = L.find(x => x.cost > r.points), can = L.some(x => x.cost <= r.points), d = r.streak ? `Llevas ${r.streak} día${r.streak === 1 ? '' : 's'} seguido${r.streak === 1 ? '' : 's'}.` : 'Entra cada día y suma.';
+    return `<button type="button" class="hpt" data-a="mggo"><span class="g" style="--p:${nx ? Math.max(4, Math.round(r.points / nx.cost * 100)) : 100}%"><i>${pts(r.points)}</i></span><span><b>${enReady() ? 'Tu lección de inglés está lista' : can ? 'Ya puedes canjear un premio' : nx ? `Te faltan ${pts(nx.cost - r.points)} MachiPuntos` : 'Tus MachiPuntos'}</b><small>${enReady() ? 'Gana puntos en un minuto. ' + d : can || !nx ? d : 'para ' + esc(nx.title) + '. ' + d}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+  }
   return `<button type="button" class="rwbar${enReady() ? ' hot' : ''}" data-a="mggo" aria-label="Premios MachiGo: ${r.points} puntos, racha de ${r.streak} días${enReady() ? ', tu lección de inglés de hoy está lista' : ''}">
     <span class="rwi${r.streak_active ? ' fire' : ''}">🔥 <b>${r.streak}</b></span><span class="rwi">⭐ <b>${pts(r.points)}</b> pts</span>
     <span class="rwgo">${enReady() ? '🇺🇸 ¡Lección lista!' : 'Premios'} <span aria-hidden="true">›</span></span></button>`;

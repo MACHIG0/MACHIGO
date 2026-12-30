@@ -588,7 +588,21 @@ async function loadPromos() {
   return true;
 }
 // Portada de Inicio: lo que está abierto a esta hora (la comida primero, según el momento del día)
-const MOMENTS = [[5, '🌙', 'Abierto a esta hora', 0], [11, '🍳', 'Hora de desayunar', 1], [15, '🍽️', 'Hora de almorzar', 1], [18, '🧁', 'Algo para merendar', 1], [22, '🍔', '¿Qué cenamos hoy?', 1], [24, '🌙', 'Abierto a esta hora', 0]];
+const MOMENTS = [[5, 'noche', 'Antojos de la noche', /hambur|perro|pepito|pizza|parrill|papas|shawarma|alita|tequeñ/i], [11, 'manana', 'Para desayunar', /empanad|arepa|caf[eé]|desayun|pastel|cachap|jugo|pan\b|tequeñ/i], [15, 'tarde', '¿Qué vas a almorzar?', /almuerz|pollo|carne|arroz|sopa|parrill|pasta|men[uú]|pescad/i], [18, 'tarde', 'Algo para merendar', /helad|barquill|torta|dulce|postre|caf[eé]|jugo|batid|galleta|malteada|tequeñ/i], [24, 'noche', 'Antojos de la noche', /hambur|perro|pepito|pizza|parrill|papas|shawarma|alita|tequeñ/i]];
+// Productos de comida con foto: una consulta corta, cada 10 minutos como mucho
+async function loadFood() {
+  if (!st.loaded || Date.now() - (st.foodAt || 0) < 600000) return; st.foodAt = Date.now();
+  const ids = st.list.filter(b => b.category === 'comida' && isFull(b) && !window.MGPC.sober(b)).map(b => b.id); if (!ids.length) return;
+  const { data, error } = await sb.from('products').select('id, name, price, photo_url, business_id').in('business_id', ids).eq('available', true).gt('price', 0.05).not('photo_url', 'is', null).limit(150);
+  if (error) st.foodAt = 0; else st.food = data || [];
+}
+// Lo que va con esta hora primero; máximo 2 por tienda y el orden rota cada hora para que todas tengan su turno
+function nowFood() {
+  const n = new Date(), re = MOMENTS.find(x => n.getHours() < x[0])[3], per = {}, turn = p => (p.id * 7919 + n.getDate() * 131 + n.getHours() * 977) % 1009;
+  return (st.food || []).map(p => ({ ...p, b: st.list.find(b => b.id === p.business_id) })).filter(p => p.b && isOpen(p.b) === true).sort((a, b) => re.test(b.name) - re.test(a.name) || turn(a) - turn(b))
+    .filter(p => (per[p.business_id] = (per[p.business_id] || 0) + 1) <= 2).slice(0, 10).map(({ b, ...p }) => ({ ...p, biz: b.name }));
+}
+const foodCard = p => `<button type="button" class="hop" data-a="hprod" data-v="${p.business_id}|${p.id}"><span class="hop-i"><img src="${esc(tn(p.photo_url))}" alt="" loading="lazy" decoding="async"></span><span class="hop-t"><b>${esc(p.name)}</b><small class="z">${esc(p.biz)}</small><strong>${fx(p.price)}</strong></span></button>`;
 const MGK = (...a) => window.MGK(...a);
 const openCount = () => st.list.filter(b => shown(b) && isOpen(b) === true).length;
 function openCard(b) {
@@ -599,12 +613,12 @@ function openCard(b) {
 function homeOpenHTML() {
   if (!st.loaded) return '<div class="hsk" aria-hidden="true"><i></i><i></i><i></i></div>';
   const all = st.list.filter(b => shown(b) && isOpen(b) === true && !window.MGPC.sober(b)); if (!all.length) return '';
-  const now = new Date(), m = MOMENTS.find(x => now.getHours() < x[0]), food = all.filter(b => b.category === 'comida'), isF = !!m[3] && food.length > 1;
+  const now = new Date(), m = MOMENTS.find(x => now.getHours() < x[0]), food = all.filter(b => b.category === 'comida'), P = nowFood(), isF = food.length > 1 || P.length > 1;
   // El orden rota cada hora para que todos los negocios tengan su turno; primero los que ya reciben pedidos
-  const turn = b => (b.id * 7919 + now.getDate() * 131 + now.getHours() * 977) % 1009;
-  const L = (isF ? food : all).sort((a, b) => isFull(b) - isFull(a) || (b.level || 0) - (a.level || 0) || turn(a) - turn(b)).slice(0, 10);
-  return `<section class="hsec"><div class="hsec-h"><div><h3>${isF ? m[2] + ' ' + m[1] : 'Abierto a esta hora 🟢'}</h3><p class="mut small">${isF ? 'Comida abierta ahora en Machiques' : 'Negocios que te atienden ahora mismo'}</p></div><button type="button" class="btn3" data-a="vabre" data-v="${isF ? 'comida' : ''}">Ver todos</button></div>
-    <div class="hops">${L.map(openCard).join('')}</div></section>`;
+  const turn = b => (b.id * 7919 + now.getDate() * 131 + now.getHours() * 977) % 1009, seen = new Set(P.map(p => p.business_id));
+  const L = (isF ? food.filter(b => !seen.has(b.id)) : all).sort((a, b) => isFull(b) - isFull(a) || (b.level || 0) - (a.level || 0) || turn(a) - turn(b)).slice(0, isF && P.length ? 6 : 10);
+  return `<section class="hnw ${m[1]}"><div class="hnw-h"><div><h3>${isF ? m[2] : 'Abierto a esta hora'}</h3><p>${isF ? 'Comida abierta ahora' : 'Negocios que te atienden ahora mismo'}</p></div><button type="button" data-a="vabre" data-v="${isF ? 'comida' : ''}">Ver todo</button></div>
+    <div class="hops">${(isF ? P : []).map(foodCard).join('')}${L.map(openCard).join('')}</div></section>`;
 }
 function focusProd() {
   const id = st.focusP; st.focusP = null; if (!id) return;
@@ -2106,7 +2120,7 @@ async function amFind(q) {
 }
 
 return { amFind, goShop, scan: scanQR, thumb: u => tn(u), aFilter: f => { st.aFilter = f; },
-  isOpen, html, load, loadAdmin, adminHTML, promoHTML, loadPromos, homeOpenHTML, openCount,
+  isOpen, html, load, loadAdmin, adminHTML, promoHTML, loadPromos, loadFood, nowFood, homeOpenHTML, openCount,
   storiesHTML: () => H ? H.rowHTML() : '', loadStories: () => H && st.loaded ? H.load() : null,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),
   openCart: () => { if (!cart.biz) return false; st.openId = cart.biz; st.wantCart = true; st.mall = null; return true; },

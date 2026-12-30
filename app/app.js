@@ -1158,7 +1158,7 @@ async function watchTrip() {
     if (data) onTrip(data);
     if (S.tDriver) {
       const { data: d } = await sb.from('drivers').select('*').eq('id', S.tDriver.id).maybeSingle();
-      if (d) { S.tDriver = d; if (S.view === 'p') drawP(); }
+      if (d) { S.tDriver = d; if (S.view === 'p') drawP(); else paintHv(); }
     }
   }, 15000);
   await loadTripDriver();
@@ -1183,7 +1183,7 @@ async function onTrip(t) {
   if (prev.status !== t.status && t.status === 'en_viaje' && isEnv(t)) { toast('Tu envío va en camino.', 'ok'); aviso('pedcamino'); }
   // Mientras se busca y nada cambió, no se redibuja: la escena sigue sin cortes
   if (S.trip && t.status === 'buscando' && prev.status === 'buscando' && $('.bsq') && t.driver_id === prev.driver_id && t.requested_driver === prev.requested_driver && t.requested_until === prev.requested_until && S.bsqPh === waitPh(S.trip)) return;
-  if (S.view === 'p') render();
+  if (S.view === 'p') render(); else paintHv();
 }
 async function onHonk(h) {
   if (!S.trip || h.trip_id !== S.trip.id || h.by_pax) return; // los ruidos propios ya sonaron al tocarlos
@@ -1217,7 +1217,7 @@ async function loadTripDriver() {
   ch.tdrv = sb.channel('drv-' + did)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'drivers', filter: 'id=eq.' + did }, pl => {
       const nd = pl.new; S.tDriver = { ...S.tDriver, ...nd };
-      carGap(nd).finally(() => { if (S.view === 'p') drawP(); });
+      carGap(nd).finally(() => { if (S.view === 'p') drawP(); else paintHv(); });
     }).subscribe();
   if (S.tDriver) await carGap(S.tDriver);
   if (S.trip) warmTiles([[S.trip.origin_lat, S.trip.origin_lng], [S.trip.dest_lat, S.trip.dest_lng], S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null]);
@@ -1995,51 +1995,103 @@ function heroHTML(h, txt) {
 }
 // Pedir con un toque: casa y último viaje, con el precio si ya sabemos dónde está la persona
 const lastTrip = () => { const c = saved().casa, L = S.history.filter(x => x.service !== 'envio' && x.dest_label && x.dest_lat != null && !(c && distKm(c.ll, [x.dest_lat, x.dest_lng]) < 0.08)); return L.find(x => x.status === 'completado') || L[0]; };
+const HI = { s: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4', go: 'M5 12h14M13 6l6 6-6 6', home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z', rep: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5', clk: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2', work: 'M4 8h16v11H4ZM9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2', back: 'M15 5l-7 7 7 7' };
+const hi = (k, z = 22) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${HI[k]}"/></svg>`;
+// Precio aproximado hasta un punto, si ya sabemos dónde está la persona
+const nearPr = (v, ll) => { if (!S.origin || !ll) return null; const k = distKm(S.origin, ll); return k > 0.1 ? estPrice(v, k, 'viaje') : null; };
 function quickHTML() {
-  const c = saved().casa, t = lastTrip(), pr = (v, ll) => { if (!S.origin) return ''; const k = distKm(S.origin, ll), p = k > 0.1 ? estPrice(v, k, 'viaje') : null; return p == null ? '' : `<em>≈ ${fx(p)}</em>`; };
-  const lv = t && t.vehicle_type, cv = lv || 'moto', here = c && S.origin && distKm(S.origin, c.ll) < 0.1;
-  const row = (a, i, b, x, e) => `<button type="button" class="hg-l" ${a}><span aria-hidden="true">${i}</span><span class="hg-t"><b>${b}</b>${x ? `<small>${x}</small>` : ''}</span>${e || ''}</button>`;
-  return (c ? (here ? '' : row('data-a="hcasa"', '🏠', 'Llévame a casa', `En ${cv}`, pr(cv, c.ll))) : S.history.length ? row('data-a="hcasa"', '🏠', 'Guardar mi casa', 'Y la próxima vez la pides con un toque') : '')
-    + (t ? row('data-a="hlast"', '🔁', 'Repetir: ' + esc(t.dest_label), `En ${lv}`, pr(lv, [t.dest_lat, t.dest_lng])) : '') + (PG ? row('data-pg="home"', '🕐', 'Programar un viaje', 'Para más tarde o para la madrugada') : '');
+  const sv = saved(), t = lastTrip(), lv = (t && t.vehicle_type) || 'moto', here = x => x && S.origin && distKm(S.origin, x.ll) < 0.1;
+  const sub = (v, ll) => { const p = nearPr(v, ll); return `${VEH[v]}${p == null ? '' : ' ≈ ' + fx(p)}`; };
+  const pill = (a, i, b, x) => `<button type="button" ${a}><span>${hi(i)}</span><span><b>${b}</b><small>${x}</small></span></button>`;
+  return `<div class="hq-r">${sv.casa ? here(sv.casa) ? '' : pill('data-a="hcasa"', 'home', 'Casa', sub(lv, sv.casa.ll)) : pill('data-a="hcasa"', 'home', 'Guardar mi casa', 'La próxima, un toque')}${sv.trabajo && !here(sv.trabajo) ? pill('data-a="htrab"', 'work', 'Trabajo', sub(lv, sv.trabajo.ll)) : ''}${t ? pill('data-a="hlast"', 'rep', esc(t.dest_label), sub(lv, [t.dest_lat, t.dest_lng])) : ''}${PG ? pill('data-pg="home"', 'clk', 'Programar', 'Para más tarde') : ''}</div>`;
+}
+// Viaje o envío en curso: de primero en Inicio, con lo que falta
+function hliveTrip() {
+  const t = S.trip; if (!t) return '';
+  const d = S.tDriver, p = S.tDriverP, env = isEnv(t), sr = t.status === 'buscando', to = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
+  const fresh = d && d.lat != null && d.location_at && Date.now() - Date.parse(d.location_at) < 18e4, km = fresh && to[0] != null && t.status !== 'llego' ? distKm([d.lat, d.lng], to) : null;
+  const pct = t.status === 'en_viaje' && km != null && t.distance_km ? Math.max(12, Math.min(96, 100 - km / t.distance_km * 100)) : { aceptado: 30, llego: 55, en_viaje: 70 }[t.status] || 8;
+  const tx = sr ? 'Buscando' : t.status === 'llego' ? 'Llegó' : km != null ? '~' + minTxt(Math.max(60, km / 22 * 3600)) : 'En camino';
+  return `<div class="r">${p ? `<span class="av" aria-hidden="true">${avatarIn(p)}</span>` : ''}<span><b>${sr ? esc(t.dest_label || 'Tu ' + (env ? 'envío' : 'viaje')) : esc((p && p.full_name) || (env ? 'Tu repartidor' : 'Tu conductor'))}</b><small>${sr ? 'Avisamos a los conductores' : d ? esc(d.vehicle_desc || VEH[t.vehicle_type]) + (d.plate ? ', ' + esc(d.plate) : '') : VEH[t.vehicle_type]}</small></span><span class="t">${tx}</span></div>
+    <div class="bar${sr ? ' s' : ''}" aria-hidden="true"><i style="width:${Math.round(pct)}%"></i></div>
+    <div class="two${sr || env ? ' one' : ''}"><button type="button" class="hv-go" data-a="goview" data-v="p">${sr ? 'Ver mi pedido' : 'Ver en el mapa'}</button>${sr || env ? '' : '<button type="button" class="hv-go l" data-a="amtrip">Avisar a alguien</button>'}</div>`;
+}
+const tripTtl = t => t.status === 'buscando' ? [`Buscando tu ${isEnv(t) ? 'repartidor' : t.vehicle_type}`, 'Te avisamos apenas alguien acepte'] : t.status === 'aceptado' ? [isEnv(t) ? 'Van por tu pedido' : 'Ya van por ti', 'Te avisamos cuando llegue'] : t.status === 'llego' ? ['Ya llegó', isEnv(t) ? 'Está recogiendo tu pedido' : 'Tu conductor te espera'] : [isEnv(t) ? 'Tu envío va en camino' : 'Vas en camino', t.dest_label ? 'A ' + esc(t.dest_label) : 'Buen viaje'];
+let hvK = '';
+function paintHv() { // solo se cambia la tarjeta: la pantalla no se vuelve a pintar
+  if (S.view !== 'h') return; const e = $('#hvl'), k = S.trip ? S.trip.id + S.trip.status : '';
+  if (!e !== !S.trip || (e && e.dataset.k !== k)) { render(); return; } if (!e) return;
+  const x = hliveTrip(); if (x !== hvK) { hvK = x; e.innerHTML = x; }
+}
+/* Un solo buscador: sitios, tiendas y productos juntos */
+function homeFind() {
+  if ($('#hfind')) return; const prev = document.activeElement, el = document.createElement('div'); let seq = 0, tm = 0, web = [], shop = null, busy = false, q = '';
+  el.id = 'hfind'; el.className = 'hf'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Buscar');
+  el.innerHTML = `<div class="hf-h"><button type="button" data-f="x" aria-label="Volver">${hi('back', 24)}</button><input id="hfq" type="search" placeholder="Sitio, tienda o producto" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" aria-label="Sitio, tienda o producto"></div><div class="hf-l"></div>`;
+  const box = el.querySelector('.hf-l'), inp = el.querySelector('input');
+  const row = (f, ico, b, sm, r) => `<button type="button" class="hf-i" data-f="${f}"><span>${ico}</span><span><b>${esc(b)}</b>${sm ? `<small>${esc(sm)}</small>` : ''}</span>${r != null && r !== '' ? `<strong>${r}</strong>` : ''}</button>`;
+  const im = u => u ? `<img src="${esc(V.thumb(u))}" alt="" loading="lazy" decoding="async">` : TILE.bag;
+  const paint = () => {
+    const mine = []; if (!q) { const sv = saved(); for (const k of ['casa', 'trabajo']) if (sv[k]) mine.push({ ...sv[k], n: k === 'casa' ? 'Casa' : 'Trabajo', k: sv[k].n, save: k }); for (const x of lsGet(LS_RECENT, [])) mine.push({ ...x, rec: true }); }
+    const loc = q ? localSearch(q) : mine, nm = new Set(loc.map(x => norm(x.n))), P = loc.concat(web.filter(x => !nm.has(norm(x.n)) && distKm(C.center, x.ll) < 60).slice(0, 5)); sugItems.d = P.concat({ n: 'Marcar en el mapa', k: 'Toca el punto exacto', pickmap: true });
+    const pl = sugItems.d.map((x, i) => { const pr = x.ll ? nearPr('moto', x.ll) : null; return row('p' + i, x.save ? ICO[x.save] : x.rec ? ICO.rec : x.pickmap ? ICO.map : PIN, x.n, x.k, pr == null ? '' : '≈ ' + fx(pr)); });
+    const places = P.length || q ? `<h3>${q ? 'Ir para allá' : 'Tus sitios'}</h3>${pl.join('')}` : `<h3>¿A dónde vas?</h3>${pl.join('')}`, s = shop || { shops: [], items: [] };
+    const shops = s.shops.length ? '<h3>Tiendas</h3>' + s.shops.map(b => row('s' + b.id, im(b.logo_url), b.name, V.isOpen(b) === true ? 'Abierto ahora' : V.isOpen(b) === false ? 'Cerrado ahora' : '')).join('') : '';
+    const L = q ? s.items.slice(0, 8) : V ? V.nowFood().slice(0, 4) : [], items = L.length ? `<h3>${q ? 'Productos' : 'Abierto ahora'}</h3>` + L.map(p => row('i' + p.business_id + '|' + p.id, im(p.photo_url), p.name, p.biz, fx(p.price))).join('') : '';
+    const none = q && !P.length && !busy ? !shops && !items ? `<p class="hf-n">No encontramos «${esc(q)}». Si es una dirección, márcala tú en el mapa.</p>` : '' : '';
+    // si no hay sitios con ese nombre, lo de las tiendas va primero
+    box.innerHTML = none + (q && !P.length ? shops + items + places : places + shops + items) + (busy ? '<p class="hf-n" role="status">Buscando más…</p>' : '') + (q && V && (shops || items) ? '<button type="button" class="hv-go l" data-f="all">Ver todo en las tiendas</button>' : '');
+  };
+  const go = () => {
+    q = inp.value.trim(); web = []; shop = null; clearTimeout(tm); const n = ++seq; busy = q.length >= 3; paint(); if (!busy) return;
+    tm = setTimeout(() => { let left = 2; const end = () => { if (n !== seq) return; busy = --left > 0; paint(); };
+      photon(q).then(x => { if (n === seq) web = x; }).finally(end); Promise.resolve(V ? V.amFind(q) : null).then(x => { if (n === seq) shop = x; }).catch(() => {}).finally(end); }, 400);
+  };
+  const close = back => { seq++; clearTimeout(tm); el.remove(); document.body.classList.remove('hf-on'); document.removeEventListener('keydown', key); if (back && prev && prev.isConnected) prev.focus({ preventScroll: true }); };
+  const key = e => { if (e.key === 'Escape') close(true); };
+  const act = f => { const v = f.slice(1);
+    if (f === 'x') return close(true); close();
+    if (f === 'all') { V.find(q); goView('v'); } else if (f[0] === 'p') { S.svc = 'viaje'; pickSug('d', +v); } else if (f[0] === 's') V.goShop(+v); else { const [b, p] = v.split('|'); V.goShop(+b, +p); } };
+  el.addEventListener('input', go); el.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) act(b.dataset.f); });
+  inp.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const f = q && box.querySelector('.hf-i'); if (f && !busy) act(f.dataset.f); else inp.blur(); });
+  document.addEventListener('keydown', key); document.body.appendChild(el); document.body.classList.add('hf-on'); paint(); inp.focus({ preventScroll: true }); // el teclado del iPhone solo sale si el foco es inmediato
 }
 function goTo(n, ll, veh, pay) {
   S.svc = 'viaje'; S.dest = ll; S.dref = n; S.dauto = false; S.pick = 'none'; S.quote = null; S.done = null;
   S.vj = ''; if (veh && !S.pickD) S.veh = veh; if (PAY[pay]) S.pay = pay; requote(); goView('p');
 }
+const HCAR = '<svg viewBox="0 0 120 60" aria-hidden="true"><path d="M8 40c0-10 6-14 16-15l12-13c3-3 6-4 10-4h26c5 0 8 1 11 5l12 13c12 1 18 5 18 14v6H8Z" fill="#FBBF24"/><path d="M40 14h16v12H30Zm21 0h11c3 0 5 1 7 3l8 9H61Z" fill="#DBEAFE"/><path d="M8 38h105v8H8Z" fill="#D97706"/><circle cx="32" cy="46" r="10" fill="#0F172A"/><circle cx="90" cy="46" r="10" fill="#0F172A"/><circle cx="32" cy="46" r="4" fill="#CBD5E1"/><circle cx="90" cy="46" r="4" fill="#CBD5E1"/></svg>',
+  HBUR = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M14 48c0-20 16-30 36-30s36 10 36 30Z" fill="#E39A3B"/><path d="M34 32h2M50 27h2M64 33h2M44 39h2M58 40h2" stroke="#FFF3D6" stroke-width="4" stroke-linecap="round"/><path d="M10 52c8 9 12-3 20 3s12-5 20 1 12-6 20 0 12 2 20-4v8H10Z" fill="#4CAF50"/><path d="M13 60h74v10H13Z" fill="#6B3418"/><path d="M13 58h74l-14 9-12-7-14 9-12-9Z" fill="#FBBF24"/><path d="M14 72h72c0 9-6 13-14 13H28c-8 0-14-4-14-13Z" fill="#D88A2C"/></svg>', HICE = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="m34 50 16 44 16-44Z" fill="#D9964A"/><path d="m39 63 18 11M43 74l11 7M61 63 45 78" stroke="#B87430" stroke-width="2"/><circle cx="38" cy="42" r="15" fill="#F9A8C0"/><circle cx="62" cy="42" r="15" fill="#FFF3D6"/><circle cx="50" cy="27" r="16" fill="#7A4426"/><path d="M30 50c8 8 32 8 40 0" stroke="#F58BAB" stroke-width="6" stroke-linecap="round" fill="none"/><circle cx="50" cy="9" r="5" fill="#DC2626"/></svg>';
 function homeHTML() {
-  const p = S.profile || {}, n = first(p.full_name), h = new Date().getHours();
-  const hi = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
-  const tile = (a, v, c, ico, t, s, tag) => `<button type="button" class="tl3 ${c}" data-a="${a}" data-v="${v}">${tag ? `<em>${tag}</em>` : ''}<span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
-  const f = k => { const x = S.fares.find(y => y.vehicle_type === k); return x ? fx(x.minimum) : ''; };
-  const gen = ((amGet() || {}).L || []).length; // con amigos, su gente va arriba; sin amigos, la invitación va más abajo
-  const nudge = nudgeCard(), top = nudge.includes('data-a="push"'); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
+  const p = S.profile || {}, n = first(p.full_name), h = new Date().getHours(), t = S.trip;
+  const hi0 = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const f = k => { const x = S.fares.find(y => y.vehicle_type === k); return x ? 'Desde ' + fx(x.minimum).replace(/[.,]00$/, '') : 'En Machiques'; };
+  const gen = ((amGet() || {}).L || []).length, nudge = nudgeCard(), top = nudge.includes('data-a="push"'), deps = T && T.hasDeps(); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
+  const tile = (c, a, b, sm, art) => `<button type="button" class="${c}" ${a}><b>${b}</b><small>${sm}</small>${art}</button>`, tt = t && tripTtl(t);
+  if (t) hvK = hliveTrip();
   return `<div class="pad home">
-    ${heroHTML(h, `<h2 class="hi">${hi}${n ? ', ' + esc(n) : ''}</h2><p id="hnow">${homeNow()}</p>`)}
-    <div class="hgo"><div class="hg-m"><span class="hg-p" aria-hidden="true"><i></i></span><div class="sbox"><input id="q-d" data-q="d" value="" placeholder="¿A dónde vas?" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug-d" aria-label="¿A dónde vas?"><small>${f('moto') ? `Moto desde ${f('moto')} · Carro ${f('carro')}` : 'Moto y carro en Machiques'}</small><div class="sug" id="sug-d" role="listbox" hidden></div></div><button type="button" class="hg-a" data-a="hdest" aria-label="Ir a pedir mi viaje"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
-      ${S.trip ? '' : quickHTML()}</div>
-    ${PG && !S.trip ? PG.cards() : ''}
-
-    ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
+    ${heroHTML(h, t ? `<h2 class="hi">${tt[0]}</h2><p>${tt[1]}</p>` : `<h2 class="hi">${hi0}${n ? ', ' + esc(n) : ''}</h2><p id="hnow">${homeNow()}</p>`)}
+    ${t ? `<div class="hv" id="hvl" data-k="${t.id + t.status}">${hvK}</div>` : `<div><button type="button" class="hq" data-a="hfind"><span class="i">${hi('s', 25)}</span><span class="x"><b>¿A dónde vas?</b><small>O busca tiendas y productos</small></span><span class="g">${hi('go', 25)}</span></button>
+    ${welcomeOn() ? `<button type="button" class="hq-c" data-a="hcup"><strong>25%</strong><span><b>menos en tu primer viaje</b><small>Toca para usarlo</small></span></button>` : ''}
+    ${quickHTML()}</div>`}
+    ${PG && !t ? PG.cards() : ''}
     ${top ? nudge : ''}
-    ${gen ? `<div id="hgente">${genteHTML()}</div>` : ''}
-<form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
-    <div class="tl3s">${tile('goview', 'v', 'a', TILE.bag, 'Comprar', 'Tiendas y comida')}${tile('goenv', '', 'b', TILE.box, 'Envíos', 'Lo llevamos por ti')}${T ? tile('goview', 't', 'c', TILE.bus, 'Líneas', 'Buseta y carro', T.hasDeps() ? '' : 'Pronto') : ''}</div>
-    ${gen ? '' : `<div id="hgente">${genteHTML()}</div>`}
+    <div class="hsv">${tile('d mo', 'data-a="hveh" data-v="moto"', 'Moto', f('moto'), ART.bike)}${tile('ca', 'data-a="hveh" data-v="carro"', 'Carro', f('carro'), HCAR)}${tile('en', 'data-a="goenv"', 'Envíos', 'Lo llevamos', TILE.box)}${tile('d co', 'data-a="goview" data-v="v"', 'Comprar', 'Comida, ropa<br>y más', HBUR + HICE)}</div>
+    <div id="hgente">${genteHTML()}</div>
     <div id="hstories">${V ? V.storiesHTML() : ''}</div>
-    ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
+    <div id="hlive">${homeLiveHTML()}</div>
+    ${top ? '' : nudge}
     ${inflHome()}
     ${G ? `<div id="rwbar">${G.bar()}</div>` : ''}
-    ${top ? '' : nudge}
-    <div id="hlive">${homeLiveHTML()}</div>
+    ${T && !deps ? '<button type="button" class="hln" data-a="goview" data-v="t"><span><b>Líneas de buseta y carro por puesto</b><small>Muy pronto</small></span><span class="chev" aria-hidden="true">›</span></button>' : ''}
   </div>`;
 }
 // Lo que cambia durante el día: se pinta al instante con lo que ya hay y se actualiza por partes, sin repintar la pantalla
-const homeNow = () => { const k = V ? V.openCount() : 0; return k > 1 ? `<span class="hdot" aria-hidden="true"></span><b>${k} negocios abiertos</b> ahora en Machiques` : 'Esto es lo que hay hoy en Machiques'; };
+const homeNow = () => { const k = V ? V.openCount() : 0; return k > 1 ? `<span class="hdot" aria-hidden="true"></span><b>${k} negocios abiertos</b>` : 'Esto es lo que hay hoy en Machiques'; };
 const homeLiveHTML = () => (V ? V.homeOpenHTML() + V.promoHTML() : '') + (T ? T.homeDeps() : '');
 async function homeLive() {
   if (!V || !S.session) return;
-  await Promise.all([V.loadPromos(), V.loadStories(), T ? T.load(false, true) : null].map(x => Promise.resolve(x).catch(() => {})));
+  await Promise.all([V.loadPromos().then(() => V.loadFood()), V.loadStories(), T ? T.load(false, true) : null].map(x => Promise.resolve(x).catch(() => {})));
   if (S.view !== 'h') return;
   const set = (id, html) => { const e = $(id); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
   set('#hnow', homeNow()); set('#hlive', homeLiveHTML());
@@ -3340,7 +3392,7 @@ function render() {
   if (!logged) { reqBar(); showMap(false); setHint(''); if (X) X.load(); panel.innerHTML = X && X.on() ? X.html() : authHTML(); animate(); hideSplash(); syncWake(); return; }
   syncWake();
   if (S.view !== 'g' && document.body.classList.contains('enlock') && G && G.closeEn) G.closeEn();
-  if (S.view === 'h') { showMap(false); setHint(''); if (!panel.querySelector('.home #q-d:focus')) panel.innerHTML = homeHTML(); } // no borrar lo que está escribiendo
+  if (S.view === 'h') { showMap(false); setHint(''); panel.innerHTML = homeHTML(); }
   else if (S.view === 'u') { showMap(false); setHint(''); panel.innerHTML = profileHTML(); }
   else if (S.view === 'p') { showMap(true); panel.innerHTML = pHTML(); drawP(); setHint(pHint()); }
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
@@ -3420,7 +3472,7 @@ panel.addEventListener('focusin', e => {
   const q = e.target.dataset && e.target.dataset.q; if (!q) return;
   hideSug(); showSug(q);
   // En el teléfono el teclado tapa media pantalla: sube el buscador para que se vean las sugerencias
-  if (innerWidth < 760) { const r = e.target.closest('.route,.hgo'); setTimeout(() => r && r.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
+  if (innerWidth < 760) { const r = e.target.closest('.route'); setTimeout(() => r && r.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
 });
 panel.addEventListener('keydown', e => {
   if (e.target.id === 'chatin' && e.key === 'Enter') { e.preventDefault(); chatSend(S.chatDraft); return; }
@@ -3454,6 +3506,10 @@ panel.addEventListener('click', async e => {
   else if (a === 'amadd') { b.disabled = true; const { data, error } = await sb.rpc('friend_add', { p_user: v }); if (error) { toastErr(error); b.disabled = false; } else { toast(data === 'amigos' ? '¡Ya son amigos!' : 'Solicitud enviada. Te avisamos cuando acepte.', 'ok'); b.querySelector('b').textContent = data === 'amigos' ? '¡Ya son amigos!' : 'Solicitud enviada ✓'; b.querySelector('em').textContent = '✓'; } }
   else if (a === 'hdest') { S.svc = 'viaje'; goView('p'); [350, 1100].forEach(t => setTimeout(() => { const q = $('#q-d'); if (q && !S.dest && document.activeElement === document.body) q.focus(); }, t)); }
   else if (a === 'hlast') { const t = lastTrip(); if (t) goTo(t.dest_label, [t.dest_lat, t.dest_lng], t.vehicle_type, t.payment_method); else goView('p'); }
+  else if (a === 'hfind') homeFind();
+  else if (a === 'hveh') { if (S.trip) { goView('p'); return; } S.svc = 'viaje'; S.done = null; if (!S.pickD) S.veh = v; goView('p'); }
+  else if (a === 'hprod') { const [bz, pr] = v.split('|'); V.goShop(+bz, +pr); }
+  else if (a === 'htrab') { const c = saved().trabajo, t = lastTrip(); if (c) goTo(c.n || 'Trabajo', c.ll, t && t.vehicle_type, t && t.payment_method); }
   else if (a === 'hcasa') { const c = saved().casa, t = lastTrip(); if (c) goTo(c.n || 'Casa', c.ll, t && t.vehicle_type, t && t.payment_method); else { S.askCasa = true; S.svc = 'viaje'; S.dest = null; S.dref = ''; S.quote = null; S.pick = 'dest'; goView('p'); toast('Escribe la dirección de tu casa o márcala en el mapa.'); } }
   else if (a === 'casano') { S.askCasa = false; renderPanel(); }
   else if (a === 'hdep') { if (T) T.pick(+v); goView('t'); }
