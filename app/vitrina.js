@@ -632,7 +632,7 @@ function openProd(id) {
     <div class="vpov-tx"><h2>${esc(p.name)}</h2>${p.section ? `<span class="badge">${esc(p.section)}</span>` : ''}
       <p class="vprice"><b>${fx(p.price)}</b>${off ? ` <s>${fx(p.old_price)}</s> <span class="badge w">-${off}%</span>` : ''} <span class="mut small">${bsf(p.price, rate())}</span></p>
       ${p.description ? `<p class="vpov-d">${esc(p.description)}</p>` : '<p class="mut small">La tienda no puso descripción de este producto.</p>'}
-      <p class="mut small">De ${esc(b.name)}</p></div>
+      <p class="mut small">De ${esc(b.name)}</p>${b.demo || !isFull(b) || window.MGPC.sober(b) ? '' : '<button type="button" class="vgive" data-o="give"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5l2.2 7L14 12l-8.8 1.5z"/></svg>Mandar a un amigo</button>'}</div>
     <div class="vpov-f">${qtyHTML()}</div></div>`;
   const gal = ov.querySelector('.vpov-gal'), dots = [...ov.querySelectorAll('.vpov-dots button')];
   const cur = () => Math.round(gal.scrollLeft / Math.max(1, gal.clientWidth));
@@ -644,6 +644,7 @@ function openProd(id) {
     if (e.target === ov) { close(); return; }
     const k = e.target.closest('[data-o]'); if (!k) return; const o = k.dataset.o;
     if (o === 'x') close();
+    else if (o === 'give') { gal.querySelectorAll('video').forEach(x => x.pause()); M.give({ kind: 'producto', id: p.id, title: `${p.name} · ${fx(p.price)}`, img: p.photo_url }); }
     else if (o === 'go') gal.scrollTo({ left: +k.dataset.i * gal.clientWidth, behavior: 'smooth' });
     else if (o === 'plus' || o === 'minus') { addToCart(p.id, o === 'plus' ? 1 : -1); ov.querySelector('.vpov-f').innerHTML = qtyHTML(); if (o === 'plus') toast('Agregado a tu pedido 🛒', 'ok'); }
     else if (o === 'cart') { close(); const c = document.querySelector('[data-a=vcheckout]'); if (c) c.click(); else { st.checkout = true; st.coStep = 'cart'; rr(); } }
@@ -655,8 +656,8 @@ const VMAX = 7.4;
 const vidLen = file => new Promise(res => { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
   const u = URL.createObjectURL(file); v.onloadedmetadata = () => { const d = v.duration; URL.revokeObjectURL(u); res(isFinite(d) ? d : 999); }; v.onerror = () => { URL.revokeObjectURL(u); res(-1); }; v.src = u; });
 // Historias de los negocios (historias.js)
-const H = window.MGH ? window.MGH({ ...M, st, rr, logoIn, isFull, vidLen,
-  goShop: async (id, prod) => { st.tab = 'shop'; st.mall = null; if (S.view !== 'v') { st.biz = null; st.checkout = false; M.goView('v'); } await openBiz(id); if (prod && st.biz && st.biz.id === id) openProd(prod); } }) : null;
+const goShop = async (id, prod) => { st.tab = 'shop'; st.mall = null; if (S.view !== 'v') { st.biz = null; st.checkout = false; M.goView('v'); } await openBiz(id); if (prod && st.biz && st.biz.id === id) openProd(prod); };
+const H = window.MGH ? window.MGH({ ...M, st, rr, logoIn, isFull, vidLen, waLink, goShop }) : null;
 function pmHTML() {
   const L = st.pm || [], ni = L.filter(m => m.t === 'img').length, nv = L.filter(m => m.t === 'vid').length;
   return `<div class="vpm" id="vpm"><b>📸 Más fotos y videos <small class="mut">(opcional)</small></b>
@@ -2062,10 +2063,10 @@ panel.addEventListener('submit', async e => {
 // Lector de QR con la cámara trasera. Devuelve el texto del QR o null si se cancela.
 let jsQRp = null;
 const loadJsQR = () => jsQRp || (jsQRp = new Promise((ok, ko) => { if (window.jsQR) return ok(window.jsQR); const sc = document.createElement('script'); sc.src = 'vendor/jsqr.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => { jsQRp = null; ko(new Error('jsqr')); }; document.head.appendChild(sc); }));
-async function scanQR() {
+async function scanQR(msg) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este teléfono no deja usar la cámara aquí. Abre MachiGo en Chrome.', 'err'); return null; }
   const ov = document.createElement('div'); ov.className = 'qrscan';
-  ov.innerHTML = '<video playsinline muted></video><div class="qs-frame" aria-hidden="true"></div><p class="qs-t">Apunta al QR del conductor</p><button type="button" class="btn3 qs-x">Cancelar</button>';
+  ov.innerHTML = `<video playsinline muted></video><div class="qs-frame" aria-hidden="true"></div><p class="qs-t">${esc(msg || 'Apunta al QR del conductor')}</p><button type="button" class="btn3 qs-x">Cancelar</button>`;
   document.body.appendChild(ov);
   const video = ov.querySelector('video'); let stream = null, done = false, timer = 0;
   return new Promise(async resolve => {
@@ -2095,7 +2096,16 @@ async function scanQR() {
 // Mientras el cliente espera a la tienda, el tiempo se actualiza solo
 setInterval(() => { const f = document.activeElement; if (S.view === 'v' && st.tab === 'orders' && !document.hidden && !st.confirm && !(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) && st.orders.some(o => o.status === 'nuevo')) rr(); }, 30000);
 
-return { aFilter: f => { st.aFilter = f; },
+// Buscar qué mandarle a un amigo: solo tiendas activas y productos que se pueden pedir. Una consulta corta, con pausa al escribir
+async function amFind(q) {
+  if (!st.loaded) await load(); const ok = b => b && isFull(b) && !window.MGPC.sober(b), by = id => st.list.find(x => x.id === id), t = q.replace(/[%_,()*\\]/g, ' ').trim();
+  let r = sb.from('products').select('id, name, price, photo_url, business_id').eq('available', true).gt('price', 0); r = t ? r.ilike('name', `%${t}%`).limit(40) : r.not('photo_url', 'is', null).order('created_at', { ascending: false }).limit(40);
+  const { data, error } = await r; if (error) throw error;
+  const n = x => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return { shops: t ? st.list.filter(b => b.status === 'activo' && !window.MGPC.sober(b) && n(b.name).includes(n(t))).slice(0, 5) : [], items: (data || []).filter(p => ok(by(p.business_id))).slice(0, 20).map(p => ({ ...p, biz: by(p.business_id).name })) };
+}
+
+return { amFind, goShop, scan: scanQR, thumb: u => tn(u), aFilter: f => { st.aFilter = f; },
   isOpen, html, load, loadAdmin, adminHTML, promoHTML, loadPromos, homeOpenHTML, openCount,
   storiesHTML: () => H ? H.rowHTML() : '', loadStories: () => H && st.loaded ? H.load() : null,
   key: () => st.tab + (st.tab === 'shop' ? (st.biz ? 'b' + st.biz.id + (st.checkout ? 'c' : '') : 'm' + (st.mall || '')) : st.tab === 'mine' ? st.mTab + (st.mine ? st.mine.status : 'reg') : ''),

@@ -1730,6 +1730,7 @@ function pHTML() {
         <div class="dchips"><span class="dchip out">${ICON[d.vehicle_type] || ''}Placa: <b>${esc(d.plate)}</b></span><span class="dchip">${VEH[d.vehicle_type] || ''}: ${esc(d.vehicle_desc)}</span></div>
         ${etaHTML()}
         <div class="row">${p.phone ? `<a class="btn3 out" href="tel:${esc(p.phone)}"><span aria-hidden="true">📞</span> Contactar</a>` : ''}<button type="button" class="btn acc" data-a="share"><span aria-hidden="true">📤</span> Compartir ubicación</button></div>
+        ${isEnv(t) ? '' : '<button type="button" class="btn3 amt" data-a="amtrip">💬 Avisar a un amigo en el chat</button>'}
         <div class="row wrap2" style="justify-content:center;gap:18px">${p.phone ? `<a class="linkbtn" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">💬 Escribir por WhatsApp</a>` : ''}
         ${(t.status === 'aceptado' || t.status === 'llego') && paxHonks().length ? paxHonkCard(t) : ''}
         ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar sonidos del conductor' : '🔇 Silenciar sonidos del conductor'}</button>` : ''}</div>`;
@@ -2010,6 +2011,7 @@ function homeHTML() {
   const hi = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
   const tile = (a, v, c, ico, t, s, tag) => `<button type="button" class="tl3 ${c}" data-a="${a}" data-v="${v}">${tag ? `<em>${tag}</em>` : ''}<span aria-hidden="true">${ico}</span><b>${t}</b><small>${s}</small></button>`;
   const f = k => { const x = S.fares.find(y => y.vehicle_type === k); return x ? fx(x.minimum) : ''; };
+  const gen = ((amGet() || {}).L || []).length; // con amigos, su gente va arriba; sin amigos, la invitación va más abajo
   const nudge = nudgeCard(), top = nudge.includes('data-a="push"'); // los avisos van arriba: sin ellos no se enteran de que llegó su conductor
   return `<div class="pad home">
     ${heroHTML(h, `<h2 class="hi">${hi}${n ? ', ' + esc(n) : ''}</h2><p id="hnow">${homeNow()}</p>`)}
@@ -2019,9 +2021,11 @@ function homeHTML() {
 
     ${S.trip ? `<button type="button" class="ticket live" data-a="goview" data-v="p"><span class="tk-ico" aria-hidden="true">🛵</span><span><b>${S.trip.service === 'envio' ? 'Tienes un envío en curso' : 'Tienes un viaje en curso'}</b><small>Toca para verlo en el mapa</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
     ${top ? nudge : ''}
+    ${gen ? `<div id="hgente">${genteHTML()}</div>` : ''}
 <form class="hsearch" id="hsearch" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input name="q" type="search" placeholder="Buscar tienda o producto…" aria-label="Buscar tienda o producto" autocomplete="off" enterkeyhint="search"></form>
     <div class="tl3s">${tile('goview', 'v', 'a', TILE.bag, 'Comprar', 'Tiendas y comida')}${tile('goenv', '', 'b', TILE.box, 'Envíos', 'Lo llevamos por ti')}${T ? tile('goview', 't', 'c', TILE.bus, 'Líneas', 'Buseta y carro', T.hasDeps() ? '' : 'Pronto') : ''}</div>
+    ${gen ? '' : `<div id="hgente">${genteHTML()}</div>`}
     <div id="hstories">${V ? V.storiesHTML() : ''}</div>
     ${welcomeOn() ? `<button type="button" class="ticket" data-a="hcup"><span class="tk-ico" aria-hidden="true">🎟️</span><span><b>CUPÓN DISPONIBLE</b><small>25% en tu primer viaje</small></span><span class="tk-code">${WELCOME}</span></button>` : ''}
     ${inflHome()}
@@ -2561,17 +2565,44 @@ let AM = null, amP = null; S.amN = 0;
 const loadAM = () => amP || (amP = new Promise((ok, no) => {
   const c = document.createElement('link'), j = document.createElement('script'); c.rel = 'stylesheet'; c.href = 'amigos.css'; j.src = 'amigos.js'; let n = 0; const done = () => { if (++n === 2) ok(); };
   c.onload = j.onload = done; c.onerror = j.onerror = () => { amP = null; c.remove(); j.remove(); no(new Error('No se pudo abrir. Revisa tu conexión e intenta otra vez.')); }; document.head.append(c, j);
-}).then(() => { AM = window.MGAM({ S, sb, esc, uid, avatarIn, timeAgo, toast, toastErr, sfx, first, VEH, brand: 'MachiGo', link: 'https://machig0.github.io/MACHIGO/?amigo=', ask: amAsk, badge: n => { S.amN = n; amBadge(); }, closed: () => { if (S.view !== 'd' || !S.dTrip) render(); } }); }));
+}).then(() => { AM = window.MGAM({ S, sb, esc, uid, avatarIn, timeAgo, toast, toastErr, sfx, first, fx, VEH, brand: 'MachiGo', link: 'https://machig0.github.io/MACHIGO/?amigo=', ask: amAsk, home: amKeep, qr: loadQRjs, scan: t => V.scan(t), find: q => V.amFind(q), photo: u => V.thumb(u),
+    places: q => (q.trim() ? localSearch(q).slice(0, 12) : ['plaza bolivar', 'terminal', 'hospital', 'estadio', 'mercado'].flatMap(x => localSearch(x).slice(0, 1))).filter((p, i, L) => L.findIndex(y => y.n === p.n) === i),
+    shop: (b, p) => V.goShop(b, p), goto: (n, ll) => { if (S.trip) { toast('Ya tienes un viaje en curso.', 'err'); return false; } goTo(n, ll); return true; },
+    closed: () => { if (S.view !== 'd' || !S.dTrip) render(); } }); }));
 async function openAM(o) { try { await loadAM(); await AM.open(o); } catch (e) { toastErr(e); } }
+// Mandar a un amigo un producto, una tienda o el viaje: { kind, id, title, img }
+async function giveAM(x) { try { await loadAM(); await AM.give(x); } catch (e) { toastErr(e); } }
 // Pedirle el viaje a un amigo conductor: queda elegido y solo falta el destino
 async function amAsk(x) {
   if (S.trip) { toast('Ya tienes un viaje en curso.', 'err'); return false; }
   const { data, error } = await sb.rpc('driver_card', { p_driver: x.uid }); if (error || !data) { toast('Ahora no puede recibir viajes. Escríbele por el chat.', 'err'); return false; }
   S.pickD = { ...data, src: 'amigo' }; S.veh = data.vehicle_type; S.svc = 'viaje'; S.done = null; goView('p'); return true;
 }
-function amBadge() { document.querySelectorAll('.am-bdg').forEach(e => { e.textContent = S.amN || ''; e.hidden = !S.amN; }); }
+function amBadge() { document.querySelectorAll('.am-bdg,.am-hb').forEach(e => { e.textContent = S.amN || ''; e.hidden = !S.amN; }); $('#hchat').setAttribute('aria-label', S.amN ? `Chats: ${S.amN} sin leer` : 'Chats'); }
 const amBdg = () => `<i class="am-bdg" ${S.amN ? '' : 'hidden'}>${S.amN || ''}</i>`;
-const amLoad = () => { sb.rpc('friends_badge').then(({ data }) => { if (data != null && data !== S.amN) { S.amN = data; amBadge(); } }, () => {}); };
+// «Tu gente» en Inicio: la lista se guarda en el teléfono y solo se vuelve a pedir si hay algo nuevo o pasaron 12 horas
+const LS_AM = 'machigo-gente', amGet = () => { const c = lsGet(LS_AM, null); return c && c.u === uid() ? c : null; };
+function amKeep(D) {
+  const L = D.list.filter(x => x.st === 'amigos').concat(D.groups).sort((a, b) => Date.parse(b.last ? b.last.at : 0) - Date.parse(a.last ? a.last.at : 0));
+  S.amN = D.list.filter(x => x.st === 'in' || x.unread).length + D.groups.filter(x => x.unread && !x.muted).length;
+  try { localStorage.setItem(LS_AM, JSON.stringify({ u: uid(), at: Date.now(), n: S.amN, ask: D.list.filter(x => x.st === 'in').length, L: L.slice(0, 14).map(x => ({ k: x.k + x.id, n: x.name, a: x.avatar_url, f: x.k === 'g' ? x.members.slice(0, 4).map(m => ({ n: m.name, a: m.avatar_url })) : null, un: x.muted ? 0 : x.unread, t: x.last ? x.last.body : '' })) })); } catch (e) { /* sin espacio */ }
+  amBadge(); const e = $('#hgente'); if (e) e.innerHTML = genteHTML();
+}
+async function amLoad() {
+  try {
+    const { data } = await sb.rpc('friends_badge'), c = amGet(); if (data == null) return; if (data !== S.amN) { S.amN = data; amBadge(); }
+    if (c && c.n === data && !data && Date.now() - c.at < 432e5) return;
+    const r = await sb.rpc('friends_home'); if (r.data) amKeep({ list: r.data.list.map(x => ({ ...x, k: 'f' })), groups: (r.data.groups || []).map(x => ({ ...x, k: 'g' })) });
+  } catch (e) { /* sin señal: queda lo guardado */ }
+}
+function genteHTML() {
+  const c = amGet(); if (!c) return ''; const av = x => avatarIn({ avatar_url: x.a, full_name: x.n });
+  if (!c.L.length) return `<div class="hgn-0"><img src="st/dias.webp" width="140" height="140" alt="" loading="lazy"><h3>${c.ask ? 'Alguien te quiere agregar' : 'Escríbete con tu gente'}</h3><p>${c.ask ? 'Mira quién es y empiecen a escribirse.' : 'Manda un sticker, una tienda o avisa que vas llegando.'}</p><button type="button" data-a="${c.ask ? 'amigos' : 'amadd'}">${c.ask ? 'Ver quién es' : 'Buscar amigos'}</button></div>`;
+  const u = c.L.find(x => x.un), face = (x, k = '') => x.f ? `<span class="hgn-a g ${k}">${x.f.map(m => `<i>${av(m)}</i>`).join('')}</span>` : `<span class="hgn-a ${k}">${av(x)}</span>`;
+  return `${u ? `<button type="button" class="hgn-u" data-a="amchat" data-v="${u.k}">${face(u, 's')}<span><b>${esc(u.f ? u.n : first(u.n))}${u.un > 1 ? `: ${u.un} mensajes` : ' te escribió'}</b><small>${esc(u.t)}</small></span><em aria-hidden="true">›</em></button>` : ''}
+    <div class="hgn-h"><h3>Tu gente</h3><button type="button" data-a="amigos">Ver chats</button></div>
+    <div class="hgn">${`<button type="button" data-a="amadd"><span class="hgn-a add" aria-hidden="true">+</span><span class="t">Agregar</span></button>`}${c.L.map(x => `<button type="button" data-a="amchat" data-v="${x.k}" aria-label="Chat con ${esc(x.n)}${x.un ? `, ${x.un} sin leer` : ''}">${face(x, x.un ? 'n' : '')}<span class="t">${esc(x.f ? x.n : first(x.n))}</span></button>`).join('')}</div>`;
+}
 // Anuncio del chat: una sola vez por persona, hasta el 31 de enero. Luego sigue el anuncio normal de Novedades.
 function chatNews() {
   const K = 'mg_novchat';
@@ -3301,7 +3332,7 @@ function authHTML() {
 function render() {
   if (NAV && NAV.on() && !navOk()) NAV.stop(true); // salió de Conducir, cambió el viaje o lo cancelaron
   const logged = !!S.session && !S.recovery;
-  tabsEl.hidden = !logged; $('#hloc').hidden = !logged; $('#hav').hidden = !logged; $('#hcart').hidden = !logged;
+  tabsEl.hidden = !logged; $('#hloc').hidden = !logged; $('#hav').hidden = !logged; $('#hcart').hidden = $('#hchat').hidden = !logged;
   document.body.classList.toggle('hasnav', logged);
   if (logged) paintNav();
   if (ch.live && !(logged && S.view === 'a' && S.aTab === 'live')) unsub('live');
@@ -3352,6 +3383,7 @@ function animate() {
 
 /* ================= Eventos ================= */
 $('#hav').addEventListener('click', () => { if (S.view !== 'u') goView('u'); });
+$('#hchat').addEventListener('click', () => openAM());
 $('#hcart').addEventListener('click', () => { if (V && V.openCart()) goView('v'); else emptyCart(); });
 function emptyCart() {
   const el = document.createElement('div'), prev = document.activeElement; el.className = 'cempty';
@@ -3415,6 +3447,9 @@ panel.addEventListener('click', async e => {
   if (a === 'pweye') { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Ocultar la contraseña' : 'Ver la contraseña'); }
   else if (a === 'amode') { S.authMode = v; render(); }
   else if (a === 'goview') goView(v);
+  else if (a === 'amchat') openAM({ chat: v });
+  else if (a === 'amadd') openAM({ add: true });
+  else if (a === 'amtrip') giveAM({ kind: 'viaje', id: 0, title: 'Tu amigo ve cuánto te falta. Se apaga solo al llegar.' });
   else if (a === 'amigos') { b.disabled = true; await openAM(); b.disabled = false; }
   else if (a === 'amadd') { b.disabled = true; const { data, error } = await sb.rpc('friend_add', { p_user: v }); if (error) { toastErr(error); b.disabled = false; } else { toast(data === 'amigos' ? '¡Ya son amigos!' : 'Solicitud enviada. Te avisamos cuando acepte.', 'ok'); b.querySelector('b').textContent = data === 'amigos' ? '¡Ya son amigos!' : 'Solicitud enviada ✓'; b.querySelector('em').textContent = '✓'; } }
   else if (a === 'hdest') { S.svc = 'viaje'; goView('p'); [350, 1100].forEach(t => setTimeout(() => { const q = $('#q-d'); if (q && !S.dest && document.activeElement === document.body) q.focus(); }, t)); }
@@ -4132,7 +4167,7 @@ function goView(v) {
   if (v === 'a' && S.view !== 'a') { S.aTab = 'home'; if (PN) PN.enter(); } if (S.view !== v) S.from = S.view; S.view = v; S.chatOpen = false; S.confirm = null; lastFit = ''; if (map) clearMarkers(); window.scrollTo(0, 0); enterView(); }
 const B = window.MGB ? window.MGB({ S, sb, $, panel, esc, toast, toastErr, render, uid }) : null;
 const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, uid, locate, distKm, toJpeg,
-  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
+  pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, give: giveAM, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ float: () => S.view === 'd' && S.dTrip && S.dTrip.status !== 'llego' ? 'Cómo llegar' : '', nav: () => { if (S.dTrip) NAV.start(tripNav(S.dTrip)); }, S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;

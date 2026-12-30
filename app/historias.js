@@ -64,7 +64,8 @@ function open(bizId) {
         <div class="vhv-u"><span class="vlogo sm round">${logoIn(g.b)}</span><span><b>${esc(g.b.name)}</b><small>${esc(timeAgo(s.at))}</small></span>
         ${s.kind === 'vid' ? '<button type="button" data-h="mute" aria-label="Sonido">🔊</button>' : ''}<button type="button" data-h="menu" aria-label="Reportar">⚑</button><button type="button" data-h="x" aria-label="Cerrar">✕</button></div></div>
       <div class="vhv-f">${s.caption ? `<p>${esc(s.caption)}</p>` : ''}
-        ${s.product ? `<button type="button" class="btn acc" data-h="prod">🛒 ${esc(s.product.name)} · ${fx(s.product.price)}</button>` : `<button type="button" class="btn acc" data-h="biz">Ver ${isFull(g.b) ? 'tienda y pedir' : 'negocio'}</button>`}</div>
+        ${s.product ? `<button type="button" class="btn acc" data-h="prod">🛒 ${esc(s.product.name)} · ${fx(s.product.price)}</button>` : `<button type="button" class="btn acc" data-h="biz">Ver ${isFull(g.b) ? 'tienda y pedir' : 'negocio'}</button>`}
+        ${g.b.phone ? `<div class="vhv-q">${['¿Hay todavía?', '¡Qué bueno!', '¿Mandan?'].map(t => `<button type="button" data-h="say" data-v="${t}">${t}</button>`).join('')}</div>` : ''}<button type="button" class="vhv-g" data-h="give">Mandar a un amigo</button></div>
       <p class="vhv-w" role="status">Cargando…</p></div>`;
     const m = media(), w = ov.querySelector('.vhv-w');
     const go = () => { if (m !== media()) return; ready = true; w.hidden = true; seen(s); };
@@ -106,6 +107,8 @@ function open(bizId) {
     if (h === 'next' || h === 'prev') { if (e.detail && Date.now() - t0 > 350) return; h === 'next' ? next() : prev(); }
     else if (h === 'x') close();
     else if (h === 'mute') { const m = media(); m.muted = !m.muted; k.textContent = m.muted ? '🔇' : '🔊'; }
+    else if (h === 'say') window.open(A.waLink(g.b.phone, `Hola, vi tu historia en MachiGo${s.caption ? ` («${s.caption}»)` : ''}. ${k.dataset.v}`), '_blank', 'noopener');
+    else if (h === 'give') { close(); A.give(s.product && isFull(g.b) ? { kind: 'producto', id: s.product.id, title: `${s.product.name} · ${fx(s.product.price)}`, img: g.b.logo_url } : { kind: 'tienda', id: g.b.id, title: g.b.name, img: g.b.logo_url }); }
     else if (h === 'biz' || h === 'prod') { close(); goShop(g.b.id, h === 'prod' ? s.product.id : null); }
     else if (h === 'menu') {
       menu = true; pause(true);
