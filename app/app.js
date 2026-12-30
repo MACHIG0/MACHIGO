@@ -2636,7 +2636,7 @@ async function liveLoad() {
   L.trips = Object.fromEntries((t.data || []).map(x => [x.id, x]));
   // Pedidos de tiendas atrasados (más de 15 min sin aceptar o sin estar listos)
   if (isAdm()) {
-    const lo = await sb.from('orders').select('id, status, fulfillment, customer_name, subtotal, updated_at, businesses(name, phone)').in('status', ['nuevo', 'aceptado']).gt('items_count', 0)
+    const lo = await sb.from('orders').select('id, status, fulfillment, customer_name, subtotal, updated_at, businesses(name, phone)').in('status', ['nuevo', 'aceptado']).eq('late_off', false).gt('items_count', 0)
       .lt('updated_at', new Date(Date.now() - 15 * 60000).toISOString()).gt('created_at', new Date(Date.now() - 864e5).toISOString()).order('updated_at');
     L.late = lo.data || [];
   } else L.late = [];
@@ -2738,7 +2738,8 @@ function liveHTML() {
   if ((L.late || []).length) h += `<div class="card" style="border:2px solid #F59E0B"><h3>⚠️ Pedidos atrasados</h3><p class="mut small">Llevan más de 15 minutos sin que la tienda los acepte o los marque listos. Llama a la tienda.</p><div class="list">${L.late.map(o => {
     const b = o.businesses || {}, min = Math.round((Date.now() - Date.parse(o.updated_at)) / 60000);
     return `<div class="it"><div class="row between"><b>#${o.id} · ${esc(b.name || 'Tienda')}</b><span class="badge w">${o.status === 'nuevo' ? 'sin aceptar' : 'sin estar listo'} · ${min} min</span></div>
-      <p class="small">🙋 ${esc(o.customer_name || 'Cliente')} · ${fx(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retiro'}${b.phone ? ` · <a href="tel:${esc(b.phone)}">📞 Llamar a la tienda</a>` : ''}</p></div>`;
+      <p class="small">🙋 ${esc(o.customer_name || 'Cliente')} · ${fx(o.subtotal)} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Retiro'}${b.phone ? ` · <a href="tel:${esc(b.phone)}">📞 Llamar a la tienda</a>` : ''}</p>
+      <button type="button" class="btn3" data-a="latehide" data-v="${o.id}">Quitar de la pantalla</button></div>`;
   }).join('')}</div></div>`;
   h += `<div class="card"><h3>Viajes activos</h3>${trips.length ? `<div class="list">${trips.map(t => {
     const ph = L.phones[t.passenger_id], dph = t.driver_id && L.phones[t.driver_id];
@@ -3480,6 +3481,13 @@ panel.addEventListener('click', async e => {
   // admin
   else if (a === 'backup') downloadBackup(b);
   else if (a === 'vday') { const [d, vis, nu, hi] = v.split('|'); S.aVday = `<b>${new Date(d + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>: ${vis} personas · ${nu} nuevas · ${hi} visitas`; const i = $('#vdayinfo'); if (i) i.innerHTML = S.aVday; panel.querySelectorAll('.vbar').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (a === 'latehide') {
+    const { error } = await sb.rpc('order_late_hide', { p_order: +v });
+    if (error) return toastErr(error);
+    if (S.live) S.live.late = (S.live.late || []).filter(o => o.id !== +v);
+    if (S.aP && S.aP.pend && S.aP.pend.late) S.aP.pend.late--;
+    toast('Listo. El pedido sigue activo para la tienda y el cliente.'); render();
+  }
   else if (a === 'lfocus') { if (S.live) { S.live.focus = +v; drawLive(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
   else if (a === 'peoplek') { S.pKind = v; render(); }
   else if (a === 'pcsv') peopleCSV();
