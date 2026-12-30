@@ -116,8 +116,8 @@ async function drvDo(b, p, msg) { b.disabled = true; const { error } = await p; 
 panel.addEventListener('click', async e => {
   const b = e.target.closest('[data-pg]'); if (!b) return; const a = b.dataset.pg, v = b.dataset.v;
   if (a === 'now') { g.on = g.ask = false; renderPanel(); }
-  else if (a === 'later') { g.on = true; g.ask = false; S.confirm = null; g.k = ''; renderPanel(); const f = panel.querySelector('.gu-f'); if (f && b.closest('.rsc')) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-  else if (a === 'home') { S.svc = 'viaje'; g.on = true; g.k = ''; M.goView('p'); }
+  else if (a === 'later') { g.on = true; g.ask = false; S.confirm = null; g.k = ''; if (S.svc === 'viaje') S.vj = 'w'; renderPanel(); const f = panel.querySelector('.gu-f'); if (f && b.closest('.rsc')) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  else if (a === 'home') { S.svc = 'viaje'; S.vj = ''; g.on = true; g.k = ''; M.goView('p'); }
   else if (a === 'ask') { if (!S.origin || !S.dest) { const i = $(!S.origin ? '#q-o' : '#q-d'); if (i) i.focus(); } else if (noteOk()) { g.ask = true; paint(); } }
   else if (a === 'no') { g.ask = false; paint(); }
   else if (a === 'ok') save();
@@ -133,5 +133,5 @@ panel.addEventListener('change', e => {
   if (e.target.id === 'gu-d') { g.day = +e.target.value; const s = fix(), t = $('#gu-t'); if (t) t.innerHTML = opts(s); } else if (e.target.id === 'gu-t') g.t = e.target.value; else return;
   g.ask = false; quote(); paint();
 });
-return { on, fac, form, dock, none, warn, cards, load, drvLoad, drvTrips, drvGuard, admLoad, admHTML, ask: () => g.ask };
+return { on, fac, form, dock, none, warn, cards, load, drvLoad, drvTrips, drvGuard, admLoad, admHTML, ask: () => g.ask, lbl: () => { fix(); return ['Hoy', 'Mañana', cap(DIA[new Date(dstr(g.day) + 'T12:00:00Z').getUTCDay()])][g.day] + ' ' + tl(g.t).replace(' · madrugada', ''); } };
 };

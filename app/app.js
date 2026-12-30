@@ -350,11 +350,11 @@ function pickSug(which, idx) {
   hideSug();
   if (S.view === 'h') { S.svc = 'viaje'; S.done = null; if (S.trip) { goView('p'); return; } goView('p'); } // eligió destino desde el inicio
   if (it.gps) { S.oref = ''; S.oauto = true; useGps(true); return; }
-  if (it.pickmap) { S.pick = which === 'o' ? 'origin' : 'dest'; setHint(pHint()); renderPanel(); mapBig(true); return; }
+  if (it.pickmap) { S.pick = which === 'o' ? 'origin' : 'dest'; if (vjForm()) { S.vj = 'm'; renderPanel(); return; } setHint(pHint()); renderPanel(); mapBig(true); return; }
   const name = it.save ? it.k : it.n;
   if (which === 'o') { S.origin = it.ll; S.oref = name; S.oauto = false; S.pick = S.dest ? 'none' : 'dest'; }
   else { S.dest = it.ll; S.dref = name; S.dauto = false; S.pick = 'none'; }
-  addRecent({ n: name, k: it.save ? '' : it.k, ll: it.ll });
+  addRecent({ n: name, k: it.save ? '' : it.k, ll: it.ll }); if (S.vj === 'r' && S.origin && S.dest) S.vj = '';
   sfx('ok'); lastFit = ''; render(); requote();
   if (which === 'o' && !S.dest) { const d = $('#q-d'); if (d) d.focus(); }
 }
@@ -378,6 +378,7 @@ const needNote = () => S.svc === 'envio' ? ['dnote', 'Escribe una referencia de 
 function noteOk() {
   const [f, msg] = needNote();
   if ((S[f] || '').trim().length >= 3) return true;
+  if (vjForm() && S.vj !== 'd') { S.vj = 'd'; renderPanel(); }
   toast(msg, 'err'); const i = $('#' + f); if (i) { i.classList.add('need'); i.focus(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   return false;
 }
@@ -748,7 +749,7 @@ const BIZ_EMO = { comida: ['🍔', 'Comida'], ropa: ['👕', 'Ropa'], calzado: [
 const bizCat = x => BIZ_EMO[x.category] || BIZ_EMO.otros;
 async function loadBiz() {
   if (bizList) return; bizList = [];
-  const { data } = await sb.from('businesses').select('id, name, lat, lng, category').eq('status', 'activo').not('lat', 'is', null).limit(500);
+  const { data } = await sb.from('businesses').select('id, name, lat, lng, category, logo_url').eq('status', 'activo').not('lat', 'is', null).limit(500);
   bizList = (data || []).filter(b => b.lat != null && b.lng != null); drawBiz(true);
 }
 /* Conductor: tiendas activas (con productos) de su zona, en el mapa y en una lista con la distancia */
@@ -790,9 +791,17 @@ function drawBiz(force) {
   const drv = drvIdle(), on = drv || (S.view === 'p' && !S.trip && !S.done), z = map.getZoom();
   if (on && !drv && !bizList) { loadBiz(); return; }
   const src = (drv ? (dShops.list || []).filter(x => x.lat != null) : bizList) || [];
-  const key = on + '|' + drv + '|' + !!(NAV && NAV.on()) + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length;
+  const key = on + '|' + drv + '|' + !!(NAV && NAV.on()) + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length + '|' + vjOn() + vjShops + !!S.dest + S.vj + (S.vjb && S.vjb.id);
   if (!force && key === bizKey) return; bizKey = key;
   if (bizLayer) { map.removeLayer(bizLayer); bizLayer = null; }
+  if (vjOn() && !drv) { // logos de las tiendas, sin encimarse
+    if (!vjForm() || !vjShops || z < 12.5) return;
+    const sm = !!S.dest, R0 = sm ? 34 : 42, pt = l => map.latLngToContainerPoint(l), used = [S.origin, S.dest].filter(Boolean).map(l => { const p = pt(l); return [p.x, p.y - 28, 24 + R0 / 2]; }), out = [];
+    for (const x of [...src].sort((a, b) => !!b.logo_url - !!a.logo_url)) { const p = pt([x.lat, x.lng]); if (p.x < 6 || p.y < 6 || p.x > map.getSize().x - 6 || p.y > map.getSize().y || used.some(u => Math.hypot(u[0] - p.x, u[1] - p.y) < u[2])) continue; used.push([p.x, p.y, R0]); out.push(x); if (out.length > 40) break; }
+    bizLayer = L.layerGroup(out.map(x => { const m = L.marker([x.lat, x.lng], { keyboard: false, title: x.name, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="vj-bz${sm ? ' s' : ''}${S.vj === 't' && S.vjb && S.vjb.id === x.id ? ' sel' : ''}">${vjLogo(x)}</div>` }) });
+      m.on('click', () => { S.vjb = x; S.vj = 't'; S.confirm = null; renderPanel(); }); return m; })).addTo(map);
+    return;
+  }
   if (!on || z < (drv ? 14 : 16)) return; // al pasajero no le tapan el mapa hasta que acerca
   const b = map.getBounds().pad(0.05), out = src.filter(x => b.contains([x.lat, x.lng]) && !(NAV && NAV.at(x))).slice(0, 60);
   bizLayer = L.layerGroup(out.map(x => {
@@ -943,6 +952,8 @@ function fitOnce(key, pts) {
   const p = pts.filter(Boolean);
   if (!p.length || key === lastFit) return;
   lastFit = key;
+  if (document.body.classList.contains('vj')) { if (vecReady()) map.options.zoomSnap = .5; map.fitBounds(L.latLngBounds(p), vjPad()); map.options.zoomSnap = 1; return; }
+  if (mapwrap.classList.contains('rqm') && p.length > 1) { map.fitBounds(p, { paddingTopLeft: [50, 76], paddingBottomRight: [70, 40], maxZoom: 16 }); return; }
   if (p.length === 1) map.setView(p[0], Math.max(map.getZoom(), 15));
   else map.fitBounds(p, mapwrap.classList.contains('frm') ? { paddingTopLeft: [50, 112], paddingBottomRight: [64, 84], maxZoom: 17 } : { padding: [50, 50], maxZoom: 16 });
 }
@@ -1294,7 +1305,7 @@ function onMapClick(e) {
   let w;
   if (S.pick === 'origin') { S.origin = ll; S.pick = S.dest ? 'none' : 'dest'; w = 'o'; }
   else { S.dest = ll; S.pick = 'none'; w = 'd'; }
-  S[w === 'o' ? 'oref' : 'dref'] = ''; S[w + 'auto'] = true;
+  S[w === 'o' ? 'oref' : 'dref'] = ''; S[w + 'auto'] = true; S.vj = '';
   render(); requote(); autoLabel(w);
 }
 /* Buscando conductor: escena en movimiento, reloj de espera y cuántos hay conectados */
@@ -1340,13 +1351,14 @@ function drawRadar(ll) {
 }
 function drawP() {
   if (!map) return;
+  vjSync();
   const t = S.trip;
   drawRadar(t && t.status === 'buscando' ? [t.origin_lat, t.origin_lng] : null);
   if (t) {
     const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
     clearMarkers(['o', 'd', 'car', 'route']);
-    if (!isEnv(t) && t.status !== 'en_viaje') userMk('o', o, S.profile, null, 'Tú'); else setMarker('o', o, 'o', 'Origen');
+    if (!isEnv(t) && t.status !== 'en_viaje') faceMk('o', o, S.profile, 'Tú'); else setMarker('o', o, 'o', 'Origen');
     setMarker('d', d, 'd', 'Destino'); moveCar(car);
     dragPin('o', false); dragPin('d', false);
     if (t.status === 'aceptado' && car) setRoute(car, o, 'pick');
@@ -1355,7 +1367,8 @@ function drawP() {
     fitOnce('t' + t.id + t.status + !!car, t.status === 'en_viaje' ? [car || o, d] : [o, car || d]);
   } else {
     clearMarkers(['o', 'd', 'route']);
-    setMarker('o', S.origin, 'o', 'Origen'); setMarker('d', S.dest, 'd', 'Destino');
+    if (vjForm()) faceMk('o', S.origin, S.profile, 'Tú'); else setMarker('o', S.origin, 'o', 'Origen');
+    setMarker('d', S.dest, 'd', 'Destino');
     dragPin('o', !S.done); dragPin('d', !S.done);
     setRoute(S.origin, S.dest, 'prev');
     fitOnce('n' + !!S.origin + !!S.dest, [S.origin, S.dest]);
@@ -1363,7 +1376,7 @@ function drawP() {
   drawRefs();
 }
 function pHint() {
-  if (S.trip || S.done) return '';
+  if (S.trip || S.done || vjForm()) return '';
   const env = S.svc === 'envio';
   if (S.pick === 'origin') return env ? 'Toca el mapa donde recogemos el pedido' : 'Toca el mapa donde te recogen';
   if (S.pick === 'dest' || !S.dest) return env ? 'Toca el mapa donde entregamos' : 'Toca el mapa para elegir tu destino';
@@ -1699,7 +1712,7 @@ function pHTML() {
     })[t.status];
     const stages = isEnv(t) ? [['aceptado', 'Repartidor asignado'], ['llego', 'Recogiendo'], ['en_viaje', 'En camino']] : [['aceptado', 'Conductor asignado'], ['llego', 'Llegó por ti'], ['en_viaje', 'En viaje']];
     const si = stages.findIndex(x => x[0] === t.status), pct = { buscando: 6, aceptado: 22, llego: 55, en_viaje: 85 }[t.status] || 6;
-    let h = '<div class="pad trkpad">' + (t.status === 'buscando' ? searchHTML(t) : `<div class="live" role="status"><span class="livedot" aria-hidden="true"></span><div><b>Seguimiento en vivo</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${head[0]}</small></div></div>
+    let h = '<div class="pad trkpad">' + (t.status === 'buscando' ? '' : `<div class="live" role="status"><span class="livedot" aria-hidden="true"></span><div><b>Seguimiento en vivo</b><small>${isEnv(t) ? 'Envío' : 'Viaje'} #${t.id} · ${head[0]}</small></div></div>
       <div class="trk"><div class="trk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="trk-st">${stages.map(([, l], i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${i < si ? '✓' : i === si ? '●' : '○'} ${l}</span>`).join('')}</div></div>`);
     const rs = t.status === 'buscando' && !t.requested_driver ? rescHTML(t) : ''; h += rs;
     if (!rs && t.status === 'buscando' && !t.requested_driver && tAge(t) >= 180000) h += `<div class="cwarn" role="status"><b>⏳ Está tardando más de lo normal</b><span>Ya les avisamos otra vez a los conductores de ${t.zone === 'sj' ? 'tu zona' : 'Machiques'} y al equipo de MachiGo. Deja la app abierta: te avisamos apenas alguien acepte.</span></div>`;
@@ -1720,6 +1733,13 @@ function pHTML() {
         <div class="row wrap2" style="justify-content:center;gap:18px">${p.phone ? `<a class="linkbtn" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">💬 Escribir por WhatsApp</a>` : ''}
         ${(t.status === 'aceptado' || t.status === 'llego') && paxHonks().length ? paxHonkCard(t) : ''}
         ${t.status === 'aceptado' || t.status === 'llego' ? `<button type="button" class="linkbtn" data-a="honkmute" aria-pressed="${honkMute}">${honkMute ? '🔈 Activar sonidos del conductor' : '🔇 Silenciar sonidos del conductor'}</button>` : ''}</div>`;
+    }
+    if (t.status === 'buscando') {
+      const cd = canCancel(t) && cdLeft(t) > 0, env = isEnv(t);
+      const cancel = canCancel(t) && S.cAsk === t.id + t.status ? cancelAsk(t) : cd ? `<div class="cdbar" aria-hidden="true"><i style="width:${cdLeft(t) / CW * 100}%"></i></div><button type="button" class="btn3 vj-cx" data-a="cancel"><span>Cancelar · <b class="cdn">${Math.ceil(cdLeft(t) / 1000)}</b> s</span></button><p class="mut small">Puedes cancelar libremente si te equivocaste. Después tendrás que decir el motivo.</p>`
+        : canCancel(t) ? `<button type="button" class="btn3 vj-cx" data-a="cancel">${lateOk(t) ? 'Retirar búsqueda sin penalización' : env ? 'Cancelar envío' : 'Cancelar viaje'}</button>` : '';
+      const n = connHTML(t);
+      return vjWait(t, h.replace('<div class="pad trkpad">', '') + `<div class="vj-sum"><div><small>${env ? 'Envío' : 'Vas'} a</small><b>${esc(t.dest_label || 'Punto en el mapa')}</b></div><div><small>${t.biz_pays ? 'Ya pagado a la tienda' : 'Pagas con ' + PAY[t.payment_method]}</small><b>${fx(t.total)}</b> <small>${bsf(t.total, t.bs_rate)}</small></div></div><div id="bsq-c" class="vj-cn">${n}</div>${env ? pkgCard(t) : ''}${chatHTML(t, 'tu conductor', false)}`, cancel);
     }
     if (t.dest_label) h += `<div class="sheet"><div class="dest" style="border:0;padding-bottom:0"><span class="dpin" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><small>Destino</small><b>${esc(t.dest_label)}</b></div></div></div>`;
     h += chatHTML(t, p ? (p.full_name || '').split(' ')[0] || 'tu conductor' : 'tu conductor', false);
@@ -1742,6 +1762,7 @@ function pHTML() {
     return h + '</div>';
   }
   chatSync(null);
+  if (vjForm()) return vjHTML();
   const km = S.origin && S.dest ? distKm(S.origin, S.dest) : 0;
   const noMoto = !!(S.origin && S.dest && !motoOk(S.origin, S.dest));
   if (noMoto && S.veh === 'moto') S.veh = 'carro';
@@ -1806,6 +1827,126 @@ function pHTML() {
   const dk = sOn ? 'sch' : q && S.dest ? q.total + S.veh : String(!!S.dest) + !!S.confirm, neu = S._dk !== dk; S._dk = dk;
   return h + `</div><div class="pdock${neu ? ' neu' : ''}${q && S.dest && !S.confirm ? ' rdy' : ''}">${dock}</div>`;
 }
+/* ================= Viajar por pasos: mapa arriba y una hoja abajo que cambia ================= */
+const LS_VT = LS_SAVED.split('-')[0] + '-vertiendas';
+let vjShops = localStorage.getItem(LS_VT) !== '0', vjPrev = '';
+const vjForm = () => S.view === 'p' && !S.trip && !S.done && S.svc !== 'envio';
+const vjWaitOn = () => S.view === 'p' && !!S.trip && S.trip.status === 'buscando';
+const vjOn = () => !!S.session && !S.recovery && (vjForm() || vjWaitOn());
+const vjI = (d, z = 22) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const VJ = { home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z', rep: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5', pin: 'M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z', map: 'm3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14', back: 'M15 5l-7 7 7 7',
+  s: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4', cal: 'M5 6h14v14H5ZM5 11h14M9 3v4M15 3v4', cash: 'M3 7h18v11H3ZM12 15a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z', edit: 'M4 20l1-5L16 4l4 4L9 19ZM14 6l4 4', dn: 'M6 9l6 6 6-6', store: 'M4 10h16M5 10v10h14V10M4 10l2-6h12l2 6M10 20v-6h4v6', ok: 'M5 12l5 5 9-10', cam: 'M4 8h4l2-3h4l2 3h4v11H4ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', tel: 'M7 2h10v20H7ZM11 18h2' };
+const vjRow = (at, i, b, x, e = '') => `<button type="button" class="vj-li" ${at}><span class="vj-ic">${vjI(VJ[i])}</span><span><b>${b}</b>${x ? `<small>${x}</small>` : ''}</span>${e ? `<em>${e}</em>` : ''}</button>`;
+function vjStep() {
+  if (!S.dest && ['w', 'p', 'd'].includes(S.vj)) S.vj = '';
+  if (S.vj === 't' && !S.vjb) S.vj = '';
+  return S.vj || (S.dest && !S.origin ? 'r' : S.confirm === 'pedir' && S.dest && S.quote ? 'c' : S.dest ? 'b' : 'a');
+}
+function vjList() {
+  const c = saved().casa, w = saved().trabajo, t = lastTrip(), far = ll => !S.origin || distKm(S.origin, ll) > 0.1;
+  const pr = (v, ll) => { const p = S.origin ? estPrice(v, distKm(S.origin, ll), 'viaje') : null; return p == null ? '' : fx(p); }, lv = t && t.vehicle_type || 'moto';
+  const seen = [c && c.n, w && w.n, t && t.dest_label], rec = lsGet(LS_RECENT, []).map((x, i) => [x, i]).filter(([x]) => x.ll && !seen.includes(x.n) && far(x.ll)).slice(0, 3);
+  return (c ? far(c.ll) ? vjRow('data-a="hcasa"', 'home', 'Llévame a casa', esc(c.n || ''), pr(lv, c.ll)) : '' : S.history.length ? vjRow('data-a="hcasa"', 'home', 'Guardar mi casa', 'Y la próxima vez la pides con un toque') : '')
+    + (t && far([t.dest_lat, t.dest_lng]) ? vjRow('data-a="hlast"', 'rep', esc(t.dest_label), 'Tu último viaje', pr(lv, [t.dest_lat, t.dest_lng])) : '')
+    + rec.map(([x, i]) => vjRow(`data-a="vjrec" data-v="${i}"`, 'pin', esc(x.n), esc(x.k || 'Lo buscaste hace poco'))).join('')
+    + (PG && !PG.on() ? vjRow('data-pg="home"', 'cal', 'Programar un viaje', 'Para más tarde o para la madrugada') : '');
+}
+const vjPay = () => ({ efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', pago_movil: 'Pago Móvil' })[S.pay] || PAY[S.pay];
+function vjHTML() {
+  const km = S.origin && S.dest ? distKm(S.origin, S.dest) : 0, noMoto = !!(km && !motoOk(S.origin, S.dest));
+  if (noMoto && S.veh === 'moto') S.veh = 'carro';
+  const k = vjStep(), q = S.quote, sOn = !!(PG && PG.on()), sch = PG ? PG.fac() : 1, lock = cLock(), v = VEH[S.veh].toLowerCase(), act = S.act;
+  if (S.origin) noteField('o', false); // recupera la referencia guardada de esta casa
+  const none = !!(act && !act[S.veh] && !sOn && !pickOn()), tot = q ? +q.total : null;
+  if (sOn && k !== 'w') PG.form(); // mantiene al día el precio del viaje programado
+  const note = (S.onote || '').trim();
+  let h = '', dock = '';
+  const top = k === 'a' ? `<button type="button" class="vj-rc one" data-a="vj" data-v="r"><i class="o"></i><b>${S.origin ? 'Te buscan en ' + esc(S.oref || 'tu ubicación') : esc(S.locErr ? 'Marca dónde te recogen' : 'Buscando tu ubicación…')}</b><em>Cambiar</em></button>`
+    : k === 'm' || k === 't' ? '' : `<button type="button" class="vj-bk" data-a="${k === 'b' ? 'vjout' : 'vj'}" data-v="" aria-label="Volver">${vjI(VJ.back)}</button><button type="button" class="vj-rc" data-a="vj" data-v="r" aria-label="Cambiar la ruta"><i class="o"></i><span>${esc(S.oref || (S.origin ? 'Tu ubicación' : 'Marca dónde te recogen'))}</span><i class="d"></i><b>${esc(S.dref || 'Punto en el mapa')}</b><em>${km ? kmf(RT.km && RT.kind === 'prev' ? RT.km : km) : ''}</em></button>`;
+  if (k === 'a') {
+    h = `<div class="svc slim" role="group" aria-label="Tipo de servicio"><button type="button" data-a="svc" data-v="viaje" aria-pressed="true"><b>Viaje</b></button><button type="button" data-a="svc" data-v="envio" aria-pressed="false"><b>Envío o delivery</b></button></div>
+      ${avisoHTML()}${PG ? PG.cards() : ''}<h2>${S.askCasa ? '¿Dónde queda tu casa?' : '¿A dónde vas?'}</h2>
+      <div class="vj-q">${vjI(VJ.s)}<div class="sbox"><input id="q-d" data-q="d" value="" placeholder="Hospital, calle, tienda…" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug-d" aria-label="A dónde vas"><div class="sug" id="sug-d" role="listbox" hidden></div></div><button type="button" data-a="vj" data-v="m" aria-label="Marcar en el mapa">${vjI(VJ.map)}</button></div>
+      <div class="vj-ls">${S.askCasa ? '' : vjList()}</div>${S.pickD ? pickHTML() : ''}${R ? R.card('pasajero') : ''}${G ? `<div id="rwbar">${G.bar()}</div>` : ''}${V && V.promoHTML ? `<div id="ppromo">${V.promoHTML()}</div>` : ''}`;
+  } else if (k === 'r') {
+    h = `<h2>Tu ruta</h2>${S.origin ? '' : `<p class="mut">${S.locErr ? esc(S.locErr) : 'Buscando tu ubicación…'}</p>`}${routeHTML(false)}
+      <div class="row pmark"><button type="button" class="chip" data-a="pick" data-v="origin">${PIN} Marcar recogida</button><button type="button" class="chip" data-a="pick" data-v="dest">${PIN} Marcar destino</button></div>`;
+    dock = '<button type="button" class="btn" data-a="vj" data-v="">Listo</button>';
+  } else if (k === 'm') {
+    h = `<h2>Toca el mapa</h2><p class="mut">${S.pick === 'origin' ? 'Justo donde te van a recoger.' : 'Justo a donde vas.'} Puedes moverlo y acercarlo con los dedos.</p>`;
+    dock = '<button type="button" class="btn3" data-a="vj" data-v="">Volver</button>';
+  } else if (k === 't') {
+    const x = S.vjb;
+    h = `<div class="vj-st">${vjLogo(x)}<div><h2>${esc(x.name)}</h2><p class="mut">${esc(bizCat(x)[1])} · en la Vitrina${S.origin ? ' · a ' + kmf(distKm(S.origin, [x.lat, x.lng])) : ''}</p></div></div>`;
+    dock = '<button type="button" class="btn3" data-a="vjshop">Ver tienda</button><button type="button" class="btn" data-a="vjgo">Ir aquí</button>';
+    h += '<button type="button" class="linkbtn" data-a="vj" data-v="">Volver al mapa</button>';
+  } else if (k === 'b') {
+    const car = x => { const p = km ? (x === S.veh && tot != null && !sOn ? tot : estPrice(x, km) * sch + paxFee(x)) : null, off = x === 'moto' && noMoto, n = act ? act[x] : null, f = x === 'moto';
+      return `<button type="button" class="vj-v${off || n === 0 ? ' off' : ''}" data-a="veh" data-v="${x}" aria-pressed="${S.veh === x}" ${off ? 'disabled' : ''}><span class="vj-im" aria-hidden="true">${f ? ART.bike : CARART}</span><span><b>${VEH[x]}</b><small class="${n && !off ? 'on' : ''}">${off ? 'Fuera de la zona de moto' : n == null ? '' : n ? `${n} ${f ? (n === 1 ? 'conectada' : 'conectadas') : (n === 1 ? 'conectado' : 'conectados')}` : f ? 'Ninguna conectada' : 'Ninguno conectado'}</small></span><span class="vj-pr"><b>${off || p == null ? '' : fx(p)}</b><small>${off || p == null || !rate() ? '' : bsf(p, rate())}</small></span></button>`; };
+    const op = (x, i, l, t, on) => `<button type="button" data-a="vj" data-v="${x}"${on ? ` class="${on}"` : ''}><span class="oi">${vjI(VJ[i], 19)}</span><span class="ch">${vjI(VJ.dn, 19)}</span><small>${l}</small><b>${esc(t)}</b></button>`;
+    const inf = [!sOn && q && +q.discount ? `Cupón ${esc(q.coupon_code)}: −${fx(q.discount)}` : '', !sOn && nightPct() ? `Incluye la tarifa nocturna (+${nightPct()}%)` : '', paxOn() && paxFee() ? `Incluye ${S.adults - 1} ${S.adults === 2 ? 'persona adicional' : 'personas adicionales'}` : ''].filter(Boolean);
+    const np = paxOn() ? S.adults + S.kids : 1;
+    h = `${S.askCasa && S.dref ? `<div class="rsc bell" role="status"><h3>¿Guardamos «${esc(S.dref)}» como tu casa?</h3><div class="row"><button type="button" class="btn3" data-a="casano">Ahora no</button><button type="button" class="btn" data-a="savepl" data-v="casa">Sí, guardarla</button></div></div>` : ''}
+      ${none ? `<p class="vj-tip" role="status"><b>Ahora no hay ${S.veh === 'moto' ? 'motos conectadas' : 'carros conectados'}.</b> ${act[S.veh === 'moto' ? 'carro' : 'moto'] && !(S.veh === 'carro' && (np > 1 || noMoto)) ? `Vete en ${S.veh === 'moto' ? 'carro' : 'moto'} o prográmalo` : 'Prográmalo'} para más tarde.</p>` : ''}
+      <div class="vj-vs">${car('moto')}${car('carro')}</div>${noMoto ? `<p class="mut small">${NOMOTO}</p>` : ''}
+      ${S.pickD ? `<p class="note small">Se lo pedimos a <b>${esc(S.pickD.full_name || 'el conductor que elegiste')}</b>. Lo cambias en Detalles.</p>` : ''}
+      ${inf.length ? `<p class="vj-inf">${inf.join(' · ')}</p>` : ''}${S.cupMsg ? `<p class="bad small" role="status">${esc(S.cupMsg)}</p>` : ''}
+      ${!sOn && !S.code && !S.history.some(x => x.status === 'completado') && Date.now() < WELCOME_UNTIL ? `<button type="button" class="linkbtn" data-a="cupw">¿Primer viaje? Usa ${WELCOME}: 25% menos</button>` : ''}
+      <div class="vj-op">${op('w', 'cal', 'Cuándo', sOn ? PG.lbl() : 'Ahora', sOn ? 'set' : '')}${op('p', 'cash', 'Pagas con', vjPay())}${op('d', 'edit', 'Detalles', !note ? 'Falta tu casa' : np > 1 ? np + ' personas' : 'Listos', note ? 'set' : 'fal')}</div>
+      ${lock ? `<div class="cwarn bad" role="alert"><b>⏸️ Tu cuenta está en pausa</b><span>Cancelaste varios pedidos seguidos. Podrás pedir de nuevo ${esc(lock)}. Si fue un error, escríbele a MachiGo.</span></div>` : S.cst && +S.cst.points > 0 ? `<p class="vj-tip"><b>Llevas ${S.cst.points} de 3 puntos por cancelar.</b> Si llegas a 3, no podrás pedir por 24 horas.</p>` : ''}`;
+    dock = sOn ? PG.dock() : none && !lock ? `<button type="button" class="btn3" data-a="pedir" ${q ? '' : 'disabled'}>Pedir igual</button><button type="button" class="btn acc" data-pg="later">Programar</button>`
+      : `<button type="button" class="btn vj-go" data-a="pedir" ${S.busy || lock || !q ? 'disabled' : ''}><span>${lock ? 'Cuenta en pausa' : S.busy ? 'Pidiendo…' : !q ? 'Calculando precio…' : 'Pedir ' + v}</span>${q && !lock ? `<b>${fx(q.total)}</b>` : ''}</button>`;
+  } else if (k === 'w') {
+    h = `<h2>¿Para cuándo?</h2>${PG ? PG.form() : ''}${sOn ? '' : '<p class="mut">Les avisamos ya mismo a los conductores conectados.</p>'}`;
+    dock = sOn ? PG.dock() : '<button type="button" class="btn" data-a="vj" data-v="">Listo</button>';
+  } else if (k === 'p') {
+    h = `<h2>¿Cómo pagas?</h2><div class="vj-ls">${[['efectivo_usd', 'cash', 'Efectivo en dólares', 'Le pagas al conductor al llegar'], ['efectivo_bs', 'cash', 'Efectivo en bolívares', 'Le pagas al conductor al llegar'], ['pago_movil', 'tel', 'Pago Móvil', 'Desde tu banco, al llegar']].map(([p, i, b, x]) => vjRow(`data-a="pay" data-v="${p}" aria-pressed="${S.pay === p}"`, i, b, x, S.pay === p ? vjI(VJ.ok) : '')).join('')}</div>`;
+  } else if (k === 'd') {
+    h = `<h2>Detalles del viaje</h2>${noteField('o', false)}${noteField('d', false)}${paxHTML()}
+      <label><span>Nota para el conductor <small class="mut">(opcional)</small></span><input id="vjnote" data-f="notes" value="${esc(S.notes)}" maxlength="200" placeholder="Ej. Llevo un bolso, voy con un niño"></label>
+      ${sOn ? '' : `<div><label for="cup">¿Tienes un cupón?</label><div class="row" style="margin-top:6px"><input id="cup" data-f="codeInput" value="${esc(S.codeInput)}" placeholder="Ej. BIENVENIDO" autocomplete="off" autocapitalize="characters" maxlength="20" aria-label="Código del cupón"><button type="button" class="btn2" data-a="cup" style="flex:none">Aplicar</button></div>${S.code && q && q.coupon_code ? `<div class="cup" style="margin-top:8px"><span>Cupón ${esc(q.coupon_code)} aplicado: −${fx(q.discount)}</span><button type="button" class="btn3" data-a="nocup" style="min-height:38px">Quitar</button></div>` : ''}${S.cupMsg ? `<p class="bad small" role="status">${esc(S.cupMsg)}</p>` : ''}${G ? `<div id="mycups" class="list" style="gap:8px">${G.cupChips()}</div>` : ''}</div>`}
+      ${S.pickD && S.pickD.src !== 'cerca' ? pickHTML() : amCard('p')}${sOn ? '' : nearHTML()}`;
+    dock = '<button type="button" class="btn" data-a="vj" data-v="ok">Listo</button>';
+  } else {
+    const av = S.profile && S.profile.avatar_url, dt = [['Vas a', esc(S.dref || 'Punto en el mapa')], ['Te buscan en', esc(note || S.oref)], ['Pagas', `${fx(q.total)} · ${vjPay()}`], paxOn() && S.adults + S.kids > 1 ? ['Van', S.adults + S.kids + ' personas'] : 0, S.pickD ? ['Conductor', esc(S.pickD.full_name || 'El que elegiste')] : 0].filter(Boolean);
+    h = `<div role="alertdialog" aria-label="Confirmar viaje"><h2>¿Pedimos tu ${v}?</h2><dl class="vj-dl">${dt.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>
+      <div class="vj-me"><span class="av" aria-hidden="true">${avatarIn(S.profile)}</span><p>${av ? 'El conductor verá <b>tu foto</b>, tu nombre y dónde estás.' : 'El conductor verá tu nombre y dónde estás. <b>Con tu foto te reconoce más rápido.</b>'}</p>${av ? '' : `<label class="btn3 file">${S.avBusy ? 'Subiendo…' : 'Subir foto'}<input type="file" accept="image/*" data-up="avatar" ${S.avBusy ? 'disabled' : ''} aria-label="Elegir foto de perfil"></label>`}</div>
+      <p class="mut small">Tendrás 30 segundos para cancelar si te equivocaste.${PG && PG.warn() ? ` <b>Ahora no hay ${S.veh === 'moto' ? 'motos conectadas' : 'carros conectados'}: puede que nadie responda.</b>` : ''}</p>`;
+    dock = `<button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.8" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Pidiendo…' : 'Sí, pedir ' + v}</button>`;
+  }
+  const fab = 'abt'.includes(k) ? `<button type="button" class="vj-fab" data-a="vjshops" aria-pressed="${vjShops}">${vjI(VJ.store, 20)}Tiendas<i></i></button>` : '';
+  return `<div class="vj-top">${top}</div><div class="vj-bt">${fab}<div class="pad vjs${k === vjPrev ? '' : ' in'}" data-k="${k}"><div class="vj-c">${h}</div>${dock ? `<div class="pdock">${dock}</div>` : ''}</div></div>`;
+}
+const vjLogo = x => `<span class="vj-lg">${x.logo_url && window.MGPC ? `<img src="${esc(window.MGPC.tn(x.logo_url))}" alt="" decoding="async">` : bizCat(x)[0]}</span>`;
+function vjWait(t, extra, cancel) {
+  const env = isEnv(t), w = t.requested_driver && S.pickWait && S.pickWait.id === t.requested_driver ? first(S.pickWait.full_name) : '';
+  searchHTML(t); // enciende el reloj
+  return `<div class="vj-bt"><div class="pad vjs wait${vjPrev === 'f' ? '' : ' in'}" data-k="f"><div class="vj-c"><div class="vj-wh" role="status"><div><h2>${t.requested_driver ? `Le avisamos a ${esc(w || 'tu conductor')}` : `Buscando tu ${env ? 'repartidor' : VEH[t.vehicle_type].toLowerCase()}`}</h2><p class="mut">Deja la app abierta: suena apenas alguien acepte.</p></div><div class="vj-tm"><b id="bsq-t" aria-live="off">${waitTxt(t)}</b><small>esperando</small></div></div>
+    ${cancel}${extra}</div></div></div>`;
+}
+// Clases, alto de la hoja y sitio del mapa. Se llama antes de encuadrar y en cada repintado
+function vjSync() {
+  const on = vjOn(), b = document.body, w = panel.querySelector('.vjs'), k = on && w ? w.dataset.k : '', was = b.classList.contains('vj'), wb = b.classList.contains('vjb');
+  b.classList.toggle('vj', !!k); b.classList.toggle('vjb', !!k && !'af'.includes(k)); if (!k || k !== 'a') b.classList.remove('vjf');
+  if (map && (was !== !!k || wb !== b.classList.contains('vjb'))) { map.invalidateSize({ pan: false }); map.setView(map.getCenter(), map.getZoom(), { animate: false }); map.fire('move'); map.fire('moveend'); lastFit = ''; }
+  if (k) { const e = panel.querySelector('.vj-bt'); b.style.setProperty('--vs', Math.round(innerHeight - e.querySelector('.vjs').getBoundingClientRect().top) + 'px'); if (map && vjPrev !== k && 'abtf'.includes(k)) bizKey = ''; }
+  vjPrev = k;
+}
+function vjPad() {
+  const r = mapwrap.getBoundingClientRect(), vs = parseInt(document.body.style.getPropertyValue('--vs')) || 300, t = panel.querySelector('.vj-top'), a = t && t.offsetHeight ? t.getBoundingClientRect().bottom - r.top : 0;
+  const bot = Math.min(vs, r.height - a - 150) - (innerHeight - r.bottom);
+  return { paddingTopLeft: [48, a + 64], paddingBottomRight: [48, Math.max(20, bot + 26)], maxZoom: 16, animate: false };
+}
+// Pin con la foto (o las iniciales) de la persona
+function faceMk(key, ll, p, title) {
+  if (!ll) { setMarker(key, null); return; }
+  const html = `<div class="fpin"><span>${avatarIn(p && p.full_name ? p : { full_name: title })}</span></div>`, m = mk[key];
+  if (m && m._h === html) { m.setLatLng(ll); return; }
+  if (m) { map.removeLayer(m); delete mk[key]; }
+  mk[key] = L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [52, 62], iconAnchor: [26, 60] }), title: title || '', keyboard: false, zIndexOffset: 700 }).addTo(map); mk[key]._h = html;
+}
+panel.addEventListener('focusin', e => { if (e.target.id === 'q-d' && panel.querySelector('.vjs[data-k=a]')) document.body.classList.add('vjf'); });
+panel.addEventListener('focusout', e => { if (e.target.id === 'q-d') setTimeout(() => { const x = document.activeElement; if (!x || x.id !== 'q-d') { document.body.classList.remove('vjf'); } }, 220); });
 /* ================= Inicio y Perfil ================= */
 const NAVI = {
   h: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>',
@@ -1862,7 +2003,7 @@ function quickHTML() {
 }
 function goTo(n, ll, veh, pay) {
   S.svc = 'viaje'; S.dest = ll; S.dref = n; S.dauto = false; S.pick = 'none'; S.quote = null; S.done = null;
-  if (veh && !S.pickD) S.veh = veh; if (PAY[pay]) S.pay = pay; requote(); goView('p');
+  S.vj = ''; if (veh && !S.pickD) S.veh = veh; if (PAY[pay]) S.pay = pay; requote(); goView('p');
 }
 function homeHTML() {
   const p = S.profile || {}, n = first(p.full_name), h = new Date().getHours();
@@ -2019,6 +2160,18 @@ async function loadOpen() {
   const { data, error } = await sb.from('trips').select('*').eq('status', 'buscando').order('created_at', { ascending: true }).limit(20);
   // Solo los viajes de la zona donde está el conductor (y los que lo eligieron a él)
   if (!error) { const z = myZone(); S.open = (data || []).filter(t => t.requested_driver === uid() || (t.zone || 'mq') === z); }
+  await Promise.race([loadPax(), new Promise(z => setTimeout(z, 1000))]); // la foto nunca retrasa el aviso
+}
+// Foto, nombre y viajes hechos de quien pide (solo de los pedidos que ya le llegan a este conductor)
+const paxInf = {};
+async function loadPax() {
+  const nw = S.open.filter(t => !isEnv(t) && !(t.id in paxInf)); if (!nw.length) return;
+  const { data } = await sb.rpc('open_pax'); if (data) for (const t of nw) paxInf[t.id] = null; if (data) for (const k of Object.keys(data)) paxInf[k] = { full_name: data[k].n, avatar_url: data[k].a, trips: data[k].t };
+}
+function phBig(v) {
+  const d = v === 'd' ? S.dPass : paxInf[v]; if (!d || !d.avatar_url) return;
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'phbig'; el.setAttribute('aria-label', 'Cerrar la foto'); el.innerHTML = `<span>${avatarIn(d)}</span><b>${esc(d.full_name || '')}</b><small>Toca para cerrar</small>`;
+  const p = document.activeElement; el.onclick = () => { el.remove(); if (p && p.focus) p.focus({ preventScroll: true }); }; el.onkeydown = e => { if (e.key === 'Escape') el.click(); }; document.body.appendChild(el); el.focus({ preventScroll: true });
 }
 let openT = 0;
 function subOpen() {
@@ -2166,9 +2319,11 @@ function drawD() {
     else setRoute(o, d, 'prev');
     fitOnce('dt' + t.id + t.status, t.status === 'en_viaje' ? [S.me, [t.dest_lat, t.dest_lng]] : [S.me, [t.origin_lat, t.origin_lng]]);
   } else {
-    for (const t of S.open) { keep.push('t' + t.id); setMarker('t' + t.id, [t.origin_lat, t.origin_lng], 't', 'Pasajero esperando'); }
-    clearMarkers(keep);
-    fitOnce('open' + !!S.me, [S.me]);
+    const L0 = S.driver && S.driver.online ? openSort() : [], t0 = L0[0];
+    for (const t of L0) { const o = [t.origin_lat, t.origin_lng]; keep.push('t' + t.id); if (!isEnv(t) && paxInf[t.id]) faceMk('t' + t.id, o, paxInf[t.id], 'Pasajero esperando'); else setMarker('t' + t.id, o, 't', 'Pasajero esperando'); }
+    if (t0) keep.push('route'); clearMarkers(keep);
+    if (t0 && S.me) setRoute(S.me, [t0.origin_lat, t0.origin_lng], 'pick');
+    fitOnce('open' + !!S.me + (t0 ? t0.id : ''), [S.me, t0 && [t0.origin_lat, t0.origin_lng]]);
   }
   drawBiz();
 }
@@ -2376,9 +2531,10 @@ const pickMin = t => Math.max(1, Math.round((Date.parse(t.requested_until) - Dat
 const minWord = n => n === 1 ? '1 minuto' : n + ' minutos';
 const openSort = () => [...S.open].sort((a, b) => (b.requested_driver === uid()) - (a.requested_driver === uid()));
 function reqCard(t) {
-  const mine = t.requested_driver === uid(), env = isEnv(t), far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) : '';
+  const px = paxInf[t.id], mine = t.requested_driver === uid(), env = isEnv(t), far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) : '';
   return `<div class="rq${mine ? ' mine' : ''}" data-rq="${t.id}">${mine ? `<p class="rq-tag">${t.store_driver ? '🏪 Pedido de tu tienda: tienes 90 segundos para aceptar' : `🎯 Te eligió a ti${t.requested_until ? ': tienes ' + minWord(pickMin(t)) : ''}`}</p>` : ''}
-    <div class="rq-h"><div><small>Ganas</small><b>${fx(t.total - t.commission)}</b></div><p>${env ? '📦 ' + KIND[t.pkg_kind] : (t.vehicle_type === 'moto' ? '🛵' : '🚗') + ' Viaje'} · <b>${kmf(t.distance_km)}</b>${far ? `<br>${env ? 'Se recoge' : 'El pasajero está'} a <b>${far}</b>` : ''}</p></div>
+    ${!env && px ? `<div class="rq-px"><button type="button" class="av" data-a="phbig" data-v="${t.id}" ${px.avatar_url ? 'aria-label="Ver la foto en grande"' : 'disabled'}>${avatarIn(px)}</button><div><small>Te pide ${t.vehicle_type === 'moto' ? 'una moto' : 'un carro'}</small><b>${esc(px.full_name || 'Pasajero')}</b><small>${far ? `A ${far} de ti · ` : ''}${px.trips ? `${px.trips} ${px.trips === 1 ? 'viaje hecho' : 'viajes hechos'}` : 'Es su primer viaje'}</small></div></div>` : ''}
+    <div class="rq-h"><div><small>Ganas</small><b>${fx(t.total - t.commission)}</b></div><p>${env ? '📦 ' + KIND[t.pkg_kind] : (t.vehicle_type === 'moto' ? '🛵' : '🚗') + ' Viaje'} · <b>${kmf(t.distance_km)}</b>${far && (env || !px) ? `<br>${env ? 'Se recoge' : 'El pasajero está'} a <b>${far}</b>` : ''}</p></div>
     ${t.origin_label || t.dest_label ? `<div class="rq-r">${t.origin_label ? `<span><i class="o"></i>${esc(t.origin_label)}</span>` : ''}${t.dest_label ? `<span><i class="d"></i>${esc(t.dest_label)}</span>` : ''}</div>` : ''}
     ${t.big_load ? '<p class="small"><b>👥 Pedido grande: lleva a alguien que te ayude a cargarlo</b></p>' : ''}${env ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}
     <button type="button" class="btn rq-b" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${env ? 'Aceptar envío' : 'Aceptar viaje'}</button>
@@ -2464,7 +2620,7 @@ function dHTML() {
     <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
     <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>`, st1 = `<div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
   // Lo primero siempre: los viajes por aceptar (o el viaje que lleva); lo demás va debajo
-  let h = '<div class="pad">' + availHTML() + (S.dTrip ? '' : (on && S.open.length ? reqHTML() + st0 : st0 + (on ? reqHTML() : S.wantMe ? `<div class="card rq mine"><p class="rq-tag">🎯 Un pasajero te está pidiendo a ti</p><p>Conéctate para ver el viaje y aceptarlo.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>` : '')) + (PG ? PG.drvTrips() : '') + st1 + (PG ? PG.drvGuard() : ''));
+  let h = '<div class="pad">' + (!S.dTrip && on && S.open.length ? '' : availHTML()) + (S.dTrip ? '' : (on && S.open.length ? reqHTML() + availHTML() + st0 : st0 + (on ? reqHTML() : S.wantMe ? `<div class="card rq mine"><p class="rq-tag">🎯 Un pasajero te está pidiendo a ti</p><p>Conéctate para ver el viaje y aceptarlo.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>` : '')) + (PG ? PG.drvTrips() : '') + st1 + (PG ? PG.drvGuard() : ''));
   if (!S.dTrip) chatSync(null);
   if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
   if (!S.dTrip) h += amCard('d');
@@ -3159,18 +3315,22 @@ function render() {
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
   else if (S.view === 't') { showMap(false); setHint(''); panel.innerHTML = T ? T.html() : ''; }
-  else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); if (on) drawD(); }
+  else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); const rq = !S.dTrip && S.open.length > 0; if (on && mapwrap.classList.contains('rqm') !== rq) { mapwrap.classList.toggle('rqm', rq); map.invalidateSize(); } if (on) drawD(); }
   else if (aFix(), S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); if (PN) PN.after(); drawLive(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } if (PN) PN.after(); }
   animate(); hideSplash(); if (NAV) NAV.sync(); mapwrap.classList.toggle('rqm', S.view === 'd' && !S.dTrip && S.open.length > 0); reqBar();
 }
-function renderPanel() { if (S.view === 'p') { panel.innerHTML = pHTML(); setHint(pHint()); animate(); } else render(); }
+function renderPanel() { if (S.view !== 'p') { render(); return; }
+  const f = document.activeElement, id = f && panel.contains(f) && /^(INPUT|TEXTAREA)$/.test(f.tagName) ? f.id : '', at = id ? [f.selectionStart, f.selectionEnd] : 0, c = panel.querySelector('.vjs'), y = c ? c.scrollTop : 0, k = c && c.dataset.k;
+  panel.innerHTML = pHTML(); setHint(pHint()); animate(); if (vjOn() && map) drawRefs();
+  const n = panel.querySelector('.vjs'); if (n && n.dataset.k === k) { n.scrollTop = y; const i = id && $('#' + id); if (i && i !== document.activeElement) { i.focus({ preventScroll: true }); try { i.setSelectionRange(...at); } catch (e) { /* tipo sin selección */ } } } }
 // Animación de entrada solo cuando cambia la pantalla (no en cada actualización)
 let lastKey = '';
 function viewKey() {
   if (!S.session && X && X.on()) return X.key();
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
   if (S.view === 'h' || S.view === 'u') return S.view;
+  if (vjOn()) return 'vj';
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
   if (S.view === 'v') return 'v-' + (V ? V.key() : '');
   if (S.view === 'g') return 'g-' + (G ? G.key() : '');
@@ -3180,6 +3340,7 @@ function viewKey() {
 }
 let enterT = 0;
 function animate() {
+  vjSync();
   const mw = $('#mapwrap'), fr = !!panel.querySelector('.pform');
   if (mw && mw.classList.contains('frm') !== fr) { mw.classList.toggle('frm', fr); if (!fr) mapBig(false); if (map) setTimeout(() => map.invalidateSize(), 60); }
   const k = viewKey();
@@ -3265,9 +3426,17 @@ panel.addEventListener('click', async e => {
   else if (a === 'hcup') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; goView('p'); }
   else if (a === 'theme') { setTheme(v); renderAccount(); }
   else if (a === 'gps') useGps(true);
-  else if (a === 'pick') { S.pick = v; renderPanel(); mapBig(true); }
+  else if (a === 'vj') { S.confirm = null; if (v === 'm') { S.pick = 'dest'; hideSug(); } else if (S.vj === 'm') S.pick = S.dest ? 'none' : 'dest';
+    if (v === 'ok') { S.vj = ''; if (S.vjAsk && (S.onote || '').trim().length >= 3 && S.quote) { S.confirm = 'pedir'; } S.vjAsk = false; } else S.vj = v; renderPanel(); }
+  else if (a === 'vjout') { S.dest = null; S.dref = ''; S.quote = null; S.vj = ''; S.confirm = null; S.askCasa = false; S.pick = 'dest'; render(); }
+  else if (a === 'vjrec') { const x = lsGet(LS_RECENT, [])[+v]; if (x) goTo(x.n, x.ll); }
+  else if (a === 'vjshops') { vjShops = !vjShops; localStorage.setItem(LS_VT, vjShops ? '1' : '0'); if (S.vj === 't') S.vj = ''; renderPanel(); }
+  else if (a === 'vjshop') { const x = S.vjb; S.vj = ''; if (x && V && V.route('n' + x.id)) goView('v'); }
+  else if (a === 'vjgo') { const x = S.vjb; if (x) goTo(x.name, [x.lat, x.lng]); }
+  else if (a === 'phbig') phBig(v);
+  else if (a === 'pick') { S.pick = v; if (vjForm()) { S.vj = 'm'; renderPanel(); } else { renderPanel(); mapBig(true); } }
   else if (a === 'veh') { if (v === 'moto' && !motoOk(S.origin, S.dest)) { toast(NOMOTO); return; } if (S.pickD && v !== S.pickD.vehicle_type) { toast('Cambiaste de vehículo: el viaje irá a cualquier conductor.'); pickClear(); } S.veh = v; renderPanel(); requote(); }
-  else if (a === 'svc') { S.svc = v; renderPanel(); setHint(pHint()); requote(); }
+  else if (a === 'svc') { S.svc = v; S.vj = ''; S.confirm = null; render(); setHint(pHint()); requote(); }
   else if (a === 'qclear') {
     if (v === 'o') { S.oref = ''; S.oauto = false; } else { S.dref = ''; S.dauto = false; S.dest = null; S.quote = null; S.pick = 'dest'; if (map) setMarker('d', null); }
     render(); const i = $('#q-' + v); if (i) i.focus();
@@ -3327,7 +3496,7 @@ panel.addEventListener('click', async e => {
     const { error } = await sb.rpc('admin_set_uniform', { p_driver: id, p_delivered: on === '1' });
     if (error) toastErr(error); else { toast(on === '1' ? 'Uniforme marcado como entregado.' : 'Entrega deshecha.', 'ok'); loadAdmin(); }
   }
-  else if (a === 'pay') { S.pay = v; renderPanel(); }
+  else if (a === 'pay') { S.pay = v; if (S.vj === 'p') S.vj = ''; renderPanel(); }
   else if (a === 'cupw') { S.codeInput = WELCOME; S.code = WELCOME; S.cupMsg = ''; requote(); renderPanel(); }
   else if (a === 'cup') {
     const c = S.codeInput.trim().toUpperCase();
@@ -3339,6 +3508,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'pedir') { const mf = !S.origin ? 'o' : !S.dest ? 'd' : '';
     if (mf) { const i = $('#q-' + mf); if (i) { i.focus(); if (innerWidth >= 760) i.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
     else if (S.svc === 'envio' && S.pkgDesc.trim().length < 2) { toast('Cuéntanos qué vamos a llevar.', 'err'); const i = $('#pkgdesc'); if (i) { i.focus(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    else if (vjForm() && (S.onote || '').trim().length < 3) { S.vjAsk = true; noteOk(); }
     else if (noteOk()) { $('#toast').classList.remove('on'); S.confirm = 'pedir'; renderPanel(); } }
   else if (a === 'pedirno') { S.confirm = null; renderPanel(); }
   else if (a === 'pedirok') pedir();
