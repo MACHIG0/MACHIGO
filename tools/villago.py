@@ -92,7 +92,7 @@ def rg(m):
     if k not in KEEP: n=tuple(int(HEX[k][i:i+2],16) for i in (0,2,4)) if k in HEX else shift(*c)
     return m.group(1)+','.join(map(str,n))+m.group(3) if n else m.group(0)
 TXT=[('MACHIGO_','VILLAGO_'),('https://machig0.github.io/MACHIGO/app/','https://machig0.github.io/MACHIGO/villago/'),('machig0.github.io/MACHIGO/?','machig0.github.io/MACHIGO/villago/?'),
- ('MachiGo','VillaGo'),('MachiPuntos','VillaPuntos'),('MachiPunto','VillaPunto'),("'machigo-","'villago-"),("'machigo'","'villago'"),('machigo','villago'),('mg_','vg_'),("'mg-","'vg-"),('Machi ','Villi '),
+ ('MachiGo','VillaGo'),('MachiPuntos','VillaPuntos'),('MachiPunto','VillaPunto'),("'machigo-","'villago-"),("'machigo'","'villago'"),('machigo','villago'),('mg_','vg_'),*[('vg_'+k,'mg_'+k) for k in ('pm_','name','telegram','whatsapp')],("'mg-","'vg-"),('Machi ','Villi '),
  ('Machiques de Perijá','Villa del Rosario'),('Machiques','Villa del Rosario')]
 def brand(s,code=True):
     s=re.sub(r'#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b(?![0-9a-zA-Z_-])',hx,s)

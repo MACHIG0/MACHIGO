@@ -740,7 +740,7 @@ function bizHTML() {
   return h;
 }
 function claimBtn(b) {
-  const w = set().vg_whatsapp, tg = M.tgUrl();
+  const w = set().mg_whatsapp, tg = M.tgUrl();
   if (st.mine) return '';
   if (tg) return `<a class="btn3" href="${tg}" target="_blank" rel="noopener">${M.TG} ¿Es tu negocio? Reclámalo por Telegram</a>`;
   return w ? `<a class="btn3" href="${waLink(w, `Hola VillaGo, quiero reclamar mi negocio "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">¿Es tu negocio? Reclámalo</a>`
@@ -1251,7 +1251,7 @@ function infoHTML() {
       <div class="row wrap2"><button type="button" class="btn2" data-a="vqr" data-v="${b.id}">📥 Descargar cartel con QR</button><button type="button" class="btn3" data-a="copy" data-v="${esc(bizLink(b))}">Copiar enlace</button></div></div>`;
 }
 function planHTML() {
-  const b = st.mine, s = set(), price = Number(s.biz_price ?? 14.96), mg = s.vg_pm_bank && s.vg_pm_phone && s.vg_pm_id ? { bank: s.vg_pm_bank, phone: s.vg_pm_phone, id: s.vg_pm_id } : null;
+  const b = st.mine, s = set(), price = Number(s.biz_price ?? 14.96), mg = s.mg_pm_bank && s.mg_pm_phone && s.mg_pm_id ? { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id } : null;
   const x = st.mStats;
   const pend = st.mPays.some(p => p.status === 'reportado');
   return `${x ? `<div class="stats"><div><b>${x.views}</b><span>Visitas (30 días)</span></div><div><b>${x.orders}</b><span>Pedidos</span></div><div><b>${fx(x.sales)}</b><span>Vendido</span></div></div>` : ''}
@@ -1261,11 +1261,11 @@ function planHTML() {
     ${b.status !== 'activo' ? `<p class="mut small">Cuando VillaGo apruebe tu negocio, tus primeras ${freeT()} ventas son gratis.</p>` : ''}</div>
     ${b.status === 'activo' && !isFree(b) ? `<form id="vpay" class="card list"><h3>Pagar la mensualidad</h3>
       <label>Meses<select name="months" data-vf="months">${[1, 2, 3, 6, 12].map(m => `<option value="${m}" ${+st.months === m ? 'selected' : ''}>${m} ${m === 1 ? 'mes' : 'meses'} · ${fx(price * m)}</option>`).join('')}</select></label>
-      ${mg ? pmBox('Pago Móvil de VillaGo', mg, price * (+st.months || 1), rate(), `<p class="mut small">Titular: ${esc(s.vg_pm_name || 'VillaGo')}</p>`) : '<p class="note">Pídele a VillaGo los datos de pago.</p>'}
+      ${mg ? pmBox('Pago Móvil de VillaGo', mg, price * (+st.months || 1), rate(), `<p class="mut small">Titular: ${esc(s.mg_pm_name || 'VillaGo')}</p>`) : '<p class="note">Pídele a VillaGo los datos de pago.</p>'}
       <label>Número de referencia<input name="reference" required minlength="4" maxlength="40" inputmode="numeric" placeholder="Últimos dígitos del comprobante"></label>
       <button class="btn" ${pend ? 'disabled' : ''}>${pend ? 'Tienes un pago por confirmar' : 'Ya pagué, avisar a VillaGo'}</button></form>` : ''}
     <div class="card soft"><h3>⭐ Destaca tu negocio</h3><p class="small">Sale de primero en la Vitrina por ${fx(s.biz_featured_price ?? 5)} al mes.</p>
-      ${M.tgUrl() ? `<a class="btn3" href="${M.tgUrl()}" target="_blank" rel="noopener">${M.TG} Pedirlo por Telegram</a>` : s.vg_whatsapp ? `<a class="btn3" href="${waLink(s.vg_whatsapp, `Hola VillaGo, quiero destacar "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">Pedirlo por WhatsApp</a>` : '<p class="mut small">Pídeselo a VillaGo.</p>'}</div>
+      ${M.tgUrl() ? `<a class="btn3" href="${M.tgUrl()}" target="_blank" rel="noopener">${M.TG} Pedirlo por Telegram</a>` : s.mg_whatsapp ? `<a class="btn3" href="${waLink(s.mg_whatsapp, `Hola VillaGo, quiero destacar "${b.name}" en la Vitrina.`)}" target="_blank" rel="noopener">Pedirlo por WhatsApp</a>` : '<p class="mut small">Pídeselo a VillaGo.</p>'}</div>
     ${st.mPays.length ? `<h3>Mis pagos</h3><div class="list">${st.mPays.map(p => `<div class="it"><div class="row between"><b>${fx(p.amount)} · ${p.months} ${p.months === 1 ? 'mes' : 'meses'}</b><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status === 'reportado' ? 'Por confirmar' : p.status === 'confirmado' ? 'Confirmado' : 'Rechazado'}</span></div><p class="mut small">Ref. ${esc(p.reference)} · ${esc(timeAgo(p.created_at))}${p.note ? ' · ' + esc(p.note) : ''}</p></div>`).join('')}</div>` : ''}`;
 }
 
@@ -1345,8 +1345,8 @@ function adminHTML() {
       <div class="grid3"><label>Mensualidad $<input name="biz_price" type="number" step="0.01" min="0" value="${s.biz_price ?? 14.96}"></label>
       <label>Destacado $<input name="biz_featured_price" type="number" step="0.5" min="0" value="${s.biz_featured_price ?? 5}"></label>
       <label>Ventas gratis<input name="biz_free_sales" type="number" inputmode="numeric" step="1" min="1" max="50" value="${s.biz_free_sales ?? 3}"></label></div><p class="mut small">Las ventas gratis se aplican a las tiendas que se registren desde ahora.</p>
-      <label>Telegram de atención al cliente (usuario, sin @)<input name="vg_telegram" maxlength="33" value="${esc(s.vg_telegram)}" placeholder="VillaGoAyuda"></label>
-      <label>WhatsApp de VillaGo (opcional)<input name="vg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.vg_whatsapp))}" placeholder="0412-1234567"></label>
+      <label>Telegram de atención al cliente (usuario, sin @)<input name="mg_telegram" maxlength="33" value="${esc(s.mg_telegram)}" placeholder="VillaGoAyuda"></label>
+      <label>WhatsApp de VillaGo (opcional)<input name="mg_whatsapp" type="tel" maxlength="14" value="${esc(phoneFmt(s.mg_whatsapp))}" placeholder="0412-1234567"></label>
       <button class="btn">Guardar</button></form>` : `<label class="pnq2"><span class="sr">Buscar tienda</span><input type="search" data-lq="blist" placeholder="Nombre, teléfono o categoría" autocomplete="off"></label>
     <div class="pnfl" role="group" aria-label="Filtrar tiendas">${[['todos', 'Todos'], ['pendiente', 'Por aprobar'], ['activo', 'Activos'], ['gratis', 'Ventas gratis'], ['completo', 'Plan pagado'], ['suspendido', 'Suspendidos'], ['malls', 'Centros comerciales']].map(([k, n]) => `<button type="button" data-a="vafilter" data-v="${k}" aria-pressed="${F === k}">${n} <b>${st.aBiz.filter(b => k === 'todos' || (k === 'malls' ? b.is_mall : k === 'completo' ? isFull(b) : b.status === k)).length}</b></button>`).join('')}</div>
     <div class="pl" id="blist">${L.map(b => `<details class="pd" data-k="b${b.id}" data-s="${esc(norm([b.name, b.phone, b.category, b.address, b.status].join(' ')))}"${st.aEdit === b.id || st.aOwner === b.id || st.aConfirm === b.id || (S.pdo || {})['b' + b.id] ? ' open' : ''}><summary><span class="vlogo sm">${logoIn(b)}</span><span class="pd-x"><b>${esc(b.name)}</b><small>${CAT[b.category] ? CAT[b.category][1] : ''}${b.is_mall ? '' : b.items_n ? ` · ${b.items_n} ${b.items_n === 1 ? 'producto' : 'productos'}` : ' · <i class="no">sin productos</i>'}</small></span>${b.status !== 'activo' ? `<span class="badge ${b.status === 'pendiente' ? 'w' : 'x'}">${b.status === 'pendiente' ? 'por aprobar' : 'suspendida'}</span>` : isFree(b) ? `<span class="badge w">🎁 ${b.free_left}</span>` : isFull(b) ? '<span class="badge">completo</span>' : ''}</summary><div class="pd-b">
@@ -2061,14 +2061,14 @@ panel.addEventListener('submit', async e => {
       lock(false); if (error) throw error;
       toast('Negocio agregado a la Vitrina.', 'ok'); f.reset(); await loadAdmin(); M.render();
     } else if (f.id === 'vaset') {
-      const w = normPhone(val('vg_whatsapp'));
+      const w = normPhone(val('mg_whatsapp'));
       if (w && !/^04\d{9}$/.test(w)) throw new Error('Escribe el WhatsApp como 0412-1234567.');
-      const tg = val('vg_telegram').replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
+      const tg = val('mg_telegram').replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
       if (tg && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(tg)) throw new Error('El usuario de Telegram debe tener de 5 a 32 letras, números o _.');
       lock(true);
-      const { error } = await sb.from('app_settings').update({ vg_telegram: tg || null, biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_free_sales: Math.round(Number(val('biz_free_sales'))), vg_whatsapp: w || null }).eq('id', 1);
+      const { error } = await sb.from('app_settings').update({ mg_telegram: tg || null, biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_free_sales: Math.round(Number(val('biz_free_sales'))), mg_whatsapp: w || null }).eq('id', 1);
       lock(false); if (error) throw error;
-      Object.assign(S.settings, { vg_telegram: tg || null, biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_free_sales: Math.round(Number(val('biz_free_sales'))), vg_whatsapp: w || null });
+      Object.assign(S.settings, { mg_telegram: tg || null, biz_price: Number(val('biz_price')), biz_featured_price: Number(val('biz_featured_price')), biz_free_sales: Math.round(Number(val('biz_free_sales'))), mg_whatsapp: w || null });
       toast('Guardado.', 'ok');
     }
   } catch (err) { lock(false); toastErr(err); }

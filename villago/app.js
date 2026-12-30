@@ -484,7 +484,7 @@ function nudgeCard() {
 }
 // Atención al cliente por Telegram (el usuario se configura en Admin → Negocios)
 const TG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.2z"/></svg>';
-const tgUrl = () => S.settings && S.settings.vg_telegram ? 'https://t.me/' + S.settings.vg_telegram : null;
+const tgUrl = () => S.settings && S.settings.mg_telegram ? 'https://t.me/' + S.settings.mg_telegram : null;
 function helpCard() {
   const u = tgUrl(); if (!u) return '';
   return `<div class="card soft help"><div class="row between"><div><p style="font-weight:700">Atención al cliente</p><p class="mut small">¿Necesitas ayuda, tienes un reclamo o falta un lugar en el mapa? Escríbenos.</p></div>
@@ -2437,7 +2437,7 @@ function debtCard(d) {
     ${Number(b.pending) > 0 ? `<p class="small">Reportaste ${fx(b.pending)}: VillaGo lo está revisando.</p>` : ''}
     ${Number(b.credit) > 0 ? `<p class="note small">🎟️ Tienes <b>${fx(b.credit)}</b> a tu favor por cupones de clientes. Se descuenta solo de tus próximas comisiones.</p>` : ''}`;
   if (debt > 0) {
-    h += s.vg_pm_phone ? pmBox('Paga por Pago Móvil a VillaGo', { bank: s.vg_pm_bank, phone: s.vg_pm_phone, id: s.vg_pm_id }, debt, rate(), s.vg_pm_name ? `<p class="mut small">Titular: ${esc(s.vg_pm_name)}</p>` : '')
+    h += s.mg_pm_phone ? pmBox('Paga por Pago Móvil a VillaGo', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, debt, rate(), s.mg_pm_name ? `<p class="mut small">Titular: ${esc(s.mg_pm_name)}</p>` : '')
       : '<p class="note">Pregúntale a VillaGo cómo pagar.</p>';
     h += `<form id="fpay" class="list"><p style="font-weight:600">¿Ya pagaste? Repórtalo</p>
       <div class="grid2"><label>Monto en $<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${debt.toFixed(2)}" required></label>
@@ -3286,8 +3286,8 @@ function aHTML() {
       </div></details><details class="pd fs"><summary><span class="pd-x"><b>Cobro a conductores</b><small>Deuda máxima ${fx(s.debt_limit ?? 10)} y tu Pago Móvil</small></span></summary><div class="pd-b">
       <label>Deuda máxima para seguir conectado ($)<input name="debt_limit" type="number" step="0.5" min="0" value="${s.debt_limit ?? 10}"></label>
       <p style="font-weight:700">Pago Móvil de VillaGo</p><p class="mut small">Aquí te pagan los conductores sus comisiones.</p>
-      ${pmFields('mg', { bank: s.vg_pm_bank, phone: s.vg_pm_phone, id: s.vg_pm_id }, false)}
-      <label>Titular<input name="vg_name" maxlength="80" value="${esc(s.vg_pm_name)}"></label>
+      ${pmFields('mg', { bank: s.mg_pm_bank, phone: s.mg_pm_phone, id: s.mg_pm_id }, false)}
+      <label>Titular<input name="mg_name" maxlength="80" value="${esc(s.mg_pm_name)}"></label>
       </div></details><div class="pnsv"><button class="btn">Guardar cambios</button></div></form>`;
   } else {
     const st = S.aStats || { n: 0, total: 0, com: 0 };
@@ -4096,7 +4096,7 @@ panel.addEventListener('submit', async e => {
         uniform_min_rating: Math.min(5, Math.max(1, n('uniform_min_rating') || 4.5)), uniform_min_trips: Math.max(1, Math.round(n('uniform_min_trips')) || 20),
         extra_pax_fee: 0, night_pct: Math.min(200, n('night_pct')), night_from: F.get('night_from') || '23:30', night_to: F.get('night_to') || '05:00',
         moto_zones: zones().map((z, i) => ({ ...z, km: Math.min(50, Math.max(0.5, n('zone_km_' + i) || z.km)) })),
-        debt_limit: n('debt_limit'), vg_pm_bank: mg ? mg.bank : null, vg_pm_phone: mg ? mg.phone : null, vg_pm_id: mg ? mg.id : null, vg_pm_name: val('vg_name') || null,
+        debt_limit: n('debt_limit'), mg_pm_bank: mg ? mg.bank : null, mg_pm_phone: mg ? mg.phone : null, mg_pm_id: mg ? mg.id : null, mg_pm_name: val('mg_name') || null,
         updated_at: new Date().toISOString() }).eq('id', 1)
     ]);
     lock(false);
