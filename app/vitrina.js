@@ -1058,7 +1058,7 @@ function mineInner() {
   if (st.asAdmin && !['products', 'info'].includes(st.mTab)) st.mTab = 'products';
   let h = st.asAdmin ? `<div class="cwarn" role="status"><b>🛠️ Estás editando «${esc(b.name)}» como administrador</b><span>Lo que cargues aquí lo ven los clientes en su vitrina. El dueño también lo verá en su cuenta.</span><button type="button" class="btn3" data-a="vaexit">← Volver a Admin · Negocios</button></div>` : '';
   h += `<div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo">${logoIn(b)}</span><div><h2>${esc(b.name)}</h2><p class="mut small">${CAT[b.category] ? CAT[b.category].join(' ') : ''}</p></div></div>
-    ${b.status === 'activo' ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}" style="flex:none">Ver mi tienda</button>` : ''}</div>${banner}
+    ${b.status === 'activo' ? `<button type="button" class="btn3" data-a="vbiz" data-v="${b.id}" style="flex:none">Ver mi tienda</button>` : ''}</div>${banner}${pushBox(b)}
     <div class="tabs2 vmtabs">${tabs.map(([k, n]) => `<button type="button" class="chip" data-a="vmtab" data-v="${k}" aria-pressed="${st.mTab === k}">${n}</button>`).join('')}</div>`;
   if (st.mTab === 'home') h += homeHTML();
   else if (st.mTab === 'orders') h += inboxHTML();
@@ -1080,11 +1080,19 @@ function bizSteps(b) {
     { ok: isFull(b) || b.status !== 'activo', t: 'Activa tu plan', d: 'Para volver a recibir pedidos en la app.', act: '<button type="button" class="btn3" data-a="vmtab" data-v="plan">Ver plan</button>' }
   ];
 }
+// Avisos de la tienda: fijo en todas las pestañas hasta que estén activos en este teléfono; después, se pueden probar
+function pushBox(b) {
+  if (st.asAdmin || b.status !== 'activo') return '';
+  if (S.pushOn) return st.mTab === 'home' || !st.mTab ? `<div class="vpt"><span aria-hidden="true">🔔</span><span><b>Avisos activados</b><small>${st.pt ? 'Bloquea el teléfono y espera: debe sonar en unos segundos. Si no suena, sube el volumen y quita «No molestar».' : 'Te avisamos de cada pedido en este teléfono.'}</small></span><button type="button" class="btn3" data-a="vptest" ${st.ptB ? 'disabled' : ''}>${st.pt ? 'Repetir' : 'Probar'}</button></div>` : '';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, no = 'Notification' in window && Notification.permission === 'denied';
+  const how = ios && !app ? '<ol class="small"><li>Toca <b>Compartir</b> en Safari y luego <b>«Agregar a inicio»</b>.</li><li>Abre MachiGo desde el ícono nuevo.</li><li>Entra a tu tienda y toca <b>Activar avisos</b>.</li></ol>'
+    : no ? `<ol class="small">${ios ? '<li>Abre <b>Ajustes</b> → <b>Notificaciones</b> → <b>MachiGo</b> y permítelas.</li>' : app ? '<li>Mantén presionado el ícono de MachiGo → <b>Info de la app</b> → <b>Notificaciones</b> → actívalas.</li>' : '<li>Toca el <b>candado</b> al lado de la dirección, arriba → <b>Permisos</b> → <b>Notificaciones</b> → <b>Permitir</b>.</li>'}<li>Vuelve aquí y toca el botón.</li></ol>` : '';
+  return `<div class="vpay hot" role="alert"><b>🔕 Tu tienda no recibe avisos de pedidos</b><p class="small">Si te compran con la app cerrada no te enteras, y el cliente cancela.${how ? ' Para activarlos:' : ' Es un solo toque.'}</p>${how}${ios && !app ? '' : `<button type="button" class="btn vbig" data-a="vpush">🔔 ${no ? 'Ya lo hice' : 'Activar avisos'}</button>`}</div>`;
+}
 function homeHTML() {
   const b = st.mine, S7 = bizSteps(b), done = S7.filter(s => s.ok).length, todo = S7.filter(s => !s.ok);
   const nNew = st.mOrders.filter(o => o.status === 'nuevo').length, nOpen = st.mOrders.filter(o => OPEN.includes(o.status)).length;
   let h = nNew ? `<button type="button" class="vnewo" data-a="vmtab" data-v="orders"><span aria-hidden="true">🛍️</span><span><b>Tienes ${nNew} pedido${nNew === 1 ? '' : 's'} nuevo${nNew === 1 ? '' : 's'}</b><small>Tócalo para aceptarlo</small></span><span aria-hidden="true">›</span></button>` : '';
-  if (isFull(b) && !st.asAdmin && !S.pushOn) h += `<div class="vpay hot"><b>🔕 No te estamos pudiendo avisar de los pedidos</b><p class="small">Si te compran con la app cerrada no te enteras, y el cliente cancela. Actívalas en este teléfono: es un toque.</p><button type="button" class="btn vbig" data-a="vpush">🔔 Activar notificaciones</button></div>`;
   if (b.status === 'activo' && !st.mProducts.some(p => p.available)) h += `<div class="vpay hot"><b>👀 Tu tienda está oculta en la Vitrina</b><p class="small">Todavía no tiene productos. Carga el primero y aparece al instante para todo Machiques.</p><button type="button" class="vlista" data-a="vlista"><span aria-hidden="true">📋</span><span><b>Pega tu lista</b><small>Todos tus productos de una vez</small></span><span aria-hidden="true">›</span></button><label class="btn3 file">📸 Subir varias fotos a la vez<input type="file" accept="image/*" multiple data-vquick="1"></label></div>`;
   h += helBtn();
   if (H) h += H.mineHTML();
@@ -1144,7 +1152,7 @@ function inboxHTML() {
       ${o.cancel_reason ? `<p class="mut small">El cliente canceló: ${esc(o.cancel_reason)}</p>` : ''}${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
   };
-  return `${pushAsk('Activa las notificaciones para que te llegue un aviso con sonido apenas te hagan un pedido, aunque tengas la app cerrada.')}
+  return `
     ${wait ? `<p class="mut small">🔎 ${wait === 1 ? 'Un cliente está' : wait + ' clientes están'} consiguiendo conductor para su pedido. Te avisamos cuando lo tenga: no lo prepares todavía.</p>` : ''}${act.length ? act.map(card).join('') : '<p class="mut">No tienes pedidos en curso.</p>'}
     ${old.length ? '<h3>Anteriores</h3>' + old.map(card).join('') : ''}`;
 }
@@ -1732,6 +1740,7 @@ panel.addEventListener('click', async e => {
     st.testiOk = k; await loadMyTesti(); rr(); sfx('ok');
   }
   else if (a === 'vatset') { const [id, stt] = v.split('|'); const { error } = await sb.rpc('admin_testimonial_set', { p_id: +id, p_status: stt }); if (error) toastErr(error); else { toast(stt === 'aprobado' ? 'Publicada.' : stt === 'rechazado' ? 'No se publicará.' : 'Vuelve a revisión.', 'ok'); st.socAt = 0; } await loadATesti(); rr(); }
+  else if (a === 'vptest') { st.ptB = true; rr(); const { data, error } = await sb.rpc('push_test'); st.ptB = false; if (error) toastErr(error); else if (!data) { S.pushOn = false; toast('Este teléfono no tiene los avisos activos. Actívalos otra vez.', 'err'); } else { st.pt = true; toast('Te mandamos un aviso de prueba.', 'ok'); } rr(); }
   else if (a === 'vpush') { if (M.push) { await M.push('ask'); rr(); } }
   else if (a === 'vmapdest') {
     const ll = await mapPick(st.dest, '¿Dónde entregamos el pedido?', 'Mueve el mapa hasta que el pin quede en la puerta. Toca 🛰️ para ver las casas.');
