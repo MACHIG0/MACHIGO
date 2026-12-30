@@ -133,5 +133,5 @@ panel.addEventListener('change', e => {
   if (e.target.id === 'gu-d') { g.day = +e.target.value; const s = fix(), t = $('#gu-t'); if (t) t.innerHTML = opts(s); } else if (e.target.id === 'gu-t') g.t = e.target.value; else return;
   g.ask = false; quote(); paint();
 });
-return { on, fac, form, dock, none, warn, cards, load, drvLoad, drvTrips, drvGuard, admLoad, admHTML, ask: () => g.ask, lbl: () => { fix(); return ['Hoy', 'Mañana', cap(DIA[new Date(dstr(g.day) + 'T12:00:00Z').getUTCDay()])][g.day] + ' ' + tl(g.t).replace(' · madrugada', ''); } };
+return { drvN: () => g.drv ? g.drv.trips.length : 0, on, fac, form, dock, none, warn, cards, load, drvLoad, drvTrips, drvGuard, admLoad, admHTML, ask: () => g.ask, lbl: () => { fix(); return ['Hoy', 'Mañana', cap(DIA[new Date(dstr(g.day) + 'T12:00:00Z').getUTCDay()])][g.day] + ' ' + tl(g.t).replace(' · madrugada', ''); } };
 };

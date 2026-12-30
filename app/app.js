@@ -769,7 +769,6 @@ function tripNav(t) {
   return go ? { lat: t.dest_lat, lng: t.dest_lng, trip: t.id, k: env ? 'entrega' : 'destino', ico: env ? '📦' : '🏁', name: t.dest_label || (env ? 'Punto de entrega' : 'Destino'), intro: env ? 'Vamos a entregar el pedido' : 'Vamos al destino', fin: env ? 'Llegaste al punto de entrega' : 'Llegaste al destino', a: env ? 'al punto de entrega' : 'al destino' }
     : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, k: env ? 'recoger' : 'pasajero', ico: env ? '📦' : '🙋', img: env ? '' : (S.dPass || {}).avatar_url, name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
 }
-const navLbl = t => `Cómo llegar ${t.status === 'en_viaje' ? (isEnv(t) ? 'a la entrega' : 'al destino') : isEnv(t) ? 'al pedido' : 'al pasajero'}`;
 const navOk = () => { if (!NAV.trip()) return drvIdle(); const t = S.dTrip; return S.view === 'd' && !!t && t.id === NAV.trip() && t.status !== 'llego' && NAV.at(tripNav(t)); };
 const paintDShops = () => { const e = $('#dshops'); if (e) e.innerHTML = dShopsIn(); };
 function dShopsIn() {
@@ -818,7 +817,7 @@ function bizPopup(x) {
     const r = e.target.closest('[data-r]'); if (!r) return;
     map.closePopup();
     if (r.dataset.r === 'v') { if (V && V.route('n' + x.id)) goView('v'); return; }
-    if (r.dataset.r === 'g') { if (NAV) NAV.start(x); return; }
+    if (r.dataset.r === 'g') { if (NAV) { NAV.start(x); render(); } return; }
     S.dest = [x.lat, x.lng]; S.dref = x.name; S.dauto = false; S.pick = 'none'; renderPanel(); requote();
   });
 }
@@ -953,7 +952,6 @@ function fitOnce(key, pts) {
   if (!p.length || key === lastFit) return;
   lastFit = key;
   if (document.body.classList.contains('vj')) { if (vecReady()) map.options.zoomSnap = .5; map.fitBounds(L.latLngBounds(p), vjPad()); map.options.zoomSnap = 1; return; }
-  if (mapwrap.classList.contains('rqm') && p.length > 1) { map.fitBounds(p, { paddingTopLeft: [50, 76], paddingBottomRight: [70, 40], maxZoom: 16 }); return; }
   if (p.length === 1) map.setView(p[0], Math.max(map.getZoom(), 15));
   else map.fitBounds(p, mapwrap.classList.contains('frm') ? { paddingTopLeft: [50, 112], paddingBottomRight: [64, 84], maxZoom: 17 } : { padding: [50, 50], maxZoom: 16 });
 }
@@ -971,7 +969,6 @@ function mapBig(on) {
 function setHint(t) { hint.hidden = !t; hint.textContent = t || ''; }
 /* Zonas (igual que public.zone_of): 'sj' = San José · Las Piedras · Calle Larga · Los Chichíes; lo demás, Machiques */
 const ZPTS = [[10.0137, -72.3950], [10.0493, -72.4226], [9.9412, -72.4212], [10.0404, -72.4481]];
-const ZNAME = { mq: 'Machiques', sj: 'San José · Las Piedras · Calle Larga · Los Chichíes' };
 function zoneOf(lat, lng) {
   if (lat == null || lng == null) return null;
   const d2 = (a, b) => (lat - a) ** 2 + ((lng - b) * 0.985) ** 2, sj = Math.min(...ZPTS.map(([a, b]) => d2(a, b)));
@@ -1576,9 +1573,9 @@ async function chatSend(text) {
   S.chat.busy = true;
   const { data, error } = await sb.rpc('send_trip_message', { p_trip: S.chat.trip, p_body: body });
   S.chat.busy = false;
-  if (error) { toastErr(error); return; }
+  if (error) { toastErr(error); return false; }
   if (text === S.chatDraft) { S.chatDraft = ''; const i = $('#chatin'); if (i) i.value = ''; }
-  chatAdd(data, false);
+  chatAdd(data, false); return true;
 }
 function cancelAsk(t) {
   const late = lateOk(t), must = needWhy(t), who = isEnv(t) ? 'repartidor' : 'conductor';
@@ -1927,9 +1924,9 @@ function vjWait(t, extra, cancel) {
 }
 // Clases, alto de la hoja y sitio del mapa. Se llama antes de encuadrar y en cada repintado
 function vjSync() {
-  const on = vjOn(), b = document.body, w = panel.querySelector('.vjs'), k = on && w ? w.dataset.k : '', was = b.classList.contains('vj'), wb = b.classList.contains('vjb');
-  b.classList.toggle('vj', !!k); b.classList.toggle('vjb', !!k && !'af'.includes(k)); if (!k || k !== 'a') b.classList.remove('vjf');
-  if (map && (was !== !!k || wb !== b.classList.contains('vjb'))) { map.invalidateSize({ pan: false }); map.setView(map.getCenter(), map.getZoom(), { animate: false }); map.fire('move'); map.fire('moveend'); lastFit = ''; }
+  const on = vjOn() || CD.on(), b = document.body, w = panel.querySelector('.vjs'), k = on && w ? w.dataset.k : '', was = b.classList.contains('vj'), wb = b.classList.contains('vjb'), x = !!k && k[0] === 'x', wx = b.classList.contains('cd');
+  b.classList.toggle('vj', !!k); b.classList.toggle('vjb', !!k && !x && !'af'.includes(k)); b.classList.toggle('cd', x); if (!k || k !== 'a') b.classList.remove('vjf');
+  if (map && (was !== !!k || wx !== x || wb !== b.classList.contains('vjb'))) { map.invalidateSize({ pan: false }); map.setView(map.getCenter(), map.getZoom(), { animate: false }); map.fire('move'); map.fire('moveend'); lastFit = ''; }
   if (k) { const e = panel.querySelector('.vj-bt'); b.style.setProperty('--vs', Math.round(innerHeight - e.querySelector('.vjs').getBoundingClientRect().top) + 'px'); if (map && vjPrev !== k && 'abtf'.includes(k)) bizKey = ''; }
   vjPrev = k;
 }
@@ -2198,7 +2195,7 @@ async function loadDriverView() {
   if (R && S.driver && S.driver.status === 'aprobado') R.load(true);
   if (S.driver && S.driver.status === 'aprobado') {
     const { data: t } = await sb.from('trips').select('*').eq('driver_id', id).in('status', ['aceptado', 'llego', 'en_viaje']).maybeSingle();
-    S.dTrip = t || null;
+    S.dTrip = t || null; CD.restore();
     if (S.dTrip) { await loadPass(); watchDTrip(); }
     await loadEarn(); await loadBal();
     S.wantMe = false; if (!S.dTrip) await Promise.all([availLoad(), PG ? PG.drvLoad() : null]);
@@ -2208,9 +2205,11 @@ async function loadDriverView() {
   if (S.view === 'd') render();
 }
 async function loadEarn() {
-  const { data } = await sb.from('trips').select('total, commission').eq('driver_id', uid()).eq('status', 'completado').gte('completed_at', todayStart());
-  const r = data || [];
-  S.earn = { n: r.length, total: r.reduce((s, t) => s + +t.total, 0), com: r.reduce((s, t) => s + +t.commission, 0) };
+  const day = i => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); return d; };
+  const { data, error } = await sb.from('trips').select('total, commission, completed_at').eq('driver_id', uid()).eq('status', 'completado').gte('completed_at', day(6).toISOString());
+  if (error) return; const all = data || [], t0 = day(0), r = all.filter(t => new Date(t.completed_at) >= t0);
+  const days = [6, 5, 4, 3, 2, 1, 0].map(i => { const a = day(i), b = day(i - 1), L = all.filter(t => { const x = new Date(t.completed_at); return x >= a && x < b; }); return { d: a.getDay(), n: L.length, v: L.reduce((s, t) => s + t.total - t.commission, 0) }; });
+  S.earn = { days, n: r.length, total: r.reduce((s, t) => s + +t.total, 0), com: r.reduce((s, t) => s + +t.commission, 0) };
 }
 async function loadOpen() {
   const { data, error } = await sb.from('trips').select('*').eq('status', 'buscando').order('created_at', { ascending: true }).limit(20);
@@ -2232,7 +2231,7 @@ function phBig(v) {
 let openT = 0;
 function subOpen() {
   if (ch.open) return;
-  const refresh = () => { clearTimeout(openT); openT = setTimeout(async () => { const n = S.open.length, had = new Set(S.open.map(t => t.id)); await loadOpen(); if (S.open.length > n) { buzz(); const t = S.open.find(x => !had.has(x.id)); if (t && !S.dTrip) aviso(isEnv(t) ? 'envio' : 'carrera'); } if (S.view === 'd' && !S.dTrip) render(); reqBar(); }, 400); };
+  const refresh = () => { clearTimeout(openT); openT = setTimeout(async () => { const n = S.open.length, had = new Set(S.open.map(t => t.id)); await loadOpen(); if (S.open.length > n) { buzz(); const t = S.open.find(x => !had.has(x.id)); if (t && !S.dTrip) aviso(isEnv(t) ? 'envio' : 'carrera'); } if (S.view === 'd' && !S.dTrip && !CD.typing()) render(); reqBar(); }, 400); };
   ch.open = sb.channel('open-trips').on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, refresh).subscribe();
   timers.open = setInterval(refresh, 20000);
 }
@@ -2359,6 +2358,7 @@ async function toggleOnline() {
 }
 function drawD() {
   if (!map) return;
+  const md = CD.mode(); CD.radar(md === 'w' && S.me && !(NAV && NAV.on()) ? S.me : null);
   if (NAV && NAV.on()) { NAV.paint(); drawBiz(); return; }
   const keep = ['me'];
   userMk('me', S.me, S.profile, S.driver && S.driver.vehicle_type, 'Tú');
@@ -2375,11 +2375,11 @@ function drawD() {
     else setRoute(o, d, 'prev');
     fitOnce('dt' + t.id + t.status, t.status === 'en_viaje' ? [S.me, [t.dest_lat, t.dest_lng]] : [S.me, [t.origin_lat, t.origin_lng]]);
   } else {
-    const L0 = S.driver && S.driver.online ? openSort() : [], t0 = L0[0];
+    const L0 = S.driver && S.driver.online && md === 'r' ? CD.list() : [], t0 = md === 'r' ? CD.first() : null;
     for (const t of L0) { const o = [t.origin_lat, t.origin_lng]; keep.push('t' + t.id); if (!isEnv(t) && paxInf[t.id]) faceMk('t' + t.id, o, paxInf[t.id], 'Pasajero esperando'); else setMarker('t' + t.id, o, 't', 'Pasajero esperando'); }
-    if (t0) keep.push('route'); clearMarkers(keep);
+    if (t0) { keep.push('route', 'd'); setMarker('d', [t0.dest_lat, t0.dest_lng], 'd', 'Destino'); } clearMarkers(keep);
     if (t0 && S.me) setRoute(S.me, [t0.origin_lat, t0.origin_lng], 'pick');
-    fitOnce('open' + !!S.me + (t0 ? t0.id : ''), [S.me, t0 && [t0.origin_lat, t0.origin_lng]]);
+    fitOnce('open' + !!S.me + md + (t0 ? t0.id : ''), t0 ? [S.me, [t0.origin_lat, t0.origin_lng], [t0.dest_lat, t0.dest_lng]] : [S.me]);
   }
   drawBiz();
 }
@@ -2448,13 +2448,15 @@ function debtCard(d) {
       <button class="btn2">Reportar pago</button></form>`;
   }
   if (S.pays.length) h += `<div class="list" style="gap:8px">${S.pays.map(p => `<div class="row between small"><span>${esc(timeAgo(p.created_at))} · ${fx(p.amount)}${p.reference ? ' · ref. ' + esc(p.reference) : ''}</span><span class="badge ${p.status === 'reportado' ? 'w' : p.status === 'rechazado' ? 'x' : ''}">${p.status}</span></div>${p.note ? `<p class="mut small">${esc(p.note)}</p>` : ''}`).join('')}</div>`;
-  h += '</div>';
-  const has = d.pm_phone && d.pm_bank && d.pm_id;
-  h += `<details class="card" id="pmacc" ${has ? '' : 'open'}><summary style="cursor:pointer;font-weight:700;min-height:28px">Tu Pago Móvil ${has ? '<span class="badge">listo</span>' : '<span class="badge w">falta</span>'}</summary>
-    <p class="mut small">Los pasajeros que elijan Pago Móvil verán estos datos para pagarte.</p>
-    <form id="fpm" class="list">${pmFields('pm', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, true)}<button class="btn2">Guardar Pago Móvil</button></form></details>`;
-  return h;
+  return h + '</div>';
 }
+function pmCard(d) {
+  const has = d.pm_phone && d.pm_bank && d.pm_id;
+  return `<div class="card" id="pmacc"><div class="row between"><h3>Tus datos</h3>${has ? '<span class="badge">listo</span>' : '<span class="badge w">falta</span>'}</div>
+    <p class="mut small">Los pasajeros que elijan Pago Móvil verán estos datos para pagarte.</p>
+    <form id="fpm" class="list">${pmFields('pm', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, true)}<button class="btn2">Guardar Pago Móvil</button></form></div>`;
+}
+const qrCard = d => `<div class="card qrcard"><div><h3>${d.vehicle_type === 'moto' ? 'Para tu moto o tu casco' : 'Para tu carro'}</h3><p class="mut small">Imprímelo y pégalo, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>`;
 function uniCard(d) {
   const u = uniform(d);
   if (u.delivered) return `<div class="card uni-card got"><div class="row" style="justify-content:flex-start"><span class="uni-ico">${SHIRT}</span><div><h3>Uniforme oficial MachiGo</h3><p class="mut small">Ya recibiste tu uniforme. ¡Úsalo con orgullo!</p></div></div></div>`;
@@ -2586,32 +2588,16 @@ async function drvPoster(id) {
 const pickMin = t => Math.max(1, Math.round((Date.parse(t.requested_until) - Date.parse(t.created_at)) / 60000));
 const minWord = n => n === 1 ? '1 minuto' : n + ' minutos';
 const openSort = () => [...S.open].sort((a, b) => (b.requested_driver === uid()) - (a.requested_driver === uid()));
-function reqCard(t) {
-  const px = paxInf[t.id], mine = t.requested_driver === uid(), env = isEnv(t), far = S.me ? kmf(distKm(S.me, [t.origin_lat, t.origin_lng])) : '';
-  return `<div class="rq${mine ? ' mine' : ''}" data-rq="${t.id}">${mine ? `<p class="rq-tag">${t.store_driver ? '🏪 Pedido de tu tienda: tienes 90 segundos para aceptar' : `🎯 Te eligió a ti${t.requested_until ? ': tienes ' + minWord(pickMin(t)) : ''}`}</p>` : ''}
-    ${!env && px ? `<div class="rq-px"><button type="button" class="av" data-a="phbig" data-v="${t.id}" ${px.avatar_url ? 'aria-label="Ver la foto en grande"' : 'disabled'}>${avatarIn(px)}</button><div><small>Te pide ${t.vehicle_type === 'moto' ? 'una moto' : 'un carro'}</small><b>${esc(px.full_name || 'Pasajero')}</b><small>${far ? `A ${far} de ti · ` : ''}${px.trips ? `${px.trips} ${px.trips === 1 ? 'viaje hecho' : 'viajes hechos'}` : 'Es su primer viaje'}</small></div></div>` : ''}
-    <div class="rq-h"><div><small>Ganas</small><b>${fx(t.total - t.commission)}</b></div><p>${env ? '📦 ' + KIND[t.pkg_kind] : (t.vehicle_type === 'moto' ? '🛵' : '🚗') + ' Viaje'} · <b>${kmf(t.distance_km)}</b>${far && (env || !px) ? `<br>${env ? 'Se recoge' : 'El pasajero está'} a <b>${far}</b>` : ''}</p></div>
-    ${t.origin_label || t.dest_label ? `<div class="rq-r">${t.origin_label ? `<span><i class="o"></i>${esc(t.origin_label)}</span>` : ''}${t.dest_label ? `<span><i class="d"></i>${esc(t.dest_label)}</span>` : ''}</div>` : ''}
-    ${t.big_load ? '<p class="small"><b>👥 Pedido grande: lleva a alguien que te ayude a cargarlo</b></p>' : ''}${env ? `<p class="small">${esc(t.pkg_desc)}${t.purchase_amount ? ` · <b>Debes comprarlo (≈ ${fx(t.purchase_amount)})</b>` : ''}</p>` : ''}
-    <button type="button" class="btn rq-b" data-a="accept" data-v="${t.id}" ${S.busy ? 'disabled' : ''}>${env ? 'Aceptar envío' : 'Aceptar viaje'}</button>
-    ${mine ? `<button type="button" class="btn3" data-a="release" data-v="${t.id}">No puedo, pásalo a otros conductores</button>` : ''}
-    <p class="mut small">${esc(timeAgo(t.created_at))} · Cobras ${fx(t.total)} en ${PAY[t.payment_method]}${t.origin_note ? ` · 🏠 ${esc(t.origin_note)}` : ''}${paxTxt(t) ? ` · ${paxTxt(t)}` : ''}${t.notes ? ` · Nota: ${esc(t.notes)}` : ''}</p>${+t.discount ? `<p class="small">🎟️ El cliente usó un cupón: MachiGo te repone ${fx(t.discount)}. Ganas lo mismo de siempre.</p>` : ''}</div>`;
-}
-function reqHTML() {
-  return S.open.length ? `<div class="rqs" id="reqs"><h2>${S.open.length === 1 ? 'Tienes 1 viaje por aceptar' : `Tienes ${S.open.length} viajes por aceptar`}</h2>${openSort().map(reqCard).join('')}</div>`
-    : `<div class="card row rq-w" style="justify-content:flex-start"><span class="spin" aria-hidden="true"></span><p><b>Esperando viajes…</b><br><span class="mut small">Aparecen aquí mismo. Tu zona: ${ZNAME[myZone()]}</span></p></div>`;
-}
 // Barra fija: hay un viaje esperando y el conductor está en otra pantalla o bajó en la suya
 function reqBar() {
-  let e = $('#reqbar'); const on = !!(S.session && S.driver && S.driver.online && !S.dTrip && S.open.length && !(S.trip && S.view === 'p')), r = S.view === 'd' && $('#reqs'), seen = r && r.getBoundingClientRect().bottom > 130 && r.getBoundingClientRect().top < innerHeight - 190;
+  let e = $('#reqbar'); const on = !!(S.session && S.driver && S.driver.online && !S.dTrip && S.open.length && CD.list().length && !(S.trip && S.view === 'p')), seen = S.view === 'd' && $('#reqs') && !panel.querySelector('.cd-pg');
   if (!on || seen) { if (e) e.remove(); return; }
-  const t = openSort()[0], k = S.open.length + '-' + t.id; if (e && e.dataset.k === k) return; if (e) e.remove();
+  const Q = CD.list(), t = Q[0], k = Q.length + '-' + t.id; if (e && e.dataset.k === k) return; if (e) e.remove();
   e = document.createElement('button'); e.type = 'button'; e.id = 'reqbar'; e.dataset.k = k;
-  e.innerHTML = `<span class="rb-i" aria-hidden="true">${isEnv(t) ? '📦' : t.vehicle_type === 'moto' ? '🛵' : '🚗'}</span><span><b>${S.open.length === 1 ? '1 viaje esperando' : S.open.length + ' viajes esperando'}</b><small>Ganas ${fx(t.total - t.commission)}</small></span><em>Ver</em>`;
-  e.onclick = () => { if (S.view !== 'd') { S.view = 'd'; lastFit = ''; if (map) clearMarkers(); enterView(); } setTimeout(() => { const q = $('#reqs'); if (q) window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 76), behavior: 'smooth' }); }, 80); };
+  e.innerHTML = `<span class="rb-i" aria-hidden="true">${isEnv(t) ? '📦' : t.vehicle_type === 'moto' ? '🛵' : '🚗'}</span><span><b>${Q.length === 1 ? '1 viaje esperando' : Q.length + ' viajes esperando'}</b><small>Ganas ${fx(t.total - t.commission)}</small></span><em>Ver</em>`;
+  e.onclick = () => { if (S.view !== 'd') { S.view = 'd'; lastFit = ''; if (map) clearMarkers(); enterView(); } CD.home(); lastFit = ''; render(); };
   document.body.appendChild(e);
 }
-let rbT = 0; window.addEventListener('scroll', () => { if (!S.open.length || rbT) return; rbT = setTimeout(() => { rbT = 0; reqBar(); }, 150); }, { passive: true });
 /* ================= Amigos (amigos.js, se descarga al abrirlo) ================= */
 let AM = null, amP = null; S.amN = 0;
 const loadAM = () => amP || (amP = new Promise((ok, no) => {
@@ -2693,45 +2679,12 @@ function dHTML() {
       <div class="docs"><div><h3>Tu Pago Móvil <span class="mut small" style="font-weight:500">(recomendado)</span></h3><p class="mut small">Para que los pasajeros te paguen. Puedes agregarlo después.</p></div>${pmFields('pm', {}, false)}</div>
       <button class="btn">Enviar registro</button>
     </form></div>`;
-  if (d.status !== 'aprobado') return `<div class="pad"><div class="card"><h2>${d.status === 'pendiente' ? 'Tu registro está en revisión' : 'Tu cuenta de conductor está suspendida'}</h2>
+  return `<div class="pad"><div class="card"><h2>${d.status === 'pendiente' ? 'Tu registro está en revisión' : 'Tu cuenta de conductor está suspendida'}</h2>
     <p class="mut">${d.status === 'pendiente' ? 'Te avisaremos cuando estés aprobado. Mientras tanto puedes usar MachiGo como pasajero.' : d.act_baja_reason ? `Tu cuenta fue dada de baja por inactividad: ${d.act_baja_reason === 'viajes' ? `pasaron dos meses seguidos con menos de ${(S.act && S.act.min) || 3} viajes completados` : `pasaste ${(S.act && S.act.baja_days) || 14} días sin conectarte`}. Si quieres volver a manejar, comunícate con MachiGo para reactivarla.` : 'Comunícate con MachiGo para más información.'}</p>
     <p>${VEH[d.vehicle_type]} · ${esc(d.vehicle_desc)} · Placa ${esc(d.plate)}</p>
     <p class="ok small">✓ Documentos recibidos${d.helmet_path ? ' · ✓ Casco' : ''}${S.profile && S.profile.avatar_url ? ' · ✓ Foto' : ''}</p>
     <button type="button" class="btn3" data-a="dreload">Revisar de nuevo</button></div>${B && d.status === 'pendiente' ? B.driverCard() : ''}
     ${d.status === 'pendiente' ? profileCard(d) : ''}</div>`;
-  const on = d.online && !S.dTrip, st0 = `<div class="card"><div class="row between"><div style="flex:1"><h2>${d.online ? 'Conectado' : 'Desconectado'}</h2>
-    <p class="mut">${d.online ? 'Te llegan los viajes cerca. Deja la app abierta.' : 'Conéctate para recibir viajes.'}</p></div>
-    <button type="button" class="switch" role="switch" aria-checked="${!!d.online}" aria-label="Conectado" data-a="online"></button></div></div>`, st1 = `<div class="stats"><div><b>${fx(S.earn.total - S.earn.com)}</b><span>Ganado hoy</span></div><div><b>${S.earn.n}</b><span>Servicios hoy</span></div><div><b>★ ${Number(d.rating).toFixed(1).replace('.', ',')}</b><span>${d.rating_count ? d.rating_count + ' calificaciones' : 'Calificación'}</span></div></div>`;
-  // Lo primero siempre: los viajes por aceptar (o el viaje que lleva); lo demás va debajo
-  let h = '<div class="pad">' + (!S.dTrip && on && S.open.length ? '' : availHTML()) + (S.dTrip ? '' : (on && S.open.length ? reqHTML() + availHTML() + st0 : st0 + (on ? reqHTML() : S.wantMe ? `<div class="card rq mine"><p class="rq-tag">🎯 Un pasajero te está pidiendo a ti</p><p>Conéctate para ver el viaje y aceptarlo.</p><button type="button" class="btn" data-a="online">Conectarme</button></div>` : '')) + (PG ? PG.drvTrips() : '') + st1 + (PG ? PG.drvGuard() : ''));
-  if (!S.dTrip) chatSync(null);
-  if (d.online && !S.pushOn && !S.dTrip) h += pushCard();
-  if (!S.dTrip) h += amCard('d');
-  if (!S.dTrip) h += dShopsCard() + actCard() + (R ? R.card('conductor') : '') + profileCard(d) + (B ? B.driverCard() : '') + (IC ? IC.card() : '') + debtCard(d) + uniCard(d) + (d.status === 'aprobado' ? altVehCard(d) : '') + (d.status === 'aprobado' ? `<div class="card qrcard"><div><h3>📲 Tu QR ${d.vehicle_type === 'moto' ? 'para la moto' : 'para el carro'}</h3><p class="mut small">Imprímelo y pégalo en ${d.vehicle_type === 'moto' ? 'tu moto o tu casco' : 'tu carro'}, o compártelo por WhatsApp. Quien lo escanee te pide el viaje a ti directamente.</p></div><div class="row wrap2"><button type="button" class="btn2" data-a="drvqr" data-v="${d.id}">Descargar mi QR</button><button type="button" class="btn3" data-a="drvshare" data-v="${d.id}">Compartir mi enlace</button></div></div>` + vphotoCard(d) : '');
-  if (S.dTrip) {
-    const t = S.dTrip, p = S.dPass || {};
-    const env = isEnv(t);
-    const next = (env ? { aceptado: ['llego', 'Llegué a recoger'], llego: ['en_viaje', 'Ya tengo el pedido'], en_viaje: ['completado', 'Pedido entregado'] }
-      : { aceptado: ['llego', 'Ya llegué'], llego: ['en_viaje', 'Iniciar viaje'], en_viaje: ['completado', 'Finalizar viaje'] })[t.status];
-    h += gpsBox(); setTimeout(gpsNet, 0); warmTiles([[t.origin_lat, t.origin_lng], [t.dest_lat, t.dest_lng]]);
-    h += `<div class="card"><div class="drv"><span class="av" aria-hidden="true">${avatarIn(p)}</span><div style="flex:1"><h3>${env ? (t.status === 'en_viaje' ? 'Entregando el pedido de ' : t.status === 'llego' ? 'Recogiendo el pedido de ' : 'Ve a recoger el pedido de ') : (t.status === 'en_viaje' ? 'Llevando a ' : t.status === 'llego' ? 'Esperando a ' : 'Ve a buscar a ')}${esc(p.full_name || 'pasajero')}</h3></div><span class="badge${env ? ' w' : ''}">${env ? 'Envío' : VEH[t.vehicle_type]}</span></div>${t.big_load ? '<p class="pickme">👥 Pedido grande: lleva a alguien que te ayude a cargarlo</p>' : ''}
-      ${t.origin_label ? `<p><b>${env ? 'Recoger en' : 'Referencia'}:</b> ${esc(t.origin_label)}</p>` : ''}${t.dest_label ? `<p><b>${env ? 'Entregar en' : 'Destino'}:</b> ${esc(t.dest_label)}</p>` : ''}
-      ${paxTxt(t) ? `<p><b>${paxTxt(t)}</b></p>` : ''}${refHTML(t)}${env ? pkgCard(t) : ''}${R ? R.tip(t) : ''}${t.notes ? `<p class="note"><b>Nota:</b> ${esc(t.notes)}</p>` : ''}
-      ${t.biz_pays ? '<p class="note"><b>🏪 No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>' : ''}<div class="sum"><div><span>${t.biz_pays ? 'Te lo paga el negocio al recoger' : 'Cobrar con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>🎟️ Cupón del cliente (lo pone MachiGo)</span><span>${fx(t.discount)}</span></div>` : ''}<div class="mut"><span>${+t.commission < 0 ? 'MachiGo te repone' : 'Comisión MachiGo'}</span><span>${fx(Math.abs(t.commission))}</span></div><div class="ok"><span>Ganas</span><span>${fx(t.total - t.commission)}</span></div></div>
-      ${t.status === 'llego' ? '' : NAV ? NAV.hero(navLbl(t), 'data-a="dnav"') : ''}
-      <div class="row wrap2">
-      ${t.status === 'llego' && dPassPhone(t) ? `<a class="btn3" href="tel:${esc(dPassPhone(t))}">📞 Llamar</a>` : ''}</div>
-      ${buys(t) ? buyCard(t, first(p.full_name)) : `<p class="mut small">🔒 El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat 💬. Si ya llegaste y no sale, te aparece el botón para llamar.</p>`}
-      ${t.status === 'en_viaje' ? '' : cdLeft(t) > 0 ? `<div class="cwarn" role="status"><b>⏱️ ${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar · <span class="cdn">${Math.ceil(cdLeft(t) / 1000)}</span> s</b><span>Tiene 30 segundos desde que pidió. Espera a que termine la cuenta antes de salir.</span><div class="cdbar" aria-hidden="true" style="margin-top:4px"><i style="width:${cdLeft(t) / CW * 100}%"></i></div></div>`
-        : `<p class="ok small">✅ ${env ? 'El cliente' : 'El pasajero'} ya no puede cancelar: el ${env ? 'envío' : 'viaje'} es tuyo.</p>`}
-      ${t.status === 'llego' && drvHonks().length ? honkCard(t) : ''}
-      ${t.status !== 'en_viaje' && paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? '🔈 Activar ruidos del pasajero' : '🔇 Silenciar ruidos del pasajero'}</button>` : ''}
-      <button type="button" class="btn" data-a="advance" data-v="${next[0]}">${next[1]}</button>
-      ${t.status !== 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir (liberar viaje)</button>' : ''}</div>`;
-    h += chatHTML(t, (p.full_name || '').split(' ')[0] || (env ? 'el cliente' : 'el pasajero'), true) + st0 + st1;
-  }
-  h += helpCard();
-  return h + '</div>';
 }
 
 // Pasajero: ruidos chistosos mientras espera (le suenan a él y al conductor). Límite en el servidor: 1 cada 30 s, 10 por viaje.
@@ -2755,6 +2708,25 @@ function honkCard(t) {
   const left = S.honkLeft;
   return `<div class="honks"><p><b>Avísale con un sonido</b> <span class="mut small">${left == null ? '' : left > 0 ? `· te quedan ${left}` : '· ya no quedan'}</span></p>
     <div class="hgrid">${drvHonks().map(s => `<button type="button" class="hbtn" data-a="honk" data-v="${s.id}" ${S.honkWait || left === 0 ? 'disabled' : ''}><span aria-hidden="true">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div></div>`;
+}
+
+// Siguiente paso del viaje. Al terminar, el panel muestra cuánto cobrar
+async function advance(v, b) {
+  if (!S.dTrip) return; b.disabled = true;
+  const { data, error } = await sb.rpc('advance_trip', { p_trip: S.dTrip.id, p_status: v });
+  if (error) { toastErr(error); b.disabled = false; return; }
+  if (data.status === 'completado') {
+    aviso('terminada');
+    const was = uniform(S.driver).earned;
+    CD.ended(data, S.dPass); S.dTrip = null; unsub('dtrip'); lastFit = ''; render(); // el cobro sale de una vez, aunque la señal sea lenta
+    const r = await sb.from('drivers').select('*').eq('id', uid()).maybeSingle(); if (r.data) S.driver = r.data;
+    if (!was && uniform(S.driver).earned) setTimeout(() => toast('¡Desbloqueaste el Uniforme oficial MachiGo!', 'ok'), 3400);
+    await loadBal();
+    if (!S.driver.online) { stopGps(); unsub('open'); S.open = []; setTimeout(() => toast('Llegaste al límite de comisiones por pagar. Paga a MachiGo para seguir recibiendo servicios.', 'err'), 3400); }
+    await loadEarn(); await loadOpen();
+  }
+  else S.dTrip = data;
+  lastFit = ''; render();
 }
 
 /* ================= Admin ================= */
@@ -3398,10 +3370,10 @@ function render() {
   else if (S.view === 'v') { showMap(false); setHint(''); panel.innerHTML = V ? V.html() : ''; }
   else if (S.view === 'g') { showMap(false); setHint(''); panel.innerHTML = G ? G.html() : ''; }
   else if (S.view === 't') { showMap(false); setHint(''); panel.innerHTML = T ? T.html() : ''; }
-  else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); panel.innerHTML = dHTML(); const rq = !S.dTrip && S.open.length > 0; if (on && mapwrap.classList.contains('rqm') !== rq) { mapwrap.classList.toggle('rqm', rq); map.invalidateSize(); } if (on) drawD(); }
+  else if (S.view === 'd') { const on = !!(S.driver && S.driver.status === 'aprobado'); showMap(on); setHint(''); if (on) { CD.paint(); vjSync(); drawD(); } else panel.innerHTML = dHTML(); }
   else if (aFix(), S.aTab === 'live') { showMap(true); setHint(''); panel.innerHTML = aHTML(); if (PN) PN.after(); drawLive(); }
   else { const pm = S.aTab === 'places'; showMap(pm); setHint(pm ? 'Toca el mapa donde está el lugar' : ''); panel.innerHTML = aHTML(); if (pm && map) { clearMarkers(['ap']); for (const p of S.aPlaces) setMarker('pl' + p.id, [p.lat, p.lng], 't', p.name); } if (PN) PN.after(); }
-  animate(); hideSplash(); if (NAV) NAV.sync(); mapwrap.classList.toggle('rqm', S.view === 'd' && !S.dTrip && S.open.length > 0); reqBar();
+  animate(); hideSplash(); if (CD.on()) CD.after(); if (NAV) NAV.sync(); reqBar();
 }
 function renderPanel() { if (S.view !== 'p') { render(); return; }
   const f = document.activeElement, id = f && panel.contains(f) && /^(INPUT|TEXTAREA)$/.test(f.tagName) ? f.id : '', at = id ? [f.selectionStart, f.selectionEnd] : 0, c = panel.querySelector('.vjs'), y = c ? c.scrollTop : 0, k = c && c.dataset.k;
@@ -3414,6 +3386,7 @@ function viewKey() {
   if (!S.session || S.recovery) return 'auth-' + S.authMode + S.recovery;
   if (S.view === 'h' || S.view === 'u') return S.view;
   if (vjOn()) return 'vj';
+  if (CD.on()) return 'cd';
   if (S.view === 'p') return 'p-' + (S.done ? 'done' : S.trip ? S.trip.status : 'form');
   if (S.view === 'v') return 'v-' + (V ? V.key() : '');
   if (S.view === 'g') return 'g-' + (G ? G.key() : '');
@@ -3705,10 +3678,9 @@ panel.addEventListener('click', async e => {
   else if (a === 'dreload') loadDriverView();
   else if (a === 'dshops') { if (dShops.err) { dShops.at = 0; dShops.list = null; } dShops.open = !dShops.open; paintDShops(); loadDShops(); }
   else if (a === 'dshall') { dShops.all = !dShops.all; paintDShops(); }
-  else if (a === 'dshnav') { const x = (dShops.list || []).find(q => q.id === +v); if (x && NAV) NAV.start(x); }
-  else if (a === 'dnav') { if (S.dTrip && NAV) NAV.start(tripNav(S.dTrip)); }
+  else if (a === 'dshnav') { const x = (dShops.list || []).find(q => q.id === +v); if (x && NAV) { CD.home(); NAV.start(x); render(); } }
   else if (a === 'dshgo') { if (V && V.route('n' + v)) goView('v'); }
-  else if (a === 'dshmap') { const x = (dShops.list || []).find(q => q.id === +v); if (x && map) { map.setView([x.lat, x.lng], 17, { animate: false }); drawBiz(true); bizPopup(x); $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
+  else if (a === 'dshmap') { const x = (dShops.list || []).find(q => q.id === +v); if (x && map) { CD.home(); render(); map.setView([x.lat, x.lng], 17, { animate: false }); drawBiz(true); bizPopup(x); } }
   else if (a === 'pickx') { pickClear(); toast('Listo: el viaje irá a cualquier conductor.'); renderPanel(); }
   else if (a === 'release') {
     b.disabled = true; const { error } = await sb.rpc('release_trip', { p_trip: +v });
@@ -3738,23 +3710,7 @@ panel.addEventListener('click', async e => {
     if (error) { toastErr(error); await loadOpen(); render(); return; }
     S.dTrip = data; lastFit = ''; await loadPass(); watchDTrip(); render();
   }
-  else if (a === 'advance') {
-    b.disabled = true;
-    const { data, error } = await sb.rpc('advance_trip', { p_trip: S.dTrip.id, p_status: v });
-    if (error) { toastErr(error); b.disabled = false; return; }
-    if (data.status === 'completado') {
-      aviso('terminada');
-      const was = uniform(S.driver).earned;
-      toast(`${isEnv(data) ? 'Entrega lista' : 'Viaje terminado'}. Cobra ${fx(data.total)}${data.purchase_amount ? ' + la compra' : ''}.`, 'ok'); S.dTrip = null; unsub('dtrip');
-      const r = await sb.from('drivers').select('*').eq('id', uid()).maybeSingle(); if (r.data) S.driver = r.data;
-      if (!was && uniform(S.driver).earned) setTimeout(() => toast('¡Desbloqueaste el Uniforme oficial MachiGo!', 'ok'), 3400);
-      await loadBal();
-      if (!S.driver.online) { stopGps(); unsub('open'); S.open = []; setTimeout(() => toast('Llegaste al límite de comisiones por pagar. Paga a MachiGo para seguir recibiendo servicios.', 'err'), 3400); }
-      await loadEarn(); await loadOpen();
-    }
-    else S.dTrip = data;
-    lastFit = ''; render();
-  }
+  else if (a === 'advance') await advance(v, b);
   else if (a === 'dcancel') {
     const { error } = await sb.rpc('cancel_trip', { p_trip: S.dTrip.id });
     if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
@@ -4226,7 +4182,10 @@ const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast
   pmFields, readPM, pmBox, zelleFields, readZelle, zelleOf, zelleBox, helpCard, tgUrl, TG, phoneFmt, phoneDigits, timeAgo, PAY, VEH, sfx, buzz, unsub, ch, goView, nav: paintNav, motoOk, NOMOTO, requote, autoLabel, reverseName, animate, avatarIn, copyBtn, give: giveAM, push: m => enablePush(m), gc: () => GC , streetLayer }) : null;
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'MachiGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
-const NAV = window.MGN ? window.MGN({ float: () => S.view === 'd' && S.dTrip && S.dTrip.status !== 'llego' ? 'Cómo llegar' : '', nav: () => { if (S.dTrip) NAV.start(tripNav(S.dTrip)); }, S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, step: () => { const b = panel.querySelector('[data-a=advance]'); return b ? b.textContent : ''; }, go: () => { const b = panel.querySelector('[data-a=advance]'); if (b) b.click(); }, wake: () => syncWake() }) : null;
+const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, wake: () => syncWake() }) : null;
+const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
+  nav: () => NAV, map: () => map, pg: () => PG, pax: k => paxInf[k], passPhone: dPassPhone, tg: tgUrl, shops: () => dShops.list || [], refit: () => { lastFit = ''; }, tip: t => R ? R.tip(t) : '', reto: () => R ? R.card('conductor') : '', icCard: () => IC ? IC.card() : '', storeCard: () => B ? B.driverCard() : '', shopsCard: () => { dShops.open = true; return dShopsCard(); },
+  chat: (t, n) => t ? chatHTML(t, n, true) : chatSync(null), muteBtn: () => paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? 'Activar ruidos del pasajero' : 'Silenciar ruidos del pasajero'}</button>` : '' });
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
 const PG = window.MGS ? window.MGS({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, renderPanel, goView, VEH, PAY, clock, enablePush, noteOk, nightPct, pickOn, cLock, remember: () => { rememberNote(S.origin, S.onote); rememberNote(S.dest, S.dnote); } }) : null;
 const X = window.MGX ? window.MGX({ S, sb, panel, esc, fx, bsf, toast, render, localSearch, estPrice, distKm, nightPct, nightTxt }) : null;

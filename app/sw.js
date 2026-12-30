@@ -1,12 +1,12 @@
 // Guarda los archivos de la app para que abra rápido aunque la señal sea mala.
 // Los datos (Supabase) siempre se piden a internet; el mapa se guarda para verse sin señal.
-const VERSION = 'machigo-v180';
+const VERSION = 'machigo-v181';
 // Mosaicos del mapa (calles y satélite): caché aparte que sobrevive a las actualizaciones de la app
 const TILES = 'machigo-tiles-v1', TILE_MAX = 2500, TILE_AGE = 7 * 864e5;
 const TILE_HOST = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|^tiles\.openfreemap\.org$/;
 // Fotos de tiendas y productos: cada teléfono las baja una sola vez (no se gasta Supabase ni datos de más)
 const FOTOS = 'machigo-fotos-v1', FOTO_MAX = 500;
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'visita.js', 'historias.js', 'pv/lista.js', 'portadas.js', 'vitrina.js', 'ingles-data.js', 'ingles.js', 'premios.js', 'terminal.js', 'reto.js', 'intercom.js', 'programar.js', 'reparto.js', 'ruta.js', 'giftcards.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'visita.js', 'historias.js', 'pv/lista.js', 'portadas.js', 'vitrina.js', 'ingles-data.js', 'ingles.js', 'premios.js', 'terminal.js', 'reto.js', 'intercom.js', 'programar.js', 'reparto.js', 'ruta.js', 'conducir.js', 'giftcards.js', 'config.js', 'places.js', 'calles.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/supabase.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png'];
 

@@ -28,17 +28,18 @@ const veh = o => carro() ? o.carro : o.moto;
 const hero = (t, a, cls) => `<button type="button" class="nv-hero ${cls || ''}" ${a}><span class="nv-sc" aria-hidden="true"><i class="nv-sun"></i><i class="nv-h1"></i><i class="nv-h2"></i><i class="nv-rd"></i><i class="nv-wind"></i><span class="nv-vh">${veh(SIDE)}</span><span class="nv-pin"><i></i>📍</span></span><span class="nv-ht"><span><b>${esc(t)}</b><small>Te guía con voz, calle por calle</small></span><i class="nv-arr" aria-hidden="true">${`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`}</i></span></button>`;
 // La pantalla se redibuja con cada actualización: así la animación sigue donde iba y no brinca
 const chip = (t, a) => `<button type="button" class="nv-chip" ${a}><span aria-hidden="true">${veh(SIDE)}</span>${esc(t)}</button>`;
-// En la carrera, el botón también va flotando sobre el mapa
-let fb = null;
-const float = () => {
-  const l = N.on ? '' : M.float(); if (!l) { if (fb) fb.remove(); fb = null; return; }
-  if (!fb) { fb = document.createElement('div'); fb.className = 'nv-fb'; box.append(fb); fb.addEventListener('click', () => M.nav()); }
-  const h = chip(l, ''); if (fb._h !== h) { fb._h = h; fb.innerHTML = h; }
-};
-const sync = () => { document.querySelectorAll('.nv-hero').forEach(h => h.style.setProperty('--t', `-${Date.now() % 6000}ms`)); float(); };
+const sync = () => { document.querySelectorAll('.nv-hero').forEach(h => h.style.setProperty('--t', `-${Date.now() % 6000}ms`)); if (N.on && N.follow && N.zoomed && low0 !== edge()[1]) center(false); };
+let low0 = 0;
+// Franja del mapa que queda a la vista: entre las indicaciones y la hoja de abajo
+function edge() {
+  const r = box.getBoundingClientRect(), t = top ? top.getBoundingClientRect().bottom - r.top : 0, vs = parseInt(document.body.style.getPropertyValue('--vs')) || 0;
+  return [t, Math.max(t + 70, r.height - Math.max(0, vs - (innerHeight - r.bottom))), r.height];
+}
+// Dónde va el centro del mapa para que el conductor se vea en esa franja, un poco abajo: así ve lo que viene
+function aim(ll, z) { const [t, b, h] = edge(), m = map(); low0 = b; return m.unproject(m.project(L.latLng(ll), z).add([0, h / 2 - (t + (b - t) * .64)]), z); }
 let intro = null, introEnd = 0;
 function splash() {
-  introEnd = 0; if (calm()) return;
+  introEnd = 0; if (N.x.re) return;
   const e = intro = document.createElement('div'); e.className = 'nv-in'; e.setAttribute('aria-hidden', 'true');
   e.innerHTML = `<i class="nv-ray"></i><div class="nv-inv">${veh(SIDE)}</div><i class="nv-ird"></i><b>${esc(N.x.intro || `Vamos a ${N.name}`)}</b>`;
   box.append(e); introEnd = Date.now() + 1350;
@@ -56,14 +57,14 @@ function glide(to, rest) {
   const a = shown || to, far = mts(a, to), put = p => { shown = p; if (me) me.setLatLng(p); };
   cancelAnimationFrame(raf);
   const line = f => { if (rest) for (const l of [lineB, lineC]) if (l) l.setLatLngs([f, ...rest]); };
-  if (far < .5 || far > 400 || calm() || document.hidden) { put(to); line(to); return; }
+  if (far < .5 || far > 400 || document.hidden) { put(to); line(to); return; }
   line(a); if (rest && lineB) for (const l of [lineB, lineC]) l.setLatLngs([a, to, ...rest]);
   const t0 = performance.now(), go = t => { const u = Math.min(1, (t - t0) / 850); put([a[0] + (to[0] - a[0]) * u, a[1] + (to[1] - a[1]) * u]); if (u < 1 && N.on) raf = requestAnimationFrame(go); else if (N.on) line(to); };
   raf = requestAnimationFrame(go);
 }
 // Flechitas corriendo por la ruta: solo unos segundos, para no gastar batería
 function flow(ms) {
-  if (calm() || !lineC) return;
+  if (!lineC) return;
   const p = lineC.getElement && lineC.getElement(); if (!p) return;
   p.classList.add('on'); clearTimeout(flowT); flowT = setTimeout(() => { if (lineC && lineC.getElement()) lineC.getElement().classList.remove('on'); }, ms);
 }
@@ -129,7 +130,7 @@ function mkStep(s, at) {
 }
 const svg = d => `<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const flip = d => `<g transform="translate(24 0) scale(-1 1)">${d}</g>`;
-const P = { up: '<path d="M12 21V4M5.5 10.5 12 4l6.5 6.5"/>', r: '<path d="M6 21v-8a4 4 0 0 1 4-4h9M14 4l5 5-5 5"/>', sr: '<path d="M8 21v-7l8-8M9.5 5H17v7.5"/>', xr: '<path d="M7 21V5l9 10M16.500 8v7.500H9"/>', u: '<path d="M7 21V10a5 5 0 0 1 10 0v7M13 13.500l4 4 4-4"/>', o: '<circle cx="12" cy="11" r="4.500"/><path d="M12 21v-5.500M15.500 8 20 4M16 4h4v4"/>', f: '<path d="M6 21V4M6 5h12l-3 4 3 4H6"/>' };
+const P = { up: '<path d="M12 21V4M5.5 10.5 12 4l6.5 6.5"/>', r: '<path d="M6 21v-8a4 4 0 0 1 4-4h9M14 4l5 5-5 5"/>', sr: '<path d="M8 21v-7l8-8M9.5 5H17v7.5"/>', xr: '<path d="M7 21V5l9 10M16.500 8v7.500H9"/>', u: '<path d="M7 21V10a5 5 0 0 1 10 0v7M13 13.500l4 4 4-4"/>', o: '<circle cx="12" cy="11" r="4.500"/><path d="M12 21v-5.500M15.500 8 20 4M16 4h4v4"/>', f: '<path d="M6 21V4M6 5h12l-3 4 3 4H6"/>', vol: '<path d="M4 10v4h4l5 4V6L8 10ZM16 9a4 4 0 0 1 0 6M18.5 6.500a8 8 0 0 1 0 11"/>', mut: '<path d="M4 10v4h4l5 4V6L8 10ZM17 10l4 4M21 10l-4 4"/>', map: '<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/>', ctr: '<path d="M12 3 19 20l-7-4-7 4Z"/>' };
 const ICO = { left: flip(P.r), right: P.r, 'slight left': flip(P.sr), 'slight right': P.sr, 'sharp left': flip(P.xr), 'sharp right': P.xr, straight: P.up, uturn: P.u, redoma: P.o, fin: P.f };
 const dTxt = m => m >= 950 ? kmf(m / 1000) : `${Math.max(10, Math.round(m / 10) * 10)} m`;
 const dSay = m => m >= 950 ? `${String((m / 1000).toFixed(1)).replace('.0', '').replace('.', ' coma ')} ${m < 1050 ? 'kilómetro' : 'kilómetros'}` : `${Math.max(10, Math.round(m / (m > 100 ? 50 : 10)) * (m > 100 ? 50 : 10))} metros`;
@@ -158,8 +159,8 @@ async function route(again) {
   setLine(r.geometry.coordinates.map(([x, y]) => [y, x]));
   const f = acc ? N.len / acc : 1; N.steps.forEach(s => { s.at *= f; });
   N.sec = r.duration * 1.15;
-  if (!again) { map().fitBounds(L.latLngBounds([S.me, ...N.pts]), { padding: [60, 130], maxZoom: 17, animate: false }); draw(); setTimeout(() => { if (N.on && N.id === id && N.follow) { if (calm()) center(true); else { map().flyTo(shown || S.me, 18, { duration: 1.5 }); setTimeout(() => { if (N.on && N.id === id) { N.zoomed = true; if (N.follow) center(false); } }, 1600); } } }, Math.max(0, introEnd - Date.now()) + 1900); } else flow(5000);
-  const n = N.steps[0]; say(`${again ? 'Nueva ruta. ' : `${N.x.intro || `Vamos a ${N.name}`}. `}${n ? `En ${dSay(n.at)}, ${low(n)}` : 'Sigue derecho'}.`, [again ? 'nueva' : 'v-' + kd(), ...(n && n.at <= 5500 ? [dKey(n.at), n.k] : ['derecho'])]);
+  if (!again) { map().fitBounds(L.latLngBounds([S.me, ...N.pts]), { paddingTopLeft: [50, edge()[0] + 54], paddingBottomRight: [50, edge()[2] - edge()[1] + 24], maxZoom: 17, animate: false }); draw(); setTimeout(() => { if (N.on && N.id === id && N.follow) { if (N.x.re) center(true); else { map().flyTo(aim(shown || S.me, 18), 18, { duration: 1.5 }); setTimeout(() => { if (N.on && N.id === id) { N.zoomed = true; if (N.follow) center(false); } }, 1600); } } }, Math.max(0, introEnd - Date.now()) + 1900); } else flow(5000);
+  const n = N.steps[0]; say(`${again ? 'Nueva ruta. ' : N.x.re ? '' : `${N.x.intro || `Vamos a ${N.name}`}. `}${n ? `En ${dSay(n.at)}, ${low(n)}` : 'Sigue derecho'}.`, [again ? 'nueva' : N.x.re ? '' : 'v-' + kd(), ...(n && n.at <= 5500 ? [dKey(n.at), n.k] : ['derecho'])]);
   if (n && n.at < 260) N.said[n.at + 'a'] = 1;
   tick();
 }
@@ -177,7 +178,7 @@ function setLine(pts) {
 }
 // La ruta se va pintando desde el conductor hasta el destino
 function draw() {
-  const p = lineB && lineB.getElement && lineB.getElement(); if (!p || calm()) return;
+  const p = lineB && lineB.getElement && lineB.getElement(); if (!p) return;
   const l = p.getTotalLength(), w = Math.max(0, introEnd - Date.now());
   p.style.strokeDasharray = `${l} ${l}`; p.style.strokeDashoffset = l; p.getBoundingClientRect();
   p.style.transition = `stroke-dashoffset 1.3s ease-in-out ${w}ms`; p.style.strokeDashoffset = '0';
@@ -216,7 +217,7 @@ function tick(acc) {
   goal = show; glide(show, rest);
   ang += ((N.brg - ang) % 360 + 540) % 360 - 180; const el = me.getElement(), a = el && el.querySelector('.nv-top3'); if (a) a.style.transform = `rotate(${ang}deg)`;
   const left = N.len - N.d;
-  if (!N.done && (real < 35 || (N.pts.length > 1 && !N.err && left < 20 && real < 120))) { N.done = true; confetti(); const fe = flag && flag.getElement(); if (fe) fe.firstChild.classList.add('ok'); say(`${N.x.fin || `Llegaste a ${N.name}`}.`, ['f-' + kd()]); try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* sin vibración */ } }
+  if (!N.done && (real < 35 || (N.pts.length > 1 && !N.err && left < 20 && real < 120))) { N.done = true; document.body.classList.add('nvfin'); confetti(); const fe = flag && flag.getElement(); if (fe) fe.firstChild.classList.add('ok'); say(`${N.x.fin || `Llegaste a ${N.name}`}.`, ['f-' + kd()]); try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* sin vibración */ } }
   if (!N.done) {
     const n = next();
     if (n && !N.err) {
@@ -231,13 +232,13 @@ function tick(acc) {
 const next = () => N.steps.find(s => s.at > N.d + 6);
 function center(z) {
   if (!S.me || !map()) return;
-  N.zoomed = true; map().setView(goal || S.me, z ? 18 : map().getZoom(), { animate: true, pan: { duration: .85, easeLinearity: 1 } });
+  N.zoomed = true; const w = z ? 18 : map().getZoom(); map().setView(aim(goal || S.me, w), w, { animate: true, pan: { duration: .85, easeLinearity: 1 } });
 }
 
 /* ---------- Pantalla ---------- */
 function paint() {
   if (!N.on || !top) return;
-  const n = next(), left = Math.max(0, N.len - N.d), sec = N.len ? N.sec * left / N.len : 0, q = (S.open || []).length;
+  const n = next(), left = Math.max(0, N.len - N.d), sec = N.len ? N.sec * left / N.len : 0;
   let ic = 'straight', h, t;
   if (N.done) { ic = 'fin'; h = '¡Llegaste!'; t = N.x.fin || N.name; }
   else if (!S.me) { h = N.gps || 'Buscando tu ubicación…'; t = N.gps ? 'Activa el GPS y vuelve a intentarlo' : 'Un momento'; }
@@ -247,30 +248,24 @@ function paint() {
   else { ic = left < 150 ? 'fin' : 'straight'; h = dTxt(left); t = `Sigue derecho hasta ${N.x.a ? 'llegar ' + N.x.a : N.name}`; }
   if (top._k !== ic + t) { // instrucción nueva: entra con movimiento
     top._k = ic + t; top._h = h;
-    top.innerHTML = `<span class="nv-ic d-${ic.replace(' ', '-')}">${svg(ICO[ic] || P.up)}</span><div class="nv-tx"><b>${esc(h)}</b><span>${esc(t)}</span></div><i class="nv-bar"></i>`;
+    top.innerHTML = `<span class="nv-ic d-${ic.replace(' ', '-')}">${svg(ICO[ic] || P.up)}</span><div class="nv-tx"><b>${esc(h)}</b><span>${esc(t)}</span></div><button type="button" class="nv-vo" data-nv="v"></button><p class="nv-nx"><span></span><span></span></p><i class="nv-bar"></i>`;
     top.classList.toggle('fin', N.done);
   } else if (top._h !== h) { top._h = h; top.querySelector('b').textContent = h; }
   const live = n && !N.done && !N.err && S.me, m = live ? n.at - N.d : 0, pv = live ? Math.max(0, ...N.steps.filter(x => x.at < n.at).map(x => x.at)) : 0;
   top.classList.toggle('nv-cerca', !!live && m <= 60);
   top.querySelector('.nv-bar').style.transform = `scaleX(${live ? Math.max(.02, Math.min(1, 1 - m / Math.max(1, n.at - pv))).toFixed(3) : N.done ? 1 : 0})`;
   mark(live ? n : null);
-  const pr = N.done ? 1 : N.len ? Math.min(1, N.d / N.len) : 0; bot.firstChild.style.setProperty('--p', pr.toFixed(3)); bot.firstChild.classList.toggle('go', !!N.len && !N.done);
-  const go = N.pts.length > 1 && !N.err && !N.done && S.me, eta = new Date(Date.now() + sec * 1000).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' });
-  let b = `${q && !N.x.trip ? `<button type="button" class="nv-req" data-nv="x">🔔 ${q === 1 ? 'Hay 1 solicitud esperando' : `Hay ${q} solicitudes esperando`} · Ver</button>` : ''}
-    <div class="nv-b"><div class="nv-e"><b>${go ? minTxt(sec) : N.done ? '🏁 Listo' : '—'}</b><small>${go ? `${dTxt(left)} · llegas ${eta}` : esc(N.name)}</small></div>
-    <button type="button" class="nv-r" data-nv="v" aria-label="${mute() ? 'Activar la voz' : 'Silenciar la voz'}" aria-pressed="${!mute()}">${mute() ? '🔇' : '🔊'}</button>
-    ${N.follow ? '' : '<button type="button" class="nv-r" data-nv="c" aria-label="Centrar en mí">🎯</button>'}
-    <button type="button" class="nv-x" data-nv="x">${N.done ? (N.x.trip ? 'Cerrar' : 'Terminar') : 'Salir'}</button></div>`;
-  const st = N.x.trip && (N.done || (go && left < 150)) ? M.step() : '';
-  if (st) b = `<button type="button" class="nv-go" data-nv="s">${esc(st)}</button>` + b;
-  if (bot._h !== b) { bot._h = b; bot.lastChild.innerHTML = b; }
+  const go = N.pts.length > 1 && !N.err && !N.done && S.me, eta = new Date(Date.now() + sec * 1000).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' }), nn = live ? N.steps.find(x => x.at > n.at) : null;
+  const nx = top.querySelectorAll('.nv-nx span'), T1 = go ? n ? nn ? 'Luego: ' + nn.tx.charAt(0).toLowerCase() + nn.tx.slice(1) : 'Luego llegas' : 'Ya casi llegas' : N.done ? '' : N.name, T2 = go ? `${dTxt(left)} · llegas ${eta}` : '';
+  if (nx[0].textContent !== T1) nx[0].textContent = T1; if (nx[1].textContent !== T2) nx[1].textContent = T2; nx[0].parentNode.hidden = !T1 && !T2;
+  const v = top.querySelector('.nv-vo'), m0 = mute(); if (v._m !== m0) { v._m = m0; v.setAttribute('aria-pressed', !m0); v.setAttribute('aria-label', m0 ? 'Activar la voz' : 'Silenciar la voz'); v.innerHTML = svg(m0 ? P.mut : P.vol); }
+  const f = N.follow ? 'w' : 'c'; if (bot._h !== f) { bot._h = f; bot.innerHTML = `<button type="button" data-nv="${f}" aria-label="${N.follow ? 'Ver toda la ruta' : 'Seguir mi vehículo'}">${svg(N.follow ? P.map : P.ctr)}</button>`; }
 }
 const onDrag = () => { if (N.on && N.follow) { N.follow = false; paint(); } };
 box.addEventListener('click', e => {
   const b = e.target.closest('[data-nv]'); if (!b) return;
   const v = b.dataset.nv;
-  if (v === 'x') stop();
-  else if (v === 's') { b.disabled = true; M.go(); setTimeout(() => { if (bot) bot._h = ''; paint(); }, 2500); }
+  if (v === 'w') { N.follow = false; if (N.pts.length && S.me) { const [t, b1, h] = edge(); map().fitBounds(L.latLngBounds([S.me, ...N.pts]), { paddingTopLeft: [50, t + 54], paddingBottomRight: [50, h - b1 + 24], maxZoom: 17 }); } paint(); }
   else if (v === 'c') { N.follow = true; center(true); paint(); }
   else if (v === 'v') { try { localStorage.setItem(LSV, mute() ? '1' : '0'); } catch (e2) { /* sin cambio */ } if (mute()) hush(); else say('Voz activada.', ['activada']); paint(); }
 });
@@ -279,13 +274,13 @@ function start(x) {
   if (!map()) return;
   Object.assign(N, { on: true, id: N.id + 1, to: [x.lat, x.lng], x, name: x.name, steps: [], pts: [], cum: [], len: 0, sec: 0, d: 0, follow: true, zoomed: false, busy: false, off: 0, at: 0, said: {}, done: false, err: false, brg: 0, gps: '' });
   shown = goal = null; ang = 0; turnK = '';
-  say('Buscando la mejor ruta.', ['buscando']); // el toque del botón habilita la voz en iPhone
-  map().closePopup(); M.clear(); box.classList.add('nav'); document.body.classList.add('navon');
-  top = document.createElement('div'); top.className = 'nv-top'; top.setAttribute('role', 'status'); bot = document.createElement('div'); bot.className = 'nv-bot'; bot.innerHTML = `<div class="nv-tr" aria-hidden="true"><i></i><span>${veh(SIDE)}</span><em>${x.ico || '🏪'}</em></div><div></div>`; box.append(top, bot);
+  if (!x.re) say('Buscando la mejor ruta.', ['buscando']);
+  map().closePopup(); M.clear(); box.classList.add('nvon');
+  top = document.createElement('div'); top.className = 'nv-top'; top.setAttribute('role', 'status'); bot = document.createElement('div'); bot.className = 'nv-sd'; box.append(top, bot);
   layer = L.layerGroup().addTo(map());
   flag = L.marker(N.to, { keyboard: false, interactive: false, zIndexOffset: 700, icon: L.divIcon({ className: '', iconSize: [52, 52], iconAnchor: [26, 58], html: `<div class="nv-fl"><i></i><i></i><span class="${x.img ? 'ph' : ''}">${x.img ? `<img src="${esc(x.img)}" alt="">` : `<em>${x.ico || '🏪'}</em>`}</span><b>${esc(x.name)}</b></div>` }) }).addTo(map());
-  map().on('dragstart', onDrag); setTimeout(() => { if (N.on) { map().invalidateSize(); if (!S.me) map().setView(N.to, 16); } }, 60);
-  float(); splash(); M.wake(); paint(); if (S.me) route();
+  map().on('dragstart', onDrag); setTimeout(() => { if (N.on) { if (!S.me) map().setView(aim(N.to, 16), 16, { animate: false }); } }, 60);
+  splash(); M.wake(); paint(); if (S.me) route();
   // El GPS del navegador solo mueve el mapa del conductor: si está desconectado, no se comparte su ubicación
   if (navigator.geolocation) N.watch = navigator.geolocation.watchPosition(p => {
     if (!N.on) return; const c = p.coords;
@@ -303,9 +298,10 @@ function stop(quiet) {
   const m = map(); if (m) { m.off('dragstart', onDrag); for (const x of [layer, me, flag, turnM]) if (x) m.removeLayer(x); }
   layer = me = flag = lineA = lineB = lineC = turnM = shown = goal = null; if (top) top.remove(); if (bot) bot.remove(); top = bot = null;
   if (m) M.clear();
-  box.classList.remove('nav'); document.body.classList.remove('navon');
-  setTimeout(() => { if (m && !box.hidden) m.invalidateSize(); }, 60);
+  box.classList.remove('nvon'); document.body.classList.remove('nvfin');
   M.wake(); if (!quiet) M.render();
 }
-return { start, stop, hush, paint, hero, chip, sync, on: () => N.on, trip: () => N.x.trip || null, at: x => N.on && N.to[0] === x.lat && N.to[1] === x.lng };
+// Dentro de un toque: deja lista la voz (el iPhone no permite encenderla después)
+function unlock() { if (mute()) return; try { const AC = window.AudioContext || window.webkitAudioContext; if (!ac && AC) ac = new AC(); if (ac && ac.state !== 'running') ac.resume().catch(() => {}); grab(); } catch (e) { /* habla el teléfono */ } }
+return { start, stop, hush, unlock, paint, name: () => N.name, hero, chip, sync, on: () => N.on, trip: () => N.x.trip || null, at: x => N.on && N.to[0] === x.lat && N.to[1] === x.lng };
 };
