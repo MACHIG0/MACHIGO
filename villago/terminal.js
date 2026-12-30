@@ -323,5 +323,5 @@ panel.addEventListener('submit', async e => {
   });
 });
 
-return { hasDeps: () => !soon() && !!((t.d && t.d.deps) || []).length, load, enter, html, key, route, ADMIN_TABS, loadAdmin, adminHTML, peek: () => t.d };
+return { homeDeps: () => '', pick: () => {}, hasDeps: () => !soon() && !!((t.d && t.d.deps) || []).length, load, enter, html, key, route, ADMIN_TABS, loadAdmin, adminHTML, peek: () => t.d };
 };

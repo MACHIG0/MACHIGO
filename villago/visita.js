@@ -61,7 +61,7 @@ const bar = () => `<div class="gx-bar"><button type="button" class="btn3" data-g
 const T = () => g.d && g.d.tar;
 const outOf = () => { const e = g.est, z = T().set.moto_zones || []; return !!(e && e.o && e.d && !(inVilla(e.o.ll, z) && inVilla(e.d.ll, z))); };
 const cent = x => x == null ? null : Math.round(x * 100 + 1e-6) / 100; // igual que el servidor
-const price = (v, km, svc, out) => cent(estPrice(v, km, !!out, T().fares, T().set));
+const price = (v, km, svc, out) => cent(estPrice(v, km, svc, T().fares, T().set, !!out));
 const envNow = () => fx(price('moto', 1, 'envio')), envTxt = () => 'Desde ' + envNow();
 const SUG = ['Terminal', 'Hospital', 'Plaza', 'Estadio', 'Aeropuerto'];
 const sug = () => SUG.map(q => localSearch(q)[0]).filter((p, i, L) => p && L.findIndex(x => x && x.n === p.n) === i);

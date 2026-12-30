@@ -133,7 +133,7 @@ function html() {
   if (S.dTrip) { c.pg = ''; c.end = c.fin = null; }
   const Q = S.driver.online && !S.dTrip ? open() : [], [k, h] = S.dTrip ? trip(S.dTrip) : c.end ? charge() : Q.length ? request(Q) : idle();
   if (!S.dTrip) M.chat(null);
-  const o = `<div class="vj-top cd-top">${hud(k)}</div>${k === 'xoff' ? `<div class="cd-rd" aria-hidden="true"><div>${ART}</div></div>` : ''}<div class="vj-bt"><div class="pad vjs cd-s${k.startsWith('xrq') ? ' cdr' : ''}${k === key ? '' : ' in'}" data-k="${k}"><div class="vj-c">${h}</div></div></div>${page()}${done()}`;
+  const o = `<div class="vj-top cd-top">${hud(k)}</div>${k === 'xoff' ? `<div class="cd-rd" aria-hidden="true"><div>${ART}</div></div>` : ''}<div class="vj-bt">${k === 'xon' ? M.fab() : ''}<div class="pad vjs cd-s${k.startsWith('xrq') ? ' cdr' : ''}${k === key ? '' : ' in'}" data-k="${k}"><div class="vj-c">${h}</div></div></div>${page()}${done()}`;
   return o;
 }
 // Repintar sin perder el sitio, sin cortar el gesto de deslizar y sin reiniciar animaciones si nada cambió

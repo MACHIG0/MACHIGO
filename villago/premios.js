@@ -46,6 +46,10 @@ const enReady = () => !!(g.en && !g.en.done_today);
 /* ---------- Barra en la pantalla del pasajero ---------- */
 function bar() {
   const r = g.rw; if (!r) return '';
+  if (S.view === 'h') { // en Inicio: cuánto falta para el próximo premio
+    const L = (r.rewards || []).slice().sort((x, y) => x.cost - y.cost), nx = L.find(x => x.cost > r.points), can = L.some(x => x.cost <= r.points), d = r.streak ? `Llevas ${r.streak} día${r.streak === 1 ? '' : 's'} seguido${r.streak === 1 ? '' : 's'}.` : 'Entra cada día y suma.';
+    return `<button type="button" class="hpt" data-a="mggo"><span class="g" style="--p:${nx ? Math.max(4, Math.round(r.points / nx.cost * 100)) : 100}%"><i>${pts(r.points)}</i></span><span><b>${enReady() ? 'Tu lección de inglés está lista' : can ? 'Ya puedes canjear un premio' : nx ? `Te faltan ${pts(nx.cost - r.points)} VillaPuntos` : 'Tus VillaPuntos'}</b><small>${enReady() ? 'Gana puntos en un minuto. ' + d : can || !nx ? d : 'para ' + esc(nx.title) + '. ' + d}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+  }
   return `<button type="button" class="rwbar${enReady() ? ' hot' : ''}" data-a="mggo" aria-label="Premios VillaGo: ${r.points} puntos, racha de ${r.streak} días${enReady() ? ', tu lección de inglés de hoy está lista' : ''}">
     <span class="rwi${r.streak_active ? ' fire' : ''}">🔥 <b>${r.streak}</b></span><span class="rwi">⭐ <b>${pts(r.points)}</b> pts</span>
     <span class="rwgo">${enReady() ? '🇺🇸 ¡Lección lista!' : 'Premios'} <span aria-hidden="true">›</span></span></button>`;
@@ -220,6 +224,7 @@ function promo(force) {
     if (a === 'url' && s.promo_url) window.open(s.promo_url, '_blank', 'noopener');
     else if (a === 'ruleta' || a === 'puntos') { M.goView('g'); if (a === 'puntos') setTimeout(() => { const p = $('#gpts'); if (p) p.scrollIntoView({ block: 'start' }); }, 400); }
     else if (a === 'vitrina') M.goView('v');
+    else if (a === 'giftcards') { M.goView('v'); setTimeout(() => { const g = document.querySelector('[data-a=vtab][data-v=gc]'); if (g) g.click(); }, 350); }
     else if (a === 'pasajero') M.goView('p');
   });
   document.addEventListener('keydown', key);
@@ -323,7 +328,7 @@ function adminHTML(tab) {
         <label>Título<input name="promo_title" maxlength="60" required value="${esc(s.promo_title)}"></label>
         <label>Texto<textarea name="promo_text" maxlength="300" rows="4">${esc(s.promo_text)}</textarea></label>
         <div class="grid2"><label>Texto del botón<input name="promo_cta" maxlength="30" required value="${esc(s.promo_cta)}"></label>
-        <label>El botón lleva a<select name="promo_action">${opt({ ruleta: '🎡 La ruleta', puntos: '⭐ VillaPuntos', vitrina: '🛍️ La Vitrina', pasajero: '🛵 Pedir viaje', url: '🔗 Un enlace', cerrar: 'Solo cerrar' }, s.promo_action)}</select></label>
+        <label>El botón lleva a<select name="promo_action">${opt({ ruleta: '🎡 La ruleta', puntos: '⭐ VillaPuntos', vitrina: '🛍️ La Vitrina', giftcards: '🎁 Gift Cards', pasajero: '🛵 Pedir viaje', url: '🔗 Un enlace', cerrar: 'Solo cerrar' }, s.promo_action)}</select></label>
         <label>Enlace (si elegiste “Un enlace”)<input name="promo_url" type="url" maxlength="300" value="${esc(s.promo_url)}" placeholder="https://…"></label>
         <label>¿Cada cuánto se muestra?<select name="promo_freq">${opt({ daily: 'Una vez al día', once: 'Una sola vez' }, s.promo_freq)}</select></label></div>
         <button class="btn">Guardar anuncio</button></form>

@@ -1,9 +1,9 @@
 // VillaGo · Inglés diario: 6 unidades × 5 lecciones. Cada lección: tema, emoji, 4 palabras [inglés, español, cómo suena, emoji],
 // 2 frases [inglés, español] y 1 ejercicio de gramática [frase con ___, respuesta, opciones, pista].
 window.MG_EN_UNITS = [
-  { t: 'Lo básico', e: '🌱', c: '#10B981' },
+  { t: 'Lo básico', e: '🌱', c: '#3B82F6' },
   { t: 'En la calle', e: '🛵', c: '#3B82F6' },
-  { t: 'Comer y comprar', e: '🛍️', c: '#F59E0B' },
+  { t: 'Comer y comprar', e: '🛍️', c: '#F0700F' },
   { t: 'Mi día', e: '⏰', c: '#EC4899' },
   { t: 'Mi gente y mi casa', e: '🏠', c: '#8B5CF6' },
   { t: 'Habla como un pro', e: '🏆', c: '#EF4444' }
@@ -15,7 +15,7 @@ window.MG_EN = [
   { t: 'Cortesía', e: '🙏', w: [['please', 'por favor', 'plíis', '🙏'], ['thank you', 'gracias', 'zénk iú', '😊'], ['sorry', 'perdón', 'sóri', '😔'], ['you are welcome', 'de nada', 'iú ar uélcom', '🤝']],
     s: [['Thank you very much', 'Muchas gracias'], ['Sorry, I am late', 'Perdón, llegué tarde']], f: ['Water, ___', 'please', ['please', 'sorry', 'hello'], 'Para pedir algo con educación'] },
   { t: 'Presentarte', e: '🙂', w: [['name', 'nombre', 'néim', '🏷️'], ['I am', 'yo soy', 'ái am', '🙋'], ['friend', 'amigo', 'frénd', '🫂'], ['nice to meet you', 'mucho gusto', 'náis tu mít iú', '🤝']],
-    s: [['My name is Carlos', 'Mi nombre es Carlos'], ['I am from Zulia', 'Soy del Zulia']], f: ['I ___ Carlos', 'am', ['am', 'is', 'are'], 'Con «I» siempre va «am»'] },
+    s: [['My name is Carlos', 'Mi nombre es Carlos'], ['I am from Villa del Rosario', 'Soy de Villa del Rosario']], f: ['I ___ Carlos', 'am', ['am', 'is', 'are'], 'Con «I» siempre va «am»'] },
   { t: 'Números 1 al 5', e: '🔢', w: [['one', 'uno', 'uán', '1️⃣'], ['two', 'dos', 'tú', '2️⃣'], ['three', 'tres', 'zrí', '3️⃣'], ['five', 'cinco', 'fáiv', '5️⃣']],
     s: [['I have two brothers', 'Tengo dos hermanos'], ['Three coffees, please', 'Tres cafés, por favor']], f: ['I have ___ dogs', 'two', ['two', 'too', 'to'], '2 se escribe…'] },
   { t: 'Números 6 al 10', e: '🔟', w: [['six', 'seis', 'síks', '6️⃣'], ['seven', 'siete', 'séven', '7️⃣'], ['eight', 'ocho', 'éit', '8️⃣'], ['ten', 'diez', 'tén', '🔟']],
@@ -33,7 +33,7 @@ window.MG_EN = [
     s: [['Speak slowly, please', 'Habla despacio, por favor'], ['Can you say it again?', '¿Puedes decirlo otra vez?']], f: ['I do ___ understand', 'not', ['not', 'no', 'none'], 'Para negar con «do»'] },
   // Unidad 3 · Comer y comprar
   { t: 'Comida', e: '🍽️', w: [['food', 'comida', 'fúud', '🍽️'], ['bread', 'pan', 'bréd', '🍞'], ['cheese', 'queso', 'chíis', '🧀'], ['chicken', 'pollo', 'chíken', '🍗']],
-    s: [['I want chicken and bread', 'Quiero pollo y pan'], ['The cheese from Zulia is the best', 'El queso del Zulia es el mejor']], f: ['I ___ chicken', 'want', ['want', 'wants', 'wanting'], 'Con «I» el verbo va sin «s»'] },
+    s: [['I want chicken and bread', 'Quiero pollo y pan'], ['The cheese from Villa del Rosario is the best', 'El queso de Villa del Rosario es el mejor']], f: ['I ___ chicken', 'want', ['want', 'wants', 'wanting'], 'Con «I» el verbo va sin «s»'] },
   { t: 'Bebidas', e: '🥤', w: [['water', 'agua', 'uóter', '💧'], ['coffee', 'café', 'cófi', '☕'], ['milk', 'leche', 'mílk', '🥛'], ['juice', 'jugo', 'yús', '🧃']],
     s: [['A coffee with milk, please', 'Un café con leche, por favor'], ['She drinks orange juice', 'Ella toma jugo de naranja']], f: ['She ___ coffee every day', 'drinks', ['drinks', 'drink', 'drinking'], 'Con «she» el verbo lleva «s»'] },
   { t: 'De compras', e: '🛍️', w: [['store', 'tienda', 'stór', '🏪'], ['price', 'precio', 'práis', '🏷️'], ['cheap', 'barato', 'chíip', '👍'], ['expensive', 'caro', 'ekspénsiv', '💸']],
@@ -48,7 +48,7 @@ window.MG_EN = [
   { t: 'Días de la semana', e: '🗓️', w: [['Monday', 'lunes', 'mándei', '1️⃣'], ['Friday', 'viernes', 'fráidei', '5️⃣'], ['Saturday', 'sábado', 'sáturdei', '🎉'], ['Sunday', 'domingo', 'sándei', '☀️']],
     s: [['I work on Monday', 'Trabajo el lunes'], ['We go to church on Sunday', 'Vamos a la iglesia el domingo']], f: ['I work ___ Monday', 'on', ['on', 'in', 'at'], 'Con los días se usa…'] },
   { t: 'El clima', e: '🌦️', w: [['hot', 'caliente', 'jót', '🥵'], ['rain', 'lluvia', 'réin', '🌧️'], ['sun', 'sol', 'sán', '☀️'], ['cold', 'frío', 'cóuld', '🥶']],
-    s: [['It is very hot today', 'Hace mucho calor hoy'], ['It is raining in Zulia', 'Está lloviendo en el Zulia']], f: ['It is ___ today', 'raining', ['raining', 'rain', 'rains'], 'Está pasando ahora → -ing'] },
+    s: [['It is very hot today', 'Hace mucho calor hoy'], ['It is raining in Villa del Rosario', 'Está lloviendo en Villa del Rosario']], f: ['It is ___ today', 'raining', ['raining', 'rain', 'rains'], 'Está pasando ahora → -ing'] },
   { t: 'Verbos de acción', e: '🏃', w: [['go', 'ir', 'góu', '🏃'], ['come', 'venir', 'cám', '👉'], ['eat', 'comer', 'íit', '😋'], ['sleep', 'dormir', 'slíip', '😴']],
     s: [['Come here, please', 'Ven aquí, por favor'], ['I go to work every day', 'Voy al trabajo todos los días']], f: ['He ___ to work every day', 'goes', ['goes', 'go', 'going'], 'Con «he» → «goes»'] },
   { t: 'Trabajo', e: '💼', w: [['work', 'trabajo', 'uérk', '💼'], ['boss', 'jefe', 'bós', '🧑‍💼'], ['early', 'temprano', 'érli', '🌅'], ['late', 'tarde', 'léit', '⌛']],

@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   if (body.event === 'drv_activity') {
     if (!body.user || !body.title) return json({ error: 'datos' }, 400);
     const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', body.user);
-    return json(await send(subs ?? [], { title: String(body.title).slice(0, 120), body: String(body.body ?? '').slice(0, 300), tag: String(body.tag ?? 'act'), url: ['./?v=a', './?v=g', './?v=biz', './?v=t'].includes(body.url) ? body.url : './?v=d', kind: 'status' }, 43200));
+    return json(await send(subs ?? [], { title: String(body.title).slice(0, 120), body: String(body.body ?? '').slice(0, 300), tag: String(body.tag ?? 'act'), url: ['./?v=a', './?v=g', './?v=p', './?v=biz', './?v=t', './?v=am'].includes(body.url) ? body.url : './?v=d', kind: 'status' }, Math.min(43200, Math.max(60, Number(body.ttl) || 43200))));
   }
 
   // Pedidos de la Vitrina
@@ -142,11 +142,12 @@ Deno.serve(async (req) => {
   // Nadie ha tomado el viaje en 3 minutos: aviso al equipo (admin y ayudantes) y al pasajero
   if (body.event === 'stuck') {
     if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
+    const tz = t.zone ?? 'mq';
     const [{ data: team }, { data: on }] = await Promise.all([
       db.from('profiles').select('id').or('role.eq.admin,staff.eq.true'),
-      db.from('drivers').select('id').eq('status', 'aprobado').eq('online', true).eq('vehicle_type', t.vehicle_type)
+      db.from('drivers').select('id, zone').eq('status', 'aprobado').eq('online', true).eq('vehicle_type', t.vehicle_type)
     ]);
-    const nOn = (on ?? []).length;
+    const nOn = (on ?? []).filter(d => (d.zone ?? 'mq') === tz).length;
     const tIds = (team ?? []).map(x => x.id).filter(id => id !== t.passenger_id);
     const [{ data: ts }, { data: ps }] = await Promise.all([
       db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', tIds.length ? tIds : ['00000000-0000-0000-0000-000000000000']),
@@ -167,12 +168,14 @@ Deno.serve(async (req) => {
 
   if (body.event === 'new_trip') {
     if (t.status !== 'buscando') return json({ ok: true, skipped: 'estado' });
+    // Si el pasajero eligió a un conductor (QR o lista de cercanos), solo se le avisa a él (aunque esté desconectado)
+    const q = db.from('drivers').select('id, zone').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
     // Claxon (cada minuto mientras sigue esperando): a todos los conductores libres; de noche (10 pm a 6 am) solo a los conectados
     const hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Caracas', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
-    const q = db.from('drivers').select('id').eq('status', 'aprobado').eq('vehicle_type', t.vehicle_type).neq('id', t.passenger_id);
-    // Si el pasajero eligió a un conductor por su QR, solo se le avisa a él (aunque esté desconectado)
-    const { data: drivers } = await (t.requested_driver ? q.eq('id', t.requested_driver) : body.again && hr >= 6 && hr < 22 ? q : q.eq('online', true));
-    let ids = (drivers ?? []).map(d => d.id);
+    const all = body.again && !t.requested_driver && hr >= 6 && hr < 22;
+    const { data: drivers } = await (t.requested_driver ? q.eq('id', t.requested_driver) : all ? q : q.eq('online', true));
+    const tz = t.zone ?? 'mq';
+    let ids = (drivers ?? []).filter(d => t.requested_driver || (d.zone ?? 'mq') === tz).map(d => d.id);
     if (body.again && ids.length) {
       const { data: busy } = await db.from('trips').select('driver_id').in('status', ['aceptado', 'llego', 'en_viaje']).in('driver_id', ids);
       const b = new Set((busy ?? []).map(x => x.driver_id)); ids = ids.filter(id => !b.has(id));
@@ -184,13 +187,13 @@ Deno.serve(async (req) => {
       const mins = Math.max(1, Math.round((Date.now() - new Date(t.created_at).getTime()) / 60000));
       return json(await send(subs ?? [], {
         title: env ? '📯 ¡Un envío sigue esperando conductor!' : '📯 ¡Un pasajero sigue esperando!',
-        body: `Lleva ${mins} min esperando · ${VEH[t.vehicle_type]} · ${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+        body: `${t.big_load ? '👥 Pedido grande: lleva a alguien que te ayude · ' : ''}Lleva ${mins} min esperando · ${VEH[t.vehicle_type]} · ${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
         tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip', horn: true
       }, 60));
     }
     return json(await send(subs ?? [], {
-      title: t.requested_driver ? '🎯 Un pasajero te eligió por tu QR' : env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
-      body: `${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
+      title: t.requested_driver ? (t.requested_until ? '🎯 Un pasajero te eligió: acepta en 1 minuto' : '🎯 Un pasajero te eligió por tu QR') : env ? `Nuevo envío en ${VEH[t.vehicle_type]}: ${KIND[t.pkg_kind] ?? 'pedido'}` : `Nuevo viaje en ${VEH[t.vehicle_type]}`,
+      body: `${t.big_load ? '👥 Pedido grande: lleva a alguien que te ayude a cargarlo · ' : ''}${km(t.distance_km)} · Ganas ${money(gain)}${t.origin_label ? ' · ' + t.origin_label : ''}`,
       tag: 'trip-' + t.id, url: './?v=d', kind: 'new_trip'
     }));
   }

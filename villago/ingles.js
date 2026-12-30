@@ -1,4 +1,4 @@
-// VillaGo · Inglés diario (juego): camino de niveles, vidas, combos, liga semanal, mascota «Villi» y animaciones.
+// VillaGo · Inglés diario (juego): camino de niveles, vidas, combos, liga semanal, mascota «Machi» y animaciones.
 // Las lecciones están en ingles-data.js. El servidor solo guarda el avance y da puntos/XP (english_me, english_done, english_league).
 window.MGI = function (M) {
 'use strict';
@@ -56,17 +56,17 @@ function machi(mood, size) {
   return `<svg class="machi m-${mood || 'idle'}" viewBox="0 0 100 110" width="${size || 96}" height="${(size || 96) * 1.1}" aria-hidden="true">
     <ellipse cx="50" cy="104" rx="26" ry="5" fill="rgba(0,0,0,.25)" class="msh"/>
     <g class="mbody">
-      <path d="M14 58 Q14 18 50 16 Q86 18 86 58 Q86 96 50 96 Q14 96 14 58Z" fill="#FF8A1F"/>
-      <path d="M26 66 Q50 100 74 66 Q74 90 50 92 Q26 90 26 66Z" fill="#FED7AA" opacity=".55"/>
-      <path d="M16 44 Q18 14 50 12 Q82 14 84 44 Q70 30 50 30 Q30 30 16 44Z" fill="#3B82F6"/>
-      <rect x="44" y="12" width="12" height="20" rx="4" fill="#1D4ED8"/>
-      <text x="50" y="27" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui">V</text>
+      <path d="M14 58 Q14 18 50 16 Q86 18 86 58 Q86 96 50 96 Q14 96 14 58Z" fill="#3B82F6"/>
+      <path d="M26 66 Q50 100 74 66 Q74 90 50 92 Q26 90 26 66Z" fill="#BFDBFE" opacity=".55"/>
+      <path d="M16 44 Q18 14 50 12 Q82 14 84 44 Q70 30 50 30 Q30 30 16 44Z" fill="#FF8A1F"/>
+      <rect x="44" y="12" width="12" height="20" rx="4" fill="#F0700F"/>
+      <text x="50" y="27" font-size="11" font-weight="900" text-anchor="middle" fill="#0B4A8B" font-family="system-ui">M</text>
       <g class="meyes"><ellipse cx="38" cy="50" rx="6" ry="${mood === 'sad' ? 4 : 7}" fill="#fff"/><ellipse cx="62" cy="50" rx="6" ry="${mood === 'sad' ? 4 : 7}" fill="#fff"/>
         <circle cx="39" cy="51" r="3.4" fill="#0F172A"/><circle cx="63" cy="51" r="3.4" fill="#0F172A"/><circle cx="40" cy="49.5" r="1.1" fill="#fff"/><circle cx="64" cy="49.5" r="1.1" fill="#fff"/></g>
       ${mood === 'happy' || mood === 'party' ? '<circle cx="29" cy="61" r="4" fill="#F472B6" opacity=".6"/><circle cx="71" cy="61" r="4" fill="#F472B6" opacity=".6"/>' : ''}
-      <path d="${mouth}" fill="${mood === 'happy' || mood === 'party' ? '#7F1D1D' : 'none'}" stroke="#7C2D12" stroke-width="3" stroke-linecap="round"/>
-      <path class="marm l" d="M15 62 Q4 58 6 46" stroke="#FF8A1F" stroke-width="8" stroke-linecap="round" fill="none"/>
-      <path class="marm r" d="M85 62 Q96 58 94 46" stroke="#FF8A1F" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path d="${mouth}" fill="${mood === 'happy' || mood === 'party' ? '#7F1D1D' : 'none'}" stroke="#083A6E" stroke-width="3" stroke-linecap="round"/>
+      <path class="marm l" d="M15 62 Q4 58 6 46" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path class="marm r" d="M85 62 Q96 58 94 46" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" fill="none"/>
     </g></svg>`;
 }
 const TIPS = ['Little by little, every day! 💪 Poquito a poquito, todos los días.', '¡Tu racha te espera! Keep going! 🔥', 'Practice makes perfect: la práctica hace al maestro.',
@@ -143,14 +143,14 @@ function home() {
   const shown = Math.max(total, Math.ceil(cur / 5) * 5);
   for (let n = 1; n <= shown; n++) {
     const ui = unitOf(n), un = U()[ui] || {};
-    if ((n - 1) % 5 === 0) path += `<div class="enunit" style="--uc:${un.c || '#10B981'}"><span>${n > total ? 'Repaso · ' : ''}Unidad ${ui + 1}</span><b>${esc(un.e || '')} ${esc(un.t || '')}</b></div>`;
+    if ((n - 1) % 5 === 0) path += `<div class="enunit" style="--uc:${un.c || '#3B82F6'}"><span>${n > total ? 'Repaso · ' : ''}Unidad ${ui + 1}</span><b>${esc(un.e || '')} ${esc(un.t || '')}</b></div>`;
     const X = lessonFor(n), done = n <= e.lesson, isCur = n === cur, chest = n % 5 === 0;
     const off = Math.round(Math.sin((n - 1) * 1.1) * 70);
     const cls = done ? 'done' : isCur ? (e.done_today ? 'wait' : 'cur') : 'lock';
     const ico = done ? (chest ? '🎁' : '✓') : isCur ? (e.done_today ? '🌙' : chest ? '🎁' : X.e) : chest ? '🎁' : '🔒';
     path += `<div class="ennode-w" style="transform:translateX(${off}px)">
       ${isCur && !e.done_today ? '<span class="enstart">¡EMPIEZA!</span>' : ''}${isCur && e.done_today ? `<span class="enstart dim">Mañana</span>` : ''}
-      <button type="button" class="ennode ${cls}${chest ? ' chest' : ''}" style="--uc:${un.c || '#10B981'}" data-a="${isCur && !e.done_today ? 'mgenst' : done ? 'mgenpr' : 'mgenlk'}" data-v="${n}"
+      <button type="button" class="ennode ${cls}${chest ? ' chest' : ''}" style="--uc:${un.c || '#3B82F6'}" data-a="${isCur && !e.done_today ? 'mgenst' : done ? 'mgenpr' : 'mgenlk'}" data-v="${n}"
         aria-label="Lección ${n}: ${esc(X.t)}${done ? ', terminada' : isCur ? (e.done_today ? ', se abre mañana' : ', toca para empezar') : ', bloqueada'}">${ico}</button>
       <small>${esc(X.t)}</small></div>`;
   }
@@ -268,7 +268,7 @@ function afterWin() {
     });
     const c = document.querySelector('.enconf'); if (!c || reduced()) return;
     const g = c.getContext('2d'), W = c.width = c.offsetWidth * 2, H = c.height = c.offsetHeight * 2;
-    const cols = ['#10B981', '#FBBF24', '#3B82F6', '#EC4899', '#8B5CF6', '#fff'];
+    const cols = ['#3B82F6', '#FF8A1F', '#3B82F6', '#EC4899', '#8B5CF6', '#fff'];
     const P = Array.from({ length: 140 }, () => ({ x: W / 2, y: H * 0.35, vx: (Math.random() - 0.5) * 34, vy: -Math.random() * 34 - 8, r: Math.random() * 10 + 6, c: cols[Math.floor(Math.random() * cols.length)], a: Math.random() * 6, s: Math.random() * 0.4 - 0.2 }));
     const t0 = performance.now();
     const fr = t => { g.clearRect(0, 0, W, H); for (const p of P) { p.vy += 1.1; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.a += p.s; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore(); }

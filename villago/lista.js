@@ -130,7 +130,7 @@ window.MGLP = function (A) { // A: { sb, b, have, rate, pre, esc, fx, bsf, norm,
       ${free && rate > 0 ? `<div class="lp-cur"><span>Tus precios están en</span><div class="lp-sg" role="group" aria-label="Moneda de la lista"><button type="button" data-q="cur" data-v="usd" aria-pressed="${cur === 'usd'}">$ Dólares</button><button type="button" data-q="cur" data-v="bs" aria-pressed="${cur === 'bs'}">Bs Bolívares</button></div></div>` : ''}
       <div class="lp-l">${I.map((x, i) => (x.sec !== sec ? ((sec = x.sec), sec ? `<h3>${esc(sec)}</h3>` : '') : '') + row(x, i)).join('')}</div>
       ${skip.length ? `<details class="lp-sk"><summary>${skip.length === 1 ? 'Dejé fuera 1 renglón' : `Dejé fuera ${skip.length} renglones`} que no parecen productos</summary>${skip.map(t => `<p>${esc(t.slice(0, 120))}</p>`).join('')}</details>` : ''}
-      <div class="lp-f"><button type="button" class="btn3" data-q="back">← Mi lista</button><button type="button" class="btn vbig" data-q="save"></button></div>`;
+      <div class="lp-f">${A.items ? '' : '<button type="button" class="btn3" data-q="back">← Mi lista</button>'}<button type="button" class="btn vbig" data-q="save"></button></div>`;
     cta(); box.scrollTop = 0;
   }
   function cta() {
@@ -139,7 +139,7 @@ window.MGLP = function (A) { // A: { sb, b, have, rate, pre, esc, fx, bsf, norm,
     if (n && u) g.textContent += ` y cambiar ${u} ${u === 1 ? 'precio' : 'precios'}`;
   }
   async function save() {
-    let bad = null; I.forEach(x => { x.err = ''; const v = usd(x); if (x.name.trim().length < 2) x.err = 'Ponle el nombre'; else if (v == null || !(v > 0 && v <= 100000)) x.err = 'Ponle el precio'; else if (/delivery|domicilio/i.test(x.name)) x.err = 'El delivery lo pone MachiGo. Quítalo de aquí.'.replace('MachiGo', A.app); if (x.err && !bad) bad = x; });
+    let bad = null; I.forEach(x => { x.err = ''; const v = usd(x); if (x.name.trim().length < 2) x.err = 'Ponle el nombre'; else if (v == null || !(v > 0 && v <= 100000)) x.err = 'Ponle el precio'; else if (/delivery|domicilio/i.test(x.name)) x.err = 'El delivery lo pone VillaGo. Quítalo de aquí.'.replace('VillaGo', A.app); if (x.err && !bad) bad = x; });
     if (bad) { paint(); const e = $(`[data-id="${bad.id}"]`); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); e.querySelector(bad.err.includes('precio') ? '.lp-p' : '.lp-n').focus({ preventScroll: true }); toast('Falta corregir lo que está en rojo.', 'err'); return; }
     const N = I.filter(x => !x.old), U = I.filter(x => x.old && !same(x));
     if (N.length > room) { toast(room ? `Te caben ${room} productos más (máximo 300). Quita ${N.length - room}.` : 'Llegaste al máximo de 300 productos.', 'err'); return; }
@@ -148,12 +148,14 @@ window.MGLP = function (A) { // A: { sb, b, have, rate, pre, esc, fx, bsf, norm,
       let k = 0;
       for (let i = 0; i < N.length; i += 50) { // de 50 en 50: una sola petición por grupo
         const c = N.slice(i, i + 50); g.textContent = 'Publicando…';
-        const { data, error } = await sb.from('products').insert(c.map(x => ({ business_id: b.id, name: x.name.trim(), price: usd(x), section: x.sec || null, available: true, media: [], sort: base + saved + k++ }))).select('id, name, price, sort');
+        const { data, error } = await sb.from('products').insert(c.map(x => ({ business_id: b.id, name: x.name.trim(), price: usd(x), section: x.sec || null, ...(x.code ? { barcode: x.code, description: x.description || null } : {}), available: true, media: [], sort: base + saved + k++ }))).select('id, name, price, sort');
         if (error) throw error; made.push(...(data || [])); have.push(...(data || [])); I = I.filter(x => !c.includes(x)); saved += c.length; k = 0;
       }
       for (const x of U) { g.textContent = 'Cambiando precios…'; const { error } = await sb.from('products').update({ price: usd(x) }).eq('id', x.old.id); if (error) throw error; x.old.price = usd(x); I = I.filter(y => y !== x); saved++; }
     } catch (err) { busy = false; box.classList.remove('lp-busy'); toastErr(err); s2(); if (made.length) toast(`Se publicaron ${made.length}. Faltan ${I.length}: toca Publicar otra vez.`); return; }
-    busy = false; box.classList.remove('lp-busy'); txt = ''; keep(''); A.sfx('ok'); s3(N.length, U.length);
+    busy = false; box.classList.remove('lp-busy'); txt = ''; keep(''); A.sfx('ok');
+    const nw = N.filter(x => x.learn).map(x => ({ code: x.code, name: x.name.trim(), section: x.sec || null })); if (nw.length) sb.rpc('barcode_learn', { p_business: b.id, p_items: nw }).then(() => {}, () => {}); // para la próxima tienda
+    s3(N.length, U.length);
   }
   const paint = () => I.forEach(x => { const e = $(`[data-id="${x.id}"]`); if (e) { e.classList.toggle('bad', !!x.err || usd(x) == null); e.querySelector('.lp-m').innerHTML = meta(x); } });
 
@@ -170,7 +172,7 @@ window.MGLP = function (A) { // A: { sb, b, have, rate, pre, esc, fx, bsf, norm,
     catch (err) { if (u) A.rm(u); toastErr(err); }
     t.classList.remove('up');
   }
-  const close = () => { if (busy || (box.querySelector('.up') && !window.confirm('Se está subiendo una foto. ¿Salir igual?'))) return; if (step === 1) keep(txt.trim()); if (step === 2 && !window.confirm('¿Salir sin publicar? Tu lista queda guardada en este teléfono.')) return; if (step === 2) keep(txt); ov.remove(); document.removeEventListener('keydown', key); if (saved) A.done(); };
+  const close = () => { if (busy || (box.querySelector('.up') && !window.confirm('Se está subiendo una foto. ¿Salir igual?'))) return; if (A.items) { if (step === 2 && !window.confirm('¿Salir sin publicar lo que escaneaste?')) return; } else { if (step === 1) keep(txt.trim()); if (step === 2 && !window.confirm('¿Salir sin publicar? Tu lista queda guardada en este teléfono.')) return; if (step === 2) keep(txt); } ov.remove(); document.removeEventListener('keydown', key); if (saved) A.done(); };
   const key = e => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', key);
   ov.addEventListener('click', async e => {
     if (e.target === ov) return close(); const q = e.target.closest('[data-q]'); if (!q || busy) return; const a = q.dataset.q, t = $('#lpt');
@@ -179,16 +181,21 @@ window.MGLP = function (A) { // A: { sb, b, have, rate, pre, esc, fx, bsf, norm,
     else if (a === 'ej') { t.value = EJ; live(); } else if (a === 'clr') { t.value = ''; keep(''); live(); t.focus(); }
     else if (a === 'go') { live(); review(); } else if (a === 'back') s1();
     else if (a === 'cur') { cur = q.dataset.v; I.forEach(x => { x.err = ''; }); const y = box.scrollTop; s2(); box.classList.add('still'); box.scrollTop = y; }
-    else if (a === 'r') { const r = q.closest('.lp-i'); I = I.filter(x => x.id !== +r.dataset.id); r.classList.add('out'); setTimeout(() => { r.remove(); if (!I.length) s1(); }, 200); cta(); }
+    else if (a === 'r') { const r = q.closest('.lp-i'); I = I.filter(x => x.id !== +r.dataset.id); r.classList.add('out'); setTimeout(() => { r.remove(); if (I.length) return; if (A.items) { step = 3; close(); } else s1(); }, 200); cta(); }
     else if (a === 'save') save();
   });
   ov.addEventListener('input', e => {
     if (e.target.id === 'lpt') { clearTimeout(tm); tm = setTimeout(live, 180); return; }
     const r = e.target.closest('.lp-i'), x = r && I.find(y => y.id === +r.dataset.id); if (!x) return; x.err = '';
-    if (e.target.classList.contains('lp-n')) { x.name = e.target.value; x.old = have.find(p => norm(p.name).trim() === norm(x.name).trim()) || null; } else { const m = /^\s*\$?\s*(\d[\d.,]*)\s*$/.exec(e.target.value), v = m ? num(m[1]) : 0; x.ed = v > 0 ? Math.round(v * 100) / 100 : null; if (x.ed == null) x.price = null; }
+    if (e.target.classList.contains('lp-n')) { x.name = e.target.value; x.old = have.find(p => (x.code && p.barcode === x.code) || norm(p.name).trim() === norm(x.name).trim()) || null; } else { const m = /^\s*\$?\s*(\d[\d.,]*)\s*$/.exec(e.target.value), v = m ? num(m[1]) : 0; x.ed = v > 0 ? Math.round(v * 100) / 100 : null; if (x.ed == null) x.price = null; }
     r.classList.toggle('bad', usd(x) == null); r.querySelector('.lp-m').innerHTML = meta(x); cta();
   });
   ov.addEventListener('change', e => { if (e.target.type === 'file') { e.stopPropagation(); photo(e.target); } });
+  if (A.items) { // vienen del escáner: ya traen nombre, sección y código
+    I = A.items.map(x => { const m = /^\s*\$?\s*(\d[\d.,]*)\s*$/.exec(x.p || ''), v = m ? num(m[1]) : 0, old = x.old || have.find(p => norm(p.name).trim() === norm(x.name).trim()) || null, pr = v > 0 ? Math.round(v * 100) / 100 : old ? +old.price : null;
+      return { id: ++sid, name: x.name.trim(), price: pr, ed: pr, cur: 'usd', warn: '', sec: x.section || '', description: x.description || '', code: x.code, learn: x.learn, old }; }).sort((a, z) => a.sec.localeCompare(z.sec));
+    txt = ''; s2(); return;
+  }
   s1(); if (txt) toast('Tu lista anterior sigue aquí.');
 };
 window.MGLP_parse = parse;

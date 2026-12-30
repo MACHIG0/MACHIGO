@@ -1,0 +1,59 @@
+// Zonas de la Villa: fuera de ellas el viaje se cobra por kilómetro (motos y carros pueden salir)
+const ZONES_DEF = [{ name: 'Villa del Rosario', lat: 10.3225, lng: -72.316, km: 4 }];
+const zones = () => { const z = S.settings && S.settings.moto_zones; return Array.isArray(z) ? z : ZONES_DEF; };
+const inMotoZone = ll => !ll || !zones().length || zones().some(z => distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
+const motoOk = () => true; // las motos ya pueden salir de la Villa
+// Zonas con fuera:true dejan entrar motos pero se cobran por kilómetro
+const inVilla = (ll, z0 = zones()) => !ll || !z0.length || z0.some(z => !z.fuera && distKm(ll, [z.lat, z.lng]) / 1.25 <= z.km);
+const NOMOTO = 'Fuera de la Villa, Puentecito y Arimpia solo hay servicio en carro.';
+// Tarifa nocturna (hora de Venezuela), configurable en Admin → Tarifas
+const hm = x => { const [h, m] = String(x || '0:0').split(':'); return +h * 60 + +m; };
+const h12 = x => { const m = hm(x), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+function nightPct(s = S.settings || {}) {
+  const pct = Number(s.night_pct || 0); if (!pct || !s.night_from || !s.night_to) return 0;
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':');
+  const n = +h * 60 + +m, a = hm(s.night_from), b = hm(s.night_to);
+  return (a <= b ? n >= a && n < b : n >= a || n < b) ? pct : 0;
+}
+const nightTxt = (s = S.settings || {}) => { return `de ${h12(s.night_from)} a ${h12(s.night_to)}`; };
+// Personas en el carro: la tarifa incluye 1; cada persona adicional de 5 años o más paga extra (niños menores de 5 no pagan)
+const paxOn = () => false; // Quitado: ya no se cobra persona adicional ni se pregunta por niños
+const paxRate = () => { const f = S.settings && S.settings.extra_pax_fee; return f != null ? +f : 1.5; };
+const paxFee = (v = S.veh) => paxOn(v) ? (S.adults - 1) * paxRate() : 0;
+const paxTxt = t => t && t.vehicle_type === 'carro' && (t.pax_adults > 1 || t.pax_kids > 0) ? `👥 ${t.pax_adults} ${t.pax_adults === 1 ? 'persona' : 'personas'}${t.pax_kids ? ` + ${t.pax_kids} ${t.pax_kids === 1 ? 'niño' : 'niños'} menor${t.pax_kids === 1 ? '' : 'es'} de 5` : ''}` : '';
+function paxHTML() {
+  if (!paxOn()) return '';
+  const step = (k, n, lbl, sub, min, max) => `<div class="pax-r"><div><b>${lbl}</b><small>${sub}</small></div><div class="pax-s"><button type="button" class="btn3" data-a="pax" data-v="${k}-" aria-label="Quitar ${lbl}" ${n <= min ? 'disabled' : ''}>−</button><output aria-live="polite">${n}</output><button type="button" class="btn3" data-a="pax" data-v="${k}+" aria-label="Agregar ${lbl}" ${n >= max ? 'disabled' : ''}>+</button></div></div>`;
+  return `<div class="card soft pax"><p style="font-weight:700">👥 ¿Cuántos van en el carro?</p>
+    ${step('a', S.adults, 'Personas', 'Contándote a ti · de 5 años o más', 1, 4)}
+    ${step('k', S.kids, 'Niños menores de 5', 'No pagan', 0, 3)}
+    <p class="small mut">${S.adults > 1 ? `Persona adicional: ${fx(paxRate())} c/u · <b>+${fx(paxFee())}</b> al precio.` : `El precio incluye 1 persona. Cada persona adicional paga ${fx(paxRate())}.`}</p></div>`;
+}
+const outOf = (a, b, z) => !!(a && b && !(inVilla(a, z) && inVilla(b, z)));
+function estPrice(v, km, svc = S.svc, fares = S.fares, st = S.settings || {}, out = outOf(S.origin, S.dest)) {
+  const f = fares.find(x => x.vehicle_type === v);
+  if (!f) return null;
+  let p = f.short_km != null ? (km <= +f.short_km ? +f.short_price : f.long_km == null || km <= +f.long_km ? +f.long_price : +f.xlong_price) : Math.max(+f.minimum, +f.base + +f.per_km * km);
+  if (f.short_km != null && f.km_from != null && km > +f.km_from) p = Math.max(p || 0, +f.per_km * km);
+  // Fuera de la Villa: por km, igual que MachiGo (nunca menos que la tarifa de adentro)
+  if (out && +f.out_per_km > 0) p = Math.max(p || 0, +f.out_min || 0, +f.out_base + +f.out_per_km * km);
+  return p * (1 + nightPct(st) / 100);
+}
+=====
+h += `<form id="ffare" class="pl"><details class="pd fs" open><summary><span class="pd-x"><b>Precio de las carreras</b><small>Corta, larga, por km y fuera de la Villa</small></span></summary><div class="pd-b"><p class="mut small">Se cobra por carrera: la corta hasta los km que indiques, la larga hasta su límite y la muy larga de ahí en adelante. Si dejas vacío “Larga hasta”, solo hay corta y larga. Desde “Por km desde” se cobra precio por km × km (nunca menos que la muy larga). El recargo de noche se suma aparte.</p>${S.fares.map(f => `<p style="font-weight:700">${VEH[f.vehicle_type]}</p>
+      <div class="grid3"><label>Carrera corta $<input name="${f.vehicle_type}_short_price" type="number" step="0.05" min="0" required value="${f.short_price ?? f.minimum}"></label>
+      <label>Carrera larga $<input name="${f.vehicle_type}_long_price" type="number" step="0.05" min="0" required value="${f.long_price ?? f.minimum}"></label>
+      <label>Corta hasta (km)<input name="${f.vehicle_type}_short_km" type="number" step="0.1" min="0.1" required value="${f.short_km ?? 5}"></label></div>
+      <div class="grid2"><label>Larga hasta (km)<input name="${f.vehicle_type}_long_km" type="number" step="0.1" min="0.1" value="${f.long_km ?? ''}" placeholder="Vacío = sin límite"></label>
+      <label>Muy larga $<input name="${f.vehicle_type}_xlong_price" type="number" step="0.05" min="0" value="${f.xlong_price ?? ''}"></label></div>
+      <div class="grid2"><label>Por km desde (km)<input name="${f.vehicle_type}_km_from" type="number" step="0.1" min="0.1" value="${f.km_from ?? ''}" placeholder="Vacío = no aplica"></label>
+      <label>Precio por km $<input name="${f.vehicle_type}_per_km" type="number" step="0.05" min="0" value="${f.per_km}"></label></div>
+      <p class="mut small" style="font-weight:600">🛣️ Fuera de la Villa (origen o destino fuera de la zona): base + precio por km × km</p>
+      <div class="grid3"><label>Base $<input name="${f.vehicle_type}_out_base" type="number" step="0.05" min="0" value="${f.out_base ?? 0}"></label>
+      <label>Por km $<input name="${f.vehicle_type}_out_per_km" type="number" step="0.05" min="0" value="${f.out_per_km ?? 0}"></label>
+      <label>Mínimo $<input name="${f.vehicle_type}_out_min" type="number" step="0.05" min="0" value="${f.out_min ?? 0}"></label></div>`).join('')}
+=====
+...S.fares.map(x => sb.from('fares').update({ short_price: n(x.vehicle_type + '_short_price'), long_price: n(x.vehicle_type + '_long_price'), short_km: Math.max(0.1, n(x.vehicle_type + '_short_km')), ...tramo3(x.vehicle_type), ...porKm(x.vehicle_type), out_base: n(x.vehicle_type + '_out_base'), out_per_km: n(x.vehicle_type + '_out_per_km'), out_min: n(x.vehicle_type + '_out_min'), updated_at: new Date().toISOString() }).eq('vehicle_type', x.vehicle_type)),
+=====
+    const porKm = v => { const kf = parseFloat(F.get(v + '_km_from')), sk = parseFloat(F.get(v + '_short_km')) || 0; return { km_from: kf > sk ? kf : null, per_km: Math.max(0, parseFloat(F.get(v + '_per_km')) || 0) }; };
+    const tramo3 = v => { const lk = parseFloat(F.get(v + '_long_km')), sk = parseFloat(F.get(v + '_short_km')) || 0; return lk > sk ? { long_km: lk, xlong_price: Math.max(0, parseFloat(F.get(v + '_xlong_price')) || 0) } : { long_km: null, xlong_price: null }; };

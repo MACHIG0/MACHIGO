@@ -758,7 +758,7 @@ const drvIdle = () => S.view === 'd' && !S.dTrip && !!S.driver && S.driver.statu
 async function loadDShops() {
   if (dShops.busy || (dShops.list && Date.now() - dShops.at < 300000)) return;
   dShops.busy = true; dShops.at = Date.now();
-  const { data, error } = await sb.from('businesses').select('id, name, lat, lng, category, address, hours, closed_now, is_mall, items_n').eq('status', 'activo').eq('is_mall', false).gt('items_n', 0).order('name').limit(500);
+  const { data, error } = await sb.from('businesses').select('id, name, lat, lng, category, address, hours, closed_now, is_mall, items_n, logo_url').eq('status', 'activo').eq('is_mall', false).gt('items_n', 0).order('name').limit(500);
   dShops.busy = false; dShops.err = !!error;
   if (!error) { dShops.list = data || []; drawBiz(true); }
   paintDShops();
@@ -778,7 +778,7 @@ function dShopsIn() {
     .sort((x, y) => ((y.b.lat != null) - (x.b.lat != null)) || (me ? (x.km || 0) - (y.km || 0) : (y.op === true) - (x.op === true)) || x.b.name.localeCompare(y.b.name));
   const n = L.filter(x => x.op === true).length, vis = dShops.all ? L : L.slice(0, 6);
   return `<button type="button" class="dsh-h" data-a="dshops" aria-expanded="${dShops.open}"><span class="dsh-i" aria-hidden="true">🏪</span><span class="dsh-t"><b>Tiendas de tu zona</b><small>${!dShops.list ? (dShops.err ? 'No se pudieron cargar. Toca para reintentar' : 'Cargando…') : L.length ? `${L.length} tienda${L.length === 1 ? '' : 's'}${n ? ` · ${n} abierta${n === 1 ? '' : 's'} ahora` : ''}` : 'Todavía no hay tiendas en tu zona'}</small></span><span class="dsh-c" aria-hidden="true">${dShops.open ? '▴' : '▾'}</span></button>
-    ${dShops.open && L.length ? `<p class="mut small">Conócelas y recoge más rápido los pedidos. También salen en el mapa: acércalo para ver los nombres.</p>
+    ${dShops.open && L.length ? `<p class="mut small">Conócelas y recoge más rápido los pedidos. También salen en el mapa con su logo: acércalo para ver los nombres.</p>
       <div class="dsh-l">${vis.map(({ b, km, op }) => `<div class="dsh-it"><span class="dsh-e" aria-hidden="true">${bizCat(b)[0]}</span><div><b>${esc(b.name)}</b>
         <small>${km != null ? kmf(km) + ' de ti · ' : ''}${op === true ? '<i class="ok">Abierta</i>' : op === false ? '<i class="bad">Cerrada</i>' : esc(bizCat(b)[1])}</small>${b.address ? `<small>${esc(b.address)}</small>` : ''}
         <div class="row wrap2">${b.lat != null ? `<button type="button" class="linkbtn" data-a="dshmap" data-v="${b.id}">📍 Mapa</button>${NAV ? NAV.chip('Cómo llegar', `data-a="dshnav" data-v="${b.id}"`) : ''}` : '<small>Aún no marcó su punto en el mapa</small>'}<button type="button" class="linkbtn" data-a="dshgo" data-v="${b.id}">Ver tienda</button></div></div></div>`).join('')}</div>
@@ -787,21 +787,22 @@ function dShopsIn() {
 function dShopsCard() { setTimeout(loadDShops, 0); return `<div class="card dsh" id="dshops">${dShopsIn()}</div>`; }
 function drawBiz(force) {
   if (!map) return;
-  const drv = drvIdle(), on = drv || (S.view === 'p' && !S.trip && !S.done), z = map.getZoom();
+  const drv = drvIdle(), on = drv ? 'wo'.includes(CD.mode() || '-') : S.view === 'p' && !S.trip && !S.done, z = map.getZoom();
   if (on && !drv && !bizList) { loadBiz(); return; }
+  if (drv && on && vjShops) loadDShops(); // el conductor ve las tiendas de una vez (se piden cada 5 minutos como mucho)
   const src = (drv ? (dShops.list || []).filter(x => x.lat != null) : bizList) || [];
   const key = on + '|' + drv + '|' + !!(NAV && NAV.on()) + '|' + z + '|' + map.getBounds().toBBoxString() + '|' + src.length + '|' + vjOn() + vjShops + !!S.dest + S.vj + (S.vjb && S.vjb.id);
   if (!force && key === bizKey) return; bizKey = key;
   if (bizLayer) { map.removeLayer(bizLayer); bizLayer = null; }
-  if (vjOn() && !drv) { // logos de las tiendas, sin encimarse
-    if (!vjForm() || !vjShops || z < 12.5) return;
-    const sm = !!S.dest, R0 = sm ? 34 : 42, pt = l => map.latLngToContainerPoint(l), used = [S.origin, S.dest].filter(Boolean).map(l => { const p = pt(l); return [p.x, p.y - 28, 24 + R0 / 2]; }), out = [];
-    for (const x of [...src].sort((a, b) => !!b.logo_url - !!a.logo_url)) { const p = pt([x.lat, x.lng]); if (p.x < 6 || p.y < 6 || p.x > map.getSize().x - 6 || p.y > map.getSize().y || used.some(u => Math.hypot(u[0] - p.x, u[1] - p.y) < u[2])) continue; used.push([p.x, p.y, R0]); out.push(x); if (out.length > 40) break; }
-    bizLayer = L.layerGroup(out.map(x => { const m = L.marker([x.lat, x.lng], { keyboard: false, title: x.name, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="vj-bz${sm ? ' s' : ''}${S.vj === 't' && S.vjb && S.vjb.id === x.id ? ' sel' : ''}">${vjLogo(x)}</div>` }) });
-      m.on('click', () => { S.vjb = x; S.vj = 't'; S.confirm = null; renderPanel(); }); return m; })).addTo(map);
+  if (drv || vjOn()) { // logos de las tiendas, sin encimarse
+    const nv = drv && !!NAV && NAV.on(); if (!(drv ? on : vjForm()) || !vjShops || z < 12.5) return;
+    const sm = drv ? nv : !!S.dest, lb = drv && z >= 15, R0 = lb ? 62 : sm ? 34 : 42, y0 = drv && !nv ? hudY() : 6, pt = l => map.latLngToContainerPoint(l), used = (drv ? [S.me] : [S.origin, S.dest]).filter(Boolean).map(l => { const p = pt(l); return [p.x, p.y - 28, 24 + R0 / 2]; }), out = [];
+    for (const x of [...src].sort((a, b) => !!b.logo_url - !!a.logo_url)) { if (nv && NAV.at(x)) continue; const p = pt([x.lat, x.lng]); if (p.x < 6 || p.y < y0 || p.x > map.getSize().x - 6 || p.y > map.getSize().y || used.some(u => Math.hypot(u[0] - p.x, u[1] - p.y) < u[2])) continue; used.push([p.x, p.y, R0]); out.push(x); if (out.length > 40) break; }
+    bizLayer = L.layerGroup(out.map(x => { const m = L.marker([x.lat, x.lng], { keyboard: false, title: x.name, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="vj-bz${sm ? ' s' : ''}${!drv && S.vj === 't' && S.vjb && S.vjb.id === x.id ? ' sel' : ''}">${vjLogo(x)}${lb ? `<b>${esc(x.name)}</b>` : ''}</div>` }) });
+      m.on('click', () => { if (drv) { bizPopup(x); return; } S.vjb = x; S.vj = 't'; S.confirm = null; renderPanel(); }); return m; })).addTo(map);
     return;
   }
-  if (!on || z < (drv ? 14 : 16)) return; // al pasajero no le tapan el mapa hasta que acerca
+  if (!on || z < 16) return; // al pasajero no le tapan el mapa hasta que acerca
   const b = map.getBounds().pad(0.05), out = src.filter(x => b.contains([x.lat, x.lng]) && !(NAV && NAV.at(x))).slice(0, 60);
   bizLayer = L.layerGroup(out.map(x => {
     const m = L.marker([x.lat, x.lng], { keyboard: false, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
@@ -809,8 +810,9 @@ function drawBiz(force) {
     m.on('click', () => bizPopup(x)); return m;
   })).addTo(map);
 }
+const hudY = () => { const h = $('#panel .cd-top'); return h && map ? Math.max(6, h.getBoundingClientRect().bottom - map.getContainer().getBoundingClientRect().top + 14) : 6; }; // lo que tapa la barra de arriba del conductor
 function bizPopup(x) {
-  const pop = L.popup({ closeButton: true, autoPan: true, offset: [0, -10], autoPanPaddingTopLeft: [52, 62], autoPanPaddingBottomRight: [70, 12] }).setLatLng([x.lat, x.lng]).setContent(`<div class="refpop"><b>${esc(x.name)}</b><small>${bizCat(x)[0]} ${esc(bizCat(x)[1])} · en la Vitrina</small>
+  const pop = L.popup({ closeButton: true, autoPan: true, offset: [0, S.view === 'd' ? -14 : -10], autoPanPaddingTopLeft: S.view === 'd' ? [14, hudY()] : [52, 62], autoPanPaddingBottomRight: [70, 12] }).setLatLng([x.lat, x.lng]).setContent(`<div class="refpop"><b>${esc(x.name)}</b><small>${bizCat(x)[0]} ${esc(bizCat(x)[1])} · en la Vitrina</small>
     ${S.view === 'd' && NAV ? NAV.hero('Cómo llegar', 'data-r="g"', 'mini') : ''}<div class="row"><button type="button" class="btn3" data-r="v">🛍️ Ver tienda</button>${S.view === 'd' ? '' : '<button type="button" class="btn" data-r="d">Ir aquí</button>'}</div></div>`).openOn(map);
   const el = pop.getElement(); if (!el) return;
   el.addEventListener('click', e => {
@@ -1912,9 +1914,10 @@ function vjHTML() {
       <p class="mut small">Tendrás 30 segundos para cancelar si te equivocaste.${PG && PG.warn() ? ` <b>Ahora no hay ${S.veh === 'moto' ? 'motos conectadas' : 'carros conectados'}: puede que nadie responda.</b>` : ''}</p>`;
     dock = `<button type="button" class="btn3" data-a="pedirno">Volver</button><button type="button" class="btn" data-a="pedirok" style="flex:1.8" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Pidiendo…' : 'Sí, pedir ' + v}</button>`;
   }
-  const fab = 'abt'.includes(k) ? `<button type="button" class="vj-fab" data-a="vjshops" aria-pressed="${vjShops}">${vjI(VJ.store, 20)}Tiendas<i></i></button>` : '';
+  const fab = 'abt'.includes(k) ? vjFab() : '';
   return `<div class="vj-top">${top}</div><div class="vj-bt">${fab}<div class="pad vjs${k === vjPrev ? '' : ' in'}" data-k="${k}"><div class="vj-c">${h}</div>${dock ? `<div class="pdock">${dock}</div>` : ''}</div></div>`;
 }
+const vjFab = () => `<button type="button" class="vj-fab" data-a="vjshops" aria-pressed="${vjShops}">${vjI(VJ.store, 20)}Tiendas<i></i></button>`;
 const vjLogo = x => `<span class="vj-lg">${x.logo_url && window.MGPC ? `<img src="${esc(window.MGPC.tn(x.logo_url))}" alt="" decoding="async">` : bizCat(x)[0]}</span>`;
 function vjWait(t, extra, cancel) {
   const env = isEnv(t), w = t.requested_driver && S.pickWait && S.pickWait.id === t.requested_driver ? first(S.pickWait.full_name) : '';
@@ -1933,7 +1936,7 @@ function vjSync() {
 function vjPad() {
   const r = mapwrap.getBoundingClientRect(), vs = parseInt(document.body.style.getPropertyValue('--vs')) || 300, t = panel.querySelector('.vj-top'), a = t && t.offsetHeight ? t.getBoundingClientRect().bottom - r.top : 0;
   const bot = Math.min(vs, r.height - a - 150) - (innerHeight - r.bottom);
-  return { paddingTopLeft: [48, a + 64], paddingBottomRight: [48, Math.max(20, bot + 26)], maxZoom: 16, animate: false };
+  return { paddingTopLeft: [48, a + 64], paddingBottomRight: [48, Math.max(20, bot + 26)], maxZoom: drvIdle() && vjShops && 'wo'.includes(CD.mode()) ? 15 : 16, animate: false }; // el conductor sin viaje ve más tiendas alrededor
 }
 // Pin con la foto (o las iniciales) de la persona
 function faceMk(key, ll, p, title) {
@@ -3494,7 +3497,7 @@ panel.addEventListener('click', async e => {
     if (v === 'ok') { S.vj = ''; if (S.vjAsk && (S.onote || '').trim().length >= 3 && S.quote) { S.confirm = 'pedir'; } S.vjAsk = false; } else S.vj = v; renderPanel(); }
   else if (a === 'vjout') { S.dest = null; S.dref = ''; S.quote = null; S.vj = ''; S.confirm = null; S.askCasa = false; S.pick = 'dest'; render(); }
   else if (a === 'vjrec') { const x = lsGet(LS_RECENT, [])[+v]; if (x) goTo(x.n, x.ll); }
-  else if (a === 'vjshops') { vjShops = !vjShops; localStorage.setItem(LS_VT, vjShops ? '1' : '0'); if (S.vj === 't') S.vj = ''; renderPanel(); }
+  else if (a === 'vjshops') { vjShops = !vjShops; localStorage.setItem(LS_VT, vjShops ? '1' : '0'); if (S.vj === 't') S.vj = ''; if (S.view === 'd') { render(); drawBiz(true); } else renderPanel(); }
   else if (a === 'vjshop') { const x = S.vjb; S.vj = ''; if (x && V && V.route('n' + x.id)) goView('v'); }
   else if (a === 'vjgo') { const x = S.vjb; if (x) goTo(x.name, [x.lat, x.lng]); }
   else if (a === 'phbig') phBig(v);
@@ -4184,7 +4187,7 @@ const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastE
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, wake: () => syncWake() }) : null;
 const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
-  nav: () => NAV, map: () => map, pg: () => PG, pax: k => paxInf[k], passPhone: dPassPhone, tg: tgUrl, shops: () => dShops.list || [], refit: () => { lastFit = ''; }, tip: t => R ? R.tip(t) : '', reto: () => R ? R.card('conductor') : '', icCard: () => IC ? IC.card() : '', storeCard: () => B ? B.driverCard() : '', shopsCard: () => { dShops.open = true; return dShopsCard(); },
+  nav: () => NAV, map: () => map, pg: () => PG, pax: k => paxInf[k], passPhone: dPassPhone, tg: tgUrl, shops: () => dShops.list || [], fab: vjFab, refit: () => { lastFit = ''; }, tip: t => R ? R.tip(t) : '', reto: () => R ? R.card('conductor') : '', icCard: () => IC ? IC.card() : '', storeCard: () => B ? B.driverCard() : '', shopsCard: () => { dShops.open = true; return dShopsCard(); },
   chat: (t, n) => t ? chatHTML(t, n, true) : chatSync(null), muteBtn: () => paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? 'Activar ruidos del pasajero' : 'Silenciar ruidos del pasajero'}</button>` : '' });
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
 const PG = window.MGS ? window.MGS({ S, sb, $, panel, esc, fx, bsf, kmf, toast, toastErr, errMsg, render, renderPanel, goView, VEH, PAY, clock, enablePush, noteOk, nightPct, pickOn, cLock, remember: () => { rememberNote(S.origin, S.onote); rememberNote(S.dest, S.dnote); } }) : null;
