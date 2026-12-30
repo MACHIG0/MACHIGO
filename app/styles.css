@@ -2101,6 +2101,8 @@ body.vjb #tabs{display:none}body.vj main{padding:0!important}body.vj .cfab{botto
 .vj-rc{flex:1;min-width:0;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer;background:var(--card);border-radius:18px;padding:9px 14px;box-shadow:0 4px 16px rgba(0,30,20,.2);display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:2px 10px;align-items:center;font-size:15px}
 .vj-rc.one{min-height:46px}.vj-rc i{width:10px;height:10px;border-radius:50%;background:var(--prit)}.vj-rc i.d{background:var(--acc);border-radius:3px}.vj-rc span,.vj-rc b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vj-rc span{color:var(--mut)}.vj-rc em{grid-column:3;grid-row:1/span 2;font-style:normal;font-weight:600;font-size:14px;color:var(--prit)}.vj-rc.one em{grid-row:1}
 .vj-bt{position:fixed;z-index:1004;left:0;right:0;bottom:calc(54px + max(8px,env(safe-area-inset-bottom)));margin:0 auto;max-width:520px;display:flex;flex-direction:column;max-height:min(64vh,640px);max-height:min(64dvh,640px);pointer-events:none}body.vjb .vj-bt{bottom:0;max-height:82vh;max-height:82dvh}.vj-bt>*{pointer-events:auto}
+/* .999: si la hoja es opaca del todo, Chrome borra por error un pedazo del mapa que queda detrás */
+.vj-bt{opacity:.999}
 .vjs.pad{background:var(--card);border-radius:28px 28px 0 0;box-shadow:0 -10px 34px rgba(0,40,25,.18);padding:22px 0 0;margin:0;gap:0;overflow:auto;overscroll-behavior:contain;min-height:0;position:relative;display:block}
 .vjs::before{content:"";position:absolute;top:9px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:4px;background:var(--line)}
 .vj-c{display:flex;flex-direction:column;gap:12px;padding:0 16px 14px}.vjs h2{font-size:24px}.vjs p{margin:0}
