@@ -1169,7 +1169,7 @@ async function onTrip(t) {
   S.trip = { ...prev, ...t };
   if (t.status === 'completado') {
     unsub('trip'); unsub('tdrv');
-    S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name, driverP: S.tDriverP }; S.trip = null; if (G) G.load(); if (R) R.load(true); S.stars = 0; S.sos = false;
+    S.done = { ...S.trip, driverName: S.tDriverP && S.tDriverP.full_name, driverP: S.tDriverP, driverD: S.tDriver }; S.trip = null; if (G) G.load(); if (R) R.load(true); S.stars = 0; S.sos = false;
     sfx('ok'); aviso(isEnv(t) ? 'entregado' : 'gracias');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
@@ -1686,11 +1686,20 @@ function etaHTML() {
 }
 function paintStats() { const e = $('#teta'); if (e) { const x = document.createElement('div'); x.innerHTML = etaHTML(); if (x.firstElementChild) e.replaceWith(x.firstElementChild); }
   const el = $('#tstats'); if (!el) return; const t = document.createElement('div'); t.innerHTML = statsHTML(); if (t.firstElementChild) el.replaceWith(t.firstElementChild); }
+// Datos de Pago Móvil del conductor: a la vista si se eligió; con un toque si se pidió en efectivo
+function payBox(t, d, name) {
+  if (t.biz_pays || !d) return '';
+  const ok = d.pm_phone && d.pm_bank && d.pm_id, n = esc(first(name) || 'tu conductor'), v = { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id };
+  if (t.payment_method === 'pago_movil') return ok ? pmBox(`Pago Móvil de ${n}`, v, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>') : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
+  if (!ok) return '';
+  const k = 'pm' + t.id;
+  return `<details class="pmalt" data-k="${k}"${(S.pdo || {})[k] ? ' open' : ''}><summary><span><b>¿Prefieres Pago Móvil?</b><small>Toca para ver los datos de ${n}</small></span></summary>${pmBox(`Pago Móvil de ${n}`, v, t.total, t.bs_rate, `<p class="mut small">Lo pediste en ${PAY[t.payment_method].toLowerCase()}. Avísale a ${n} que pagarás por Pago Móvil y muéstrale el comprobante.</p>`)}</details>`;
+}
 function pHTML() {
   if (S.done) {
     const t = S.done;
     const words = ['Toca una estrella', 'Muy malo', 'Malo', 'Regular', 'Bueno', '¡Excelente!'];
-    return `<div class="pad"><div><p class="big">${isEnv(t) ? '¡Pedido entregado!' : '¡Llegaste!'}</p><p class="mut">${t.biz_pays ? 'No pagas nada: el delivery ya se lo pagaste a la tienda.' : `Paga ${fx(t.total)} (${bsf(t.total, t.bs_rate)}) con ${PAY[t.payment_method]}${t.purchase_amount ? ' + la compra (≈ ' + fx(t.purchase_amount) + ')' : ''}.`}</p></div>
+    return `<div class="pad"><div><p class="big">${isEnv(t) ? '¡Pedido entregado!' : '¡Llegaste!'}</p><p class="mut">${t.biz_pays ? 'No pagas nada: el delivery ya se lo pagaste a la tienda.' : `Paga ${fx(t.total)} (${bsf(t.total, t.bs_rate)}) con ${PAY[t.payment_method]}${t.purchase_amount ? ' + la compra (≈ ' + fx(t.purchase_amount) + ')' : ''}.`}</p></div>${payBox(t, t.driverD, t.driverName)}
       <div class="card rate"><div class="drv">${t.driverP ? `<span class="av" aria-hidden="true">${avatarIn(t.driverP)}</span>` : ''}<h3>¿Cómo te fue${t.driverName ? ' con ' + esc(t.driverName.split(' ')[0]) : ''}?</h3></div>
       <div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === S.stars}" data-a="star" data-v="${n}" class="${n <= S.stars ? 'on' : ''}" aria-label="${n} ${n === 1 ? 'estrella' : 'estrellas'}">★</button>`).join('')}</div>
       <p class="mut small" aria-live="polite">${words[S.stars]}</p>
@@ -1743,11 +1752,9 @@ function pHTML() {
       return vjWait(t, h.replace('<div class="pad trkpad">', '') + `<div class="vj-sum"><div><small>${env ? 'Envío' : 'Vas'} a</small><b>${esc(t.dest_label || 'Punto en el mapa')}</b></div><div><small>${t.biz_pays ? 'Ya pagado a la tienda' : 'Pagas con ' + PAY[t.payment_method]}</small><b>${fx(t.total)}</b> <small>${bsf(t.total, t.bs_rate)}</small></div></div><div id="bsq-c" class="vj-cn">${n}</div>${env ? pkgCard(t) : ''}${chatHTML(t, 'tu conductor', false)}`, cancel);
     }
     if (t.dest_label) h += `<div class="sheet"><div class="dest" style="border:0;padding-bottom:0"><span class="dpin" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><div><small>Destino</small><b>${esc(t.dest_label)}</b></div></div></div>`;
+    h += payBox(t, d, p && p.full_name);
     h += chatHTML(t, p ? (p.full_name || '').split(' ')[0] || 'tu conductor' : 'tu conductor', false);
     if (isEnv(t)) h += pkgCard(t);
-    if (t.payment_method === 'pago_movil' && d) h += d.pm_phone && d.pm_bank && d.pm_id
-      ? pmBox('Paga por Pago Móvil al conductor', { bank: d.pm_bank, phone: d.pm_phone, id: d.pm_id }, t.total, t.bs_rate, '<p class="mut small">Paga al llegar y muéstrale el comprobante.</p>')
-      : '<p class="note">Pídele al conductor sus datos de Pago Móvil.</p>';
     h += `<div class="sum"><div><span>${t.biz_pays ? 'Delivery ya pagado a la tienda ✅' : 'Pagas con ' + PAY[t.payment_method]}</span><b>${fx(t.total)}</b></div><div class="mut"><span>En bolívares</span><span>${bsf(t.total, t.bs_rate)}</span></div>${+t.discount ? `<div class="ok"><span>Ahorraste con cupón</span><span>${fx(t.discount)}</span></div>` : ''}</div>`;
     h += `<div class="row">${t.status !== 'buscando' && !(d && p) ? '<button type="button" class="btn3" data-a="share">Compartir viaje</button>' : ''}
       ${t.status === 'en_viaje' ? '<button type="button" class="btn3 danger" data-a="sos">Emergencia</button>'

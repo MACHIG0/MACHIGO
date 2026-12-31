@@ -313,6 +313,8 @@ label.chk.miss{border:1.5px solid var(--bad);border-radius:12px;padding:10px}
 
 /* ================= Pago Móvil y comisiones ================= */
 .pm{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;background:var(--soft);border:1px solid var(--line)}
+.pmalt{border:1px solid var(--line);border-radius:16px;background:var(--card)}.pmalt>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:10px 16px;list-style:none;cursor:pointer}.pmalt>summary::-webkit-details-marker{display:none}
+.pmalt>summary span{display:flex;flex-direction:column}.pmalt>summary small{color:var(--mut);font-size:13.5px}.pmalt>summary::after{content:"";width:9px;height:9px;flex:none;margin-right:4px;border:solid var(--prit);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.pmalt[open]>summary::after{transform:translateY(2px) rotate(-135deg)}.pmalt>.pm{margin:0 10px 10px}
 .pmrow{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:10px;font-size:15px}
 .pmrow span{color:var(--mut);font-size:13px}
 .pmrow b{overflow-wrap:anywhere}
