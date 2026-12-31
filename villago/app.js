@@ -2742,7 +2742,7 @@ const loadPN = () => pnT || (pnT = new Promise((ok, no) => {
 }).then(() => { PN = window.MGPN({ S, sb, panel, esc, fx, norm, toast, toastErr, render, isAdm, first, bike: ART.bike, off: [!IC && 'ic', !T && 'term', !G && 'wheel', !G && 'points', !G && 'promo', !R && 'reto', !GC && 'gc', 'clave'].filter(Boolean) }); }));
 function pnGo(t, f) {
   if (t === 'drivers') S.aDf = f || 'todos'; else if (t === 'biz') { S.aBs = ['hist', 'testi'].includes(f) ? f : 'lista'; if (V) V.aFilter(f === 'pendiente' ? f : 'todos'); }
-  S.aTab = t; S.confirm = null; S.aPin = null; S.aDq = ''; if (map) clearMarkers(); if (t === 'home' && PN) PN.enter(); render(); window.scrollTo(0, 0); loadAdmin();
+  S.aTab = t; S.confirm = null; S.aPin = null; S.aDq = S.aPq = ''; if (map) clearMarkers(); if (t === 'home' && PN) PN.enter(); render(); window.scrollTo(0, 0); loadAdmin();
 }
 const staffName = id => ((S.aStaff || []).find(x => x.id === id) || {}).full_name || 'un ayudante';
 async function loadAdmin() {
@@ -3040,20 +3040,36 @@ const PKIND = [['todos', 'Todos'], ['pasajeros', 'Pasajeros'], ['conductores', '
 const DRVST = { pendiente: 'pendiente', aprobado: 'aprobado', rechazado: 'rechazado', suspendido: 'suspendido' };
 function pFilter(k, x) { return k === 'pasajeros' ? !x.driver_status && !x.business : k === 'conductores' ? !!x.driver_status : k === 'emprendedores' ? !!x.business : k === 'sinced' ? !x.cedula : k === 'sinuso' ? !x.driver_status && !x.business && !x.viajes && x.role !== 'admin' && !x.staff : true; }
 function peopleHTML() {
-  const P = S.aPeople || [], k = S.pKind || 'todos', L = P.filter(x => pFilter(k, x));
+  const P = S.aPeople || [], k = S.pKind || 'todos';
   const cnt = kk => P.filter(x => pFilter(kk, x)).length;
-  const d = t => t ? new Date(t).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
   return `<p class="mut small">Solo tú ves esta lista y las cédulas.</p>
     <div class="stats s4"><div><b>${P.length}</b><span>Registrados</span></div><div><b>${cnt('conductores')}</b><span>Conductores</span></div><div><b>${cnt('emprendedores')}</b><span>Emprendedores</span></div><div><b>${P.length - cnt('sinced')}</b><span>Con cédula</span></div></div>
     <div class="pnfl" role="group" aria-label="Filtrar personas">${PKIND.map(([kk, n]) => `<button type="button" data-a="peoplek" data-v="${kk}" aria-pressed="${k === kk}">${n} <b>${cnt(kk)}</b></button>`).join('')}</div>
-    <div class="row wrap2"><input id="pq" type="search" placeholder="Buscar nombre, teléfono, correo o cédula" aria-label="Buscar persona" style="flex:1"><button type="button" class="btn3" data-a="pcsv" style="flex:none">Descargar</button></div>
-    <div class="pl" id="plist">${L.slice(0, 400).map(x => `<details class="pd" data-k="p${x.id}"${(S.pdo || {})['p' + x.id] ? ' open' : ''} data-s="${esc([x.full_name, x.phone, x.email, x.cedula, x.plate, x.business].join(' ').toLowerCase())}">
+    <div class="row wrap2"><input id="pq" type="search" value="${esc(S.aPq || '')}" autocomplete="off" placeholder="Buscar nombre, teléfono, correo o cédula" aria-label="Buscar persona" style="flex:1"><button type="button" class="btn3" data-a="pcsv" style="flex:none">Descargar</button></div>
+    <p class="mut small" id="pqn" role="status">${peopleNote()}</p>
+    <div class="pl" id="plist">${peopleRows()}</div>`;
+}
+// Busca entre todas las personas del grupo, no solo entre las que se ven
+const pDig = v => String(v || '').replace(/\D/g, '').replace(/^(58|0)+/, '');
+function peopleFind() {
+  const L = (S.aPeople || []).filter(x => pFilter(S.pKind || 'todos', x)), raw = (S.aPq || '').trim(); if (!raw) return L;
+  const w = norm(raw).split(' ').filter(Boolean), num = /^[-+\s().vVeE\d]+$/.test(raw) ? pDig(raw) : '';
+  if (!w.length) return [];
+  return L.filter(x => { const t = x.q || (x.q = norm([x.full_name, x.phone, x.email, x.cedula, x.plate, x.business].join(' '))); return w.every(k => t.includes(k)) || (num.length > 2 && (pDig(x.phone).includes(num) || pDig(x.cedula).includes(num))); });
+}
+function peopleNote() {
+  const n = peopleFind().length, q = (S.aPq || '').trim();
+  return (q && n ? `${n} ${n === 1 ? 'encontrada' : 'encontradas'}. ` : '') + (n > 400 ? `Se muestran 400 de ${n}. Escribe arriba para buscar entre todas.` : '');
+}
+function peopleRows() {
+  const L = peopleFind(), q = (S.aPq || '').trim(), g = S.pKind && S.pKind !== 'todos';
+  const d = t => t ? new Date(t).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  return L.slice(0, 400).map(x => `<details class="pd" data-k="p${x.id}"${(S.pdo || {})['p' + x.id] ? ' open' : ''}>
       <summary><span class="av">${esc(initials(x.full_name))}</span><span class="pd-x"><b>${esc(x.full_name || 'Sin nombre')}</b><small>${esc(x.phone || x.email || 'Sin teléfono')}${x.zone === 'sj' ? ' · ' + ZNAME.sj : ''}</small></span>${x.role === 'admin' ? '<span class="badge">Admin</span>' : x.staff ? '<span class="badge">Ayudante</span>' : x.driver_status ? `<span class="badge ${x.driver_status === 'aprobado' ? '' : 'w'}">${VEH[x.vehicle] || 'Conductor'}</span>` : x.business ? '<span class="badge">Tienda</span>' : x.cedula ? '' : '<span class="badge w">sin cédula</span>'}</summary><div class="pd-b">
       <p class="small">🪪 ${x.cedula ? esc(x.cedula) : '<span class="mut">Sin cédula</span>'}${x.phone ? ` · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ''}</p>
       <p class="mut small">${esc(x.email || '')}${x.plate ? ' · Placa ' + esc(x.plate) : ''}${x.business ? ' · ' + esc(x.business) : ''}</p>
       <p class="mut small">Se registró ${esc(d(x.created_at))} · ${x.viajes} ${x.viajes == 1 ? 'viaje' : 'viajes'} como pasajero</p>
-      <div class="row wrap2"><button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button>${x.role !== 'admin' && x.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${x.id}" data-n="${esc(x.full_name || 'esta cuenta')}">Eliminar cuenta</button>` : ''}</div></div></details>`).join('') || '<p class="mut">No hay personas en este grupo.</p>'}</div>
-    ${L.length > 400 ? `<p class="mut small">Se muestran 400 de ${L.length}. Usa el buscador o descarga la lista completa.</p>` : ''}`;
+      <div class="row wrap2"><button type="button" class="btn3" data-a="pced" data-v="${x.id}">${x.cedula ? 'Corregir cédula' : 'Agregar cédula'}</button>${x.role !== 'admin' && x.id !== uid() ? `<button type="button" class="btn3 danger" data-a="adel" data-v="${x.id}" data-n="${esc(x.full_name || 'esta cuenta')}">Eliminar cuenta</button>` : ''}</div></div></details>`).join('') || `<p class="mut">${!q ? 'No hay personas en este grupo.' : `No encontré a nadie con «${esc(q)}»${g ? ' en este grupo. Toca «Todos» para buscar entre todas las personas' : ''}.`}</p>`;
 }
 function peopleCSV() {
   const P = (S.aPeople || []).filter(x => pFilter(S.pKind || 'todos', x));
@@ -3429,11 +3445,12 @@ tabsEl.addEventListener('click', e => {
   window.scrollTo(0, 0); enterView();
 });
 panel.addEventListener('toggle', e => { if (e.target.id === 'pmas') S.more = e.target.open; else if (e.target.id === 'ndg') S.ndg = e.target.open; }, true);
+let pqT = 0;
 panel.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f, q = el.dataset.q;
   if (el.id === 'dq') { S.aDq = el.value; const t = norm(el.value); let n = 0; panel.querySelectorAll('#dlist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); if (!x.hidden) n++; }); const c = panel.querySelector('#dqn'); if (c) c.textContent = t ? (n ? `${n} encontrado${n === 1 ? '' : 's'}` : 'No encontré ningún conductor con eso.') : ''; return; }
   if (el.dataset.lq) { const t = norm(el.value); panel.querySelectorAll('#' + el.dataset.lq + ' [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); }); return; }
-  if (el.id === 'pq') { const t = el.value.trim().toLowerCase(); panel.querySelectorAll('#plist [data-s]').forEach(x => { x.hidden = !!t && !x.dataset.s.includes(t); }); return; }
+  if (el.id === 'pq') { S.aPq = el.value; clearTimeout(pqT); pqT = setTimeout(() => { const l = $('#plist'), n = $('#pqn'); if (l) l.innerHTML = peopleRows(); if (n) n.textContent = peopleNote(); }, 160); return; }
   if (f) { S[f] = el.value; if (el.classList.contains('need') && el.value.trim().length >= 3) el.classList.remove('need'); }
   if (q) { S[q === 'o' ? 'oref' : 'dref'] = el.value; S[q + 'auto'] = false; showSug(q); }
 });
@@ -3729,7 +3746,7 @@ panel.addEventListener('click', async e => {
     const c = prompt(`Cédula de ${x.full_name || 'esta persona'} (ej. V-12345678). Déjalo vacío para borrarla.`, x.cedula || '');
     if (c === null) return;
     const { data, error } = await sb.rpc('admin_set_cedula', { p_user: v, p_cedula: c });
-    if (error) toastErr(error); else { x.cedula = data; toast(data ? 'Cédula guardada.' : 'Cédula borrada.', 'ok'); render(); }
+    if (error) toastErr(error); else { x.cedula = data; x.q = ''; toast(data ? 'Cédula guardada.' : 'Cédula borrada.', 'ok'); render(); }
   }
   else if (a === 'pngo') { const [t, f] = v.split('|'); pnGo(t, f); }
   else if (a === 'pnresc') { if (PN) PN.resc(v); }
