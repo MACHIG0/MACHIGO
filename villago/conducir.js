@@ -65,6 +65,7 @@ function trip(t) {
   if (k === 0 && left > 0) h += `<div class="cd-cw" role="status"><b>Espera <span class="cdn">${Math.ceil(left / 1000)}</span> s antes de salir</b><small>${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar</small><div class="cdbar" aria-hidden="true"><i style="width:${left / M.CW * 100}%"></i></div></div>`;
   h += M.gpsBox();
   if (t.big_load) h += '<p class="cd-nt w">Pedido grande: lleva a alguien que te ayude a cargarlo.</p>';
+  if (k < 2 && M.pinAt(t)) h += `<p class="cd-nt ubi"><b>${esc(n)} te mandó su ubicación exacta.</b> ${k ? 'Es el punto que ves en el mapa.' : 'La guía ya va a ese punto.'}</p>`;
   if (k < 2 && t.origin_note) h += `<p class="cd-nt"><b>${env ? 'Dónde recoger' : 'Dónde está'}:</b> ${esc(t.origin_note)}</p>`;
   if (k === 2 && t.dest_note) h += `<p class="cd-nt"><b>Dónde ${env ? 'entregar' : 'dejarlo'}:</b> ${esc(t.dest_note)}</p>`;
   if (t.notes) h += `<p class="cd-nt"><b>Nota:</b> ${esc(t.notes)}</p>`;

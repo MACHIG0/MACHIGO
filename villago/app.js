@@ -769,9 +769,9 @@ async function loadDShops() {
 }
 // Navegar en la carrera: primero a buscar al pasajero (o el pedido) y, cuando ya va con él, al destino
 function tripNav(t) {
-  const env = isEnv(t), go = t.status === 'en_viaje', n = first((S.dPass || {}).full_name) || 'el pasajero';
+  const env = isEnv(t), go = t.status === 'en_viaje', n = first((S.dPass || {}).full_name) || 'el pasajero', pin = pinAt(t), [oa, og] = oAt(t);
   return go ? { lat: t.dest_lat, lng: t.dest_lng, trip: t.id, k: env ? 'entrega' : 'destino', ico: env ? '📦' : '🏁', name: t.dest_label || (env ? 'Punto de entrega' : 'Destino'), intro: env ? 'Vamos a entregar el pedido' : 'Vamos al destino', fin: env ? 'Llegaste al punto de entrega' : 'Llegaste al destino', a: env ? 'al punto de entrega' : 'al destino' }
-    : { lat: t.origin_lat, lng: t.origin_lng, trip: t.id, k: env ? 'recoger' : 'pasajero', ico: env ? '📦' : '🙋', img: env ? '' : (S.dPass || {}).avatar_url, name: t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
+    : { lat: oa, lng: og, trip: t.id, k: env ? 'recoger' : 'pasajero', ico: env ? '📦' : '🙋', img: env ? '' : (S.dPass || {}).avatar_url, name: pin ? `Donde está ${n}` : t.origin_label || (env ? 'Punto de recogida' : n), intro: env ? 'Vamos a recoger el pedido' : `Vamos a buscar a ${n}`, fin: env ? 'Llegaste a recoger el pedido' : `Llegaste donde ${n}`, a: env ? 'a recoger el pedido' : `donde ${n}` };
 }
 const navOk = () => { if (!NAV.trip()) return drvIdle(); const t = S.dTrip; return S.view === 'd' && !!t && t.id === NAV.trip() && t.status !== 'llego' && NAV.at(tripNav(t)); };
 const paintDShops = () => { const e = $('#dshops'); if (e) e.innerHTML = dShopsIn(); };
@@ -1348,7 +1348,7 @@ function drawP() {
   const t = S.trip;
   drawRadar(t && t.status === 'buscando' ? [t.origin_lat, t.origin_lng] : null);
   if (t) {
-    const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
+    const o = oAt(t), d = [t.dest_lat, t.dest_lng];
     const car = S.tDriver && S.tDriver.lat != null ? [S.tDriver.lat, S.tDriver.lng] : null;
     clearMarkers(['o', 'd', 'car', 'route']);
     if (!isEnv(t) && t.status !== 'en_viaje') faceMk('o', o, S.profile, 'Tú'); else setMarker('o', o, 'o', 'Origen');
@@ -1357,7 +1357,7 @@ function drawP() {
     if (t.status === 'aceptado' && car) setRoute(car, o, 'pick');
     else if (t.status === 'en_viaje') setRoute(car || o, d, 'go');
     else setRoute(o, d, 'prev');
-    fitOnce('t' + t.id + t.status + !!car, t.status === 'en_viaje' ? [car || o, d] : [o, car || d]);
+    fitOnce('t' + t.id + t.status + !!car + (pinAt(t) || ''), t.status === 'en_viaje' ? [car || o, d] : [o, car || d]);
   } else {
     clearMarkers(['o', 'd', 'route']);
     if (vjForm()) faceMk('o', S.origin, S.profile, 'Tú'); else setMarker('o', S.origin, 'o', 'Origen');
@@ -1510,12 +1510,40 @@ function chatSync(t) {
   timers.chat = setInterval(load, 15000);
   load();
 }
-const chatBubble = m => `<div class="cmsg${m.sender === uid() ? ' me' : ''}"><span>${esc(m.body)}</span><small>${new Date(m.created_at).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' })}</small></div>`;
+// Ubicación exacta del pasajero: viaja como un mensaje del chat y mueve el punto de recogida en el mapa y la guía
+const PINRE = /^📍 [^(]*\((-?\d{1,2}\.\d+), (-?\d{1,3}\.\d+)\)$/u;
+const pinOf = m => { const x = PINRE.exec(m.body || ''); return x ? [+x[1], +x[2]] : null; };
+function pinAt(t) {
+  if (!t || isEnv(t) || S.chat.trip !== t.id) return null; const o = [t.origin_lat, t.origin_lng];
+  for (let i = S.chat.msgs.length - 1; i >= 0; i--) { const m = S.chat.msgs[i], p = m.sender === t.passenger_id && pinOf(m); if (p && distKm(p, o) <= 3) return p; }
+  return null;
+}
+const oAt = t => pinAt(t) || [t.origin_lat, t.origin_lng];
+const pinOn = t => !!t && !isEnv(t) && ['aceptado', 'llego'].includes(t.status);
+function pinHTML(t, name) {
+  if (!pinOn(t)) return ''; let ask = false; const has = pinAt(t), n = esc(first(name) || 'tu conductor');
+  for (const m of S.chat.trip === t.id ? S.chat.msgs : []) { if (m.sender === t.passenger_id) { if (pinOf(m)) ask = false; } else if (/d[oó]nde (est[aá]|andas)|ubicaci[oó]n/i.test(m.body)) ask = true; }
+  if (has && !ask) return `<div class="pinb ok" role="status"><span><b>${n} ya tiene tu ubicación exacta</b><small>¿Te moviste? Envíala otra vez.</small></span><button type="button" class="btn3" data-a="pinsend">Enviar</button></div>`;
+  return `<div class="pinb${ask ? ' ask' : ''}"${ask ? ' role="alert"' : ''}><span><b>${ask ? `${n} no te encuentra` : '¿Es difícil llegar a ti?'}</b><small>Mándale el punto donde estás parado ahora. No tienes que escribir nada.</small></span><button type="button" class="${ask ? 'btn' : 'btn3 out'}" data-a="pinsend">Enviar mi ubicación exacta</button></div>`;
+}
+let pinBusy = false;
+async function pinSend() {
+  const t = S.trip; if (pinBusy || !pinOn(t)) return; pinBusy = true;
+  const lbl = x => document.querySelectorAll('[data-a="pinsend"]').forEach(b => { b.disabled = x; b.setAttribute('aria-busy', x); }); lbl(true); toast('Buscando tu punto exacto…');
+  try {
+    const c = await new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => no(new Error(e.code === 1 ? 'Activa el permiso de ubicación para VillaGo en tu teléfono.' : 'No pudimos ubicarte. Sal a un sitio abierto e intenta otra vez.')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }) : no(new Error('Tu teléfono no permite usar el GPS aquí.')));
+    if (c.accuracy > 120) throw new Error('Tu GPS está impreciso. Sal a un sitio abierto e intenta otra vez.');
+    if (distKm([c.latitude, c.longitude], [t.origin_lat, t.origin_lng]) > 3) throw new Error('Estás muy lejos del punto de salida. Escríbele a tu conductor por el chat.');
+    if (await chatSend(`📍 Estoy justo aquí (${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)})`)) { toast('Listo: tu conductor ya tiene tu ubicación exacta.', 'ok'); if (S.view === 'p') render(); }
+  } catch (e) { toast(e.message, 'err'); } finally { pinBusy = false; lbl(false); }
+}
+const chatBubble = m => `<div class="cmsg${m.sender === uid() ? ' me' : ''}"><span>${pinOf(m) ? '<b>📍 Mi ubicación exacta</b><br>' + (S.chatCtx && S.chatCtx.driverSide ? 'El mapa y la guía ya van a este punto.' : 'Ya se ve en el mapa del conductor.') : esc(m.body)}</span><small>${new Date(m.created_at).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' })}</small></div>`;
 function chatAdd(m, live) {
   if (!m || m.trip_id !== S.chat.trip || S.chat.msgs.some(x => x.id === m.id)) return;
   S.chat.msgs.push(m); S.chat.msgs.sort((a, b) => a.id - b.id);
   const mine = m.sender === uid();
   if (live && !mine) { sfx('alert'); try { navigator.vibrate && navigator.vibrate(120); } catch (e) { /* nada */ } }
+  if (pinOf(m) && !S.chatOpen && (S.view === 'p' || S.view === 'd')) { if (live && !mine) toast('El pasajero te mandó su ubicación exacta.', 'ok'); if (live && !mine) S.chat.unread++; chatDock(); render(); return; }
   const list = dock && dock.querySelector('.chatlist');
   if (list) { const e = list.querySelector('.empty'); if (e) e.remove(); list.insertAdjacentHTML('afterbegin', chatBubble(m)); return; }
   if (live && !mine) S.chat.unread++;
@@ -1545,7 +1573,7 @@ function chatDock() {
   dock.innerHTML = `<div class="cback" data-a="chatclose"></div><div class="csheet chat" role="dialog" aria-label="Chat con ${esc(c.other)}">
     <div class="row between"><h3>💬 Chat con ${esc(c.other)}</h3><button type="button" class="cx" data-a="chatclose" aria-label="Cerrar chat">✕</button></div>
     <div class="chatlist" aria-live="polite">${S.chat.msgs.slice().reverse().map(chatBubble).join('') || `<p class="mut small empty">Escríbele para ponerse de acuerdo: dónde esperas, referencias, si tardas un poco…</p>`}</div>
-    <div class="chips">${Q.map(q => `<button type="button" class="chip" data-a="chatq" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <div class="chips">${!c.driverSide && pinOn(S.trip) ? '<button type="button" class="chip pinc" data-a="pinsend">📍 Enviar mi ubicación exacta</button>' : ''}${Q.map(q => `<button type="button" class="chip" data-a="chatq" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <div class="row"><input id="chatin" value="${esc(S.chatDraft)}" maxlength="300" placeholder="Escribe un mensaje…" autocomplete="off" enterkeyhint="send" aria-label="Mensaje">
     <button type="button" class="btn2" data-a="chatsend" style="flex:none">Enviar</button></div></div>`;
 }
@@ -1553,13 +1581,13 @@ function chatOpen(v) {
   S.chatOpen = v; if (v) S.chat.unread = 0;
   if (dock) dock.innerHTML = ''; chatDock();
   if (v) { const i = $('#chatin'); if (i && !matchMedia('(pointer:coarse)').matches) i.focus(); }
-  else if (S.view === 'p' || S.view === 'd') renderPanel();
+  else if (S.view === 'p' || S.view === 'd') { if (S.chat.msgs.some(pinOf)) render(); else renderPanel(); }
 }
 if (dock) {
   dock.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
     if (a === 'chatopen') chatOpen(true); else if (a === 'chatclose') chatOpen(false);
-    else if (a === 'chatq') chatSend(b.dataset.v); else if (a === 'chatsend') chatSend(S.chatDraft);
+    else if (a === 'chatq') chatSend(b.dataset.v); else if (a === 'pinsend') pinSend(); else if (a === 'chatsend') chatSend(S.chatDraft);
   });
   dock.addEventListener('input', e => { if (e.target.id === 'chatin') S.chatDraft = e.target.value; });
   dock.addEventListener('keydown', e => { if (e.target.id === 'chatin' && e.key === 'Enter') { e.preventDefault(); chatSend(S.chatDraft); } });
@@ -1730,8 +1758,8 @@ function pHTML() {
         <p class="dc-r"><b>${Number(d.rating || 5).toFixed(1).replace('.', ',')}</b> <span class="dstars" aria-hidden="true">${'★'.repeat(Math.round(+d.rating || 5))}</span></p>
         ${d.rating_count ? `<p class="dc-s">(${d.rating_count} ${d.rating_count === 1 ? 'calificación' : 'calificaciones'})</p>` : ''}${uniBadge(d)}</div></div>
         <div class="dchips"><span class="dchip out">${ICON[d.vehicle_type] || ''}Placa: <b>${esc(d.plate)}</b></span><span class="dchip">${VEH[d.vehicle_type] || ''}: ${esc(d.vehicle_desc)}</span></div>
-        ${etaHTML()}
-        <div class="row">${p.phone ? `<a class="btn3 out" href="tel:${esc(p.phone)}"><span aria-hidden="true">📞</span> Contactar</a>` : ''}<button type="button" class="btn acc" data-a="share"><span aria-hidden="true">📤</span> Compartir ubicación</button></div>
+        ${etaHTML()}${pinHTML(t, p.full_name)}
+        <div class="row">${p.phone ? `<a class="btn3 out" href="tel:${esc(p.phone)}"><span aria-hidden="true">📞</span> Contactar</a>` : ''}<button type="button" class="btn acc" data-a="share"><span aria-hidden="true">📤</span> Compartir mi viaje</button></div>
         ${isEnv(t) ? '' : '<button type="button" class="btn3 amt" data-a="amtrip">💬 Avisar a un amigo en el chat</button>'}
         <div class="row wrap2" style="justify-content:center;gap:18px">${p.phone ? `<a class="linkbtn" href="https://wa.me/${phoneDigits(p.phone)}" target="_blank" rel="noopener">💬 Escribir por WhatsApp</a>` : ''}
         ${(t.status === 'aceptado' || t.status === 'llego') && paxHonks().length ? paxHonkCard(t) : ''}
@@ -2009,7 +2037,7 @@ function quickHTML() {
 // Viaje o envío en curso: de primero en Inicio, con lo que falta
 function hliveTrip() {
   const t = S.trip; if (!t) return '';
-  const d = S.tDriver, p = S.tDriverP, env = isEnv(t), sr = t.status === 'buscando', to = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : [t.origin_lat, t.origin_lng];
+  const d = S.tDriver, p = S.tDriverP, env = isEnv(t), sr = t.status === 'buscando', to = t.status === 'en_viaje' ? [t.dest_lat, t.dest_lng] : oAt(t);
   const fresh = d && d.lat != null && d.location_at && Date.now() - Date.parse(d.location_at) < 18e4, km = fresh && to[0] != null && t.status !== 'llego' ? distKm([d.lat, d.lng], to) : null;
   const pct = t.status === 'en_viaje' && km != null && t.distance_km ? Math.max(12, Math.min(96, 100 - km / t.distance_km * 100)) : { aceptado: 30, llego: 55, en_viaje: 70 }[t.status] || 8;
   const tx = sr ? 'Buscando' : t.status === 'llego' ? 'Llegó' : km != null ? '~' + minTxt(Math.max(60, km / 22 * 3600)) : 'En camino';
@@ -2369,7 +2397,7 @@ function drawD() {
   if (S.dTrip) {
     const t = S.dTrip;
     keep.push('o', 'd', 'route');
-    const o = [t.origin_lat, t.origin_lng], d = [t.dest_lat, t.dest_lng];
+    const o = oAt(t), d = [t.dest_lat, t.dest_lng];
     if (!isEnv(t) && t.status !== 'en_viaje') userMk('o', o, S.dPass, null, 'Pasajero'); else setMarker('o', o, 'o', 'Pasajero');
     setMarker('d', d, 'd', 'Destino');
     dragPin('o', false); dragPin('d', false);
@@ -2377,7 +2405,7 @@ function drawD() {
     if (t.status === 'aceptado' && S.me) setRoute(S.me, o, 'pick');
     else if (t.status === 'en_viaje') setRoute(S.me || o, d, 'go');
     else setRoute(o, d, 'prev');
-    fitOnce('dt' + t.id + t.status, t.status === 'en_viaje' ? [S.me, [t.dest_lat, t.dest_lng]] : [S.me, [t.origin_lat, t.origin_lng]]);
+    fitOnce('dt' + t.id + t.status + (pinAt(t) || ''), t.status === 'en_viaje' ? [S.me, [t.dest_lat, t.dest_lng]] : [S.me, o]);
   } else {
     const L0 = S.driver && S.driver.online && md === 'r' ? CD.list() : [], t0 = md === 'r' ? CD.first() : null;
     for (const t of L0) { const o = [t.origin_lat, t.origin_lng]; keep.push('t' + t.id); if (!isEnv(t) && paxInf[t.id]) faceMk('t' + t.id, o, paxInf[t.id], 'Pasajero esperando'); else setMarker('t' + t.id, o, 't', 'Pasajero esperando'); }
@@ -3613,6 +3641,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'avok') { b.disabled = true; const { error } = await sb.rpc('avail_ok'); if (error) { toastErr(error); b.disabled = false; return; } S.av = null; toast('¡Listo! Sigues recibiendo viajes.', 'ok'); render(); }
   else if (a === 'cancelno') { S.cAsk = ''; renderPanel(); }
   else if (a === 'chatopen') chatOpen(true);
+  else if (a === 'pinsend') pinSend();
   else if (a === 'chatq') chatSend(v);
   else if (a === 'chatsend') chatSend(S.chatDraft);
   else if (a === 'cwhy') { S.cWhy = v; renderPanel(); }
@@ -4204,7 +4233,7 @@ const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'VillaGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, wake: () => syncWake() }) : null;
-const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
+const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, pinAt, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
   nav: () => NAV, map: () => map, pg: () => PG, pax: k => paxInf[k], passPhone: dPassPhone, tg: tgUrl, shops: () => dShops.list || [], fab: vjFab, refit: () => { lastFit = ''; }, tip: t => R ? R.tip(t) : '', reto: () => R ? R.card('conductor') : '', icCard: () => IC ? IC.card() : '', storeCard: () => B ? B.driverCard() : '', shopsCard: () => { dShops.open = true; return dShopsCard(); },
   chat: (t, n) => t ? chatHTML(t, n, true) : chatSync(null), muteBtn: () => paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? 'Activar ruidos del pasajero' : 'Silenciar ruidos del pasajero'}</button>` : '' });
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;
