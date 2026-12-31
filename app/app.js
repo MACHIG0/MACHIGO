@@ -971,6 +971,7 @@ function mapBig(on) {
 function setHint(t) { hint.hidden = !t; hint.textContent = t || ''; }
 /* Zonas (igual que public.zone_of): 'sj' = San José · Las Piedras · Calle Larga · Los Chichíes; lo demás, Machiques */
 const ZPTS = [[10.0137, -72.3950], [10.0493, -72.4226], [9.9412, -72.4212], [10.0404, -72.4481]];
+const ZNAME = { mq: 'Machiques', sj: 'San José' };
 function zoneOf(lat, lng) {
   if (lat == null || lng == null) return null;
   const d2 = (a, b) => (lat - a) ** 2 + ((lng - b) * 0.985) ** 2, sj = Math.min(...ZPTS.map(([a, b]) => d2(a, b)));
