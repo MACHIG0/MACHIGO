@@ -11,7 +11,7 @@ create or replace function private.reto_refresh() returns void language plpgsql 
 begin
   if (select at from private.reto_cache_at where id = 1) > now() - interval '2 minutes' then return; end if;
   if not pg_try_advisory_xact_lock(725001) then return; end if; -- otro ya lo está renovando: se usa la copia anterior
-  delete from private.reto_cache;
+  delete from private.reto_cache where kind is not null; -- el where es obligatorio desde la API (safeupdate)
   insert into private.reto_cache select k, s.* from unnest(array['conductor', 'pasajero']) k, lateral private.reto_scored(k) s;
   update private.reto_cache_at set at = now() where id = 1;
 end $f$;
