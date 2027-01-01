@@ -1166,7 +1166,7 @@ async function onTrip(t) {
     sfx('ok'); aviso(isEnv(t) ? 'entregado' : 'gracias');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
-    toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : 'Viaje cancelado.');
+    toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : t.cancelled_by === 'conductor' ? (/no salió/.test(t.cancel_reason || '') ? 'Tu conductor te esperó y no saliste, por eso canceló.' : 'Tu conductor canceló porque le avisaron que ya no ibas.') + ' Si todavía lo necesitas, pide otro.' : 'Viaje cancelado.');
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');
@@ -2271,12 +2271,21 @@ async function loadPass() {
   const { data } = await sb.from('profiles').select('full_name, avatar_url').eq('id', S.dTrip.passenger_id).maybeSingle();
   S.dPass = data;
 }
+async function driverNoGo(why) {
+  if (!S.dTrip || S.busy) return;
+  S.busy = true; render();
+  const { error } = await sb.rpc('driver_cancel_trip', { p_trip: S.dTrip.id, p_why: why });
+  S.busy = false;
+  if (error) { toastErr(error); render(); return; }
+  S.dTrip = null; unsub('dtrip'); CD.reset(); toast('Viaje cancelado. No debes comisión y ya puedes tomar otro.', 'ok'); await loadOpen(); render();
+}
 function watchDTrip() {
   unsub('dtrip');
   const id = S.dTrip.id;
   const apply = t => {
     if (!S.dTrip || S.dTrip.id !== t.id) return;
-    if (t.status === 'cancelado') { toast('El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); aviso('cancelo'); S.dTrip = null; unsub('dtrip'); }
+    if (t.status === 'cancelado' && t.cancelled_by === 'conductor') return; // lo cerró él mismo: driverNoGo ya le avisa
+    if (t.status === 'cancelado') { CD.reset(); toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : 'El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); aviso('cancelo'); S.dTrip = null; unsub('dtrip'); }
     else S.dTrip = { ...S.dTrip, ...t };
     if (S.view === 'd') render();
   };
@@ -2872,7 +2881,7 @@ function lvEvent(t, st, at) {
     llego: ['📍', `${drv} llegó a buscar a ${pas}`],
     en_viaje: ['🛣️', `${drv} empezó el ${what} de ${pas}`],
     completado: ['🏁', `${drv} terminó el ${what} de ${pas} · ${fx(t.total)}`],
-    cancelado: ['❌', `${t.cancelled_by === 'conductor' ? drv + ' soltó' : t.cancelled_by === 'admin' ? 'Admin canceló' : pas + ' canceló'} el ${what} #${t.id}${t.cancel_reason ? ' · ' + t.cancel_reason : ''}`]
+    cancelado: ['❌', `${t.cancelled_by === 'conductor' ? drv + ' canceló' : t.cancelled_by === 'admin' ? 'Admin canceló' : pas + ' canceló'} el ${what} #${t.id}${t.cancel_reason ? ' · ' + t.cancel_reason : ''}`]
   }[st];
   return m ? { at: at || new Date().toISOString(), ic: m[0], tx: m[1], st, id: t.id } : null;
 }
@@ -3762,7 +3771,7 @@ panel.addEventListener('click', async e => {
   else if (a === 'advance') await advance(v, b);
   else if (a === 'dcancel') {
     const { error } = await sb.rpc('cancel_trip', { p_trip: S.dTrip.id });
-    if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
+    if (error) toastErr(error); else { S.dTrip = null; unsub('dtrip'); CD.reset(); toast('Liberaste el viaje: otro conductor lo puede tomar.'); await loadOpen(); render(); }
   }
   // admin
   else if (a === 'backup') downloadBackup(b);
@@ -4233,7 +4242,7 @@ const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'VillaGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, wake: () => syncWake() }) : null;
-const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, pinAt, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
+const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, pinAt, noGo: driverNoGo, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
   nav: () => NAV, map: () => map, pg: () => PG, pax: k => paxInf[k], passPhone: dPassPhone, tg: tgUrl, shops: () => dShops.list || [], fab: vjFab, refit: () => { lastFit = ''; }, tip: t => R ? R.tip(t) : '', reto: () => R ? R.card('conductor') : '', icCard: () => IC ? IC.card() : '', storeCard: () => B ? B.driverCard() : '', shopsCard: () => { dShops.open = true; return dShopsCard(); },
   chat: (t, n) => t ? chatHTML(t, n, true) : chatSync(null), muteBtn: () => paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? 'Activar ruidos del pasajero' : 'Silenciar ruidos del pasajero'}</button>` : '' });
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;

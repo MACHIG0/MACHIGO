@@ -7,7 +7,7 @@ const I = (d, z = 24, w = 2.2) => `<svg width="${z}" height="${z}" viewBox="0 0 
 const P = { moto: 'M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM9 16h4l3-6h-5l-3 3M14 6h2l2 7', carro: 'M4 16v-4l2-5h12l2 5v4ZM4 12h16M7 16v2M17 16v2', pow: 'M12 3v9M6.500 6.500a8 8 0 1 0 11 0', cash: 'M3 7h18v11H3ZM12 15a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z', cal: 'M5 6h14v14H5ZM5 11h14M9 3v4M15 3v4', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20c0-4 3-6 7-6s7 2 7 6', s: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4', ctr: 'M12 3 19 20l-7-4-7 4Z', msg: 'M4 5h16v11H10l-5 4v-4H4Z', tel: 'M6 3h4l1 5-2 2a12 12 0 0 0 5 5l2-2 5 1v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z', go: 'M5 12h14M13 6l6 6-6 6', back: 'M15 5l-7 7 7 7', box: 'M12 3 20 7v10l-8 4-8-4V7ZM4 7l8 4 8-4M12 11v10', qr: 'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h2v2h-2ZM18 18h2v2h-2ZM18 14h2M14 19v1', cam: 'M4 8h4l2-3h4l2 3h4v11H4ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', shirt: 'M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0Z', shop: 'M4 10h16v10H4ZM3 10l2-6h14l2 6M10 20v-6h4v6', fr: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2 20c0-4 3-6 7-6s7 2 7 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2.500.800 4 2.600 4 5.500', bell: 'M6 9a6 6 0 1 1 12 0c0 6 2 8 2 8H4s2-2 2-8M10 20a2 2 0 0 0 4 0', mic: 'M12 14a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3ZM6 11a6 6 0 0 0 12 0M12 17v4', end: 'M6 21V4M6 5h12l-3 4 3 4H6', up: 'M12 20V5M6 11l6-6 6 6', warn: 'M12 4 21 20H3ZM12 10v4M12 17v.100', chk: 'M5 12l5 5 9-10' };
 const ic = (k, z, w) => I(P[k], z, w), ART = M.bike;
 const HRS = null; // en la Villa todavía hay pocos viajes para saber la mejor hora
-const c = { pg: '', end: null, fin: null, skip: new Set(), i: 0, leg: '', more: false, day: 6, slide: null, rad: null, no: 0, gain: null };
+const c = { pg: '', end: null, fin: null, skip: new Set(), i: 0, leg: '', more: false, ask: false, day: 6, slide: null, rad: null, no: 0, gain: null };
 const NAV = () => M.nav(), on = () => S.view === 'd' && !!S.session && !S.recovery && !!S.driver && S.driver.status === 'aprobado';
 const mins = km => Math.max(1, Math.round(km / 22 * 60)); // a unos 22 km/h, como se anda en el pueblo
 const open = () => M.openSort().filter(t => !c.skip.has(t.id));
@@ -54,6 +54,16 @@ function request(Q) {
     <div class="cd-2">${mine ? tx('No puedo, pásalo a otro', `data-a="release" data-v="${t.id}"`) : tx('Ahora no', `data-a="cdno" data-v="${t.id}"`)}${more ? tx(more === 1 ? 'Hay 1 más' : `Hay ${more} más`, 'data-a="cdmore"') : ''}</div></div>`];
 }
 
+// El viaje no se va a dar: el conductor lo cierra (sin cobro ni comisión) o lo pasa a otro
+function noGo(t, env, k) {
+  const shop = env && /^Pedido #/.test(t.pkg_desc || ''), w = env ? 'El cliente' : 'El pasajero', m = k ? Math.ceil(5 - (Date.now() - new Date(t.arrived_at)) / 6e4) : 0;
+  const o = (a, ti, su, dis) => `<button type="button" class="cd-op" ${a} ${dis || S.busy ? 'disabled' : ''}><b>${ti}</b><small>${su}</small></button>`;
+  return `<div class="cd-ng" role="group" aria-label="¿Qué pasó?"><b>¿Qué pasó?</b>
+    ${shop ? '' : o('data-a="cdnogo" data-v="no_va"', `${w} ya no va`, 'Se cancela. No cobras ni debes comisión.')}
+    ${shop || !k ? '' : o('data-a="cdnogo" data-v="no_sale"', `Llegué y ${env ? 'no aparece' : 'no sale'}`, m > 0 ? `Podrás cancelar en ${m} min si no aparece.` : 'Ya esperaste 5 minutos: puedes cancelar.', m > 0)}
+    ${o('data-a="dcancel"', 'Yo no puedo ir', `${env ? 'El envío' : 'El viaje'} sigue y lo toma otro conductor.`)}
+    ${tx('Volver', 'data-a="cdask"')}</div>`;
+}
 function trip(t) {
   const p = S.dPass || {}, env = isEnv(t), n = first(p.full_name) || (env ? 'el cliente' : 'el pasajero'), st = t.status, k = { aceptado: 0, llego: 1, en_viaje: 2 }[st];
   M.chat(t, n); // enciende el chat del viaje
@@ -75,9 +85,10 @@ function trip(t) {
   h += k === 2 ? `<button type="button" class="cd-sl" data-sl="completado"><i></i><b>${next[2]}</b><u>${ic('go', 26, 2.8)}</u></button>` : btn((k ? ic(env ? 'box' : t.vehicle_type === 'moto' ? 'moto' : 'carro', 26) : '') + next[k], `data-a="advance" data-v="${k ? 'en_viaje' : 'llego'}"`, 'nx');
   const row = (a, b, cl = '') => `<div class="${cl}"><span>${a}</span><b>${b}</b></div>`;
   h += `<div class="cd-2">${k === 1 && ph ? `<a class="cd-tx" href="tel:${esc(ph)}">${ic('tel', 19)}Llamar</a>` : ''}${tx(c.more ? 'Menos' : `Cobras ${fx(t.total)} · Detalles`, `data-a="cddet" aria-expanded="${c.more}"`)}</div>`;
+  if (k < 2) h += c.ask ? noGo(t, env, k) : tx(env ? '¿No se va a hacer el envío?' : '¿No se va a dar el viaje?', 'data-a="cdask"').replace('cd-tx', 'cd-tx q');
   if (c.more) h += `<div class="cd-dt">${t.origin_label ? row(env ? 'Recoger en' : 'Sale de', esc(t.origin_label)) : ''}${t.dest_label ? row(env ? 'Entregar en' : 'Va a', esc(t.dest_label)) : ''}${M.paxTxt(t) ? row('Van', M.paxTxt(t)) : ''}${row(t.biz_pays ? 'Te paga el negocio' : 'Cobras en ' + PAY[t.payment_method], fx(t.total))}${row('En bolívares', bsf(t.total, t.bs_rate))}${+t.discount ? row('Cupón (lo pone VillaGo)', fx(t.discount)) : ''}${row(+t.commission < 0 ? 'VillaGo te repone' : 'Comisión VillaGo', fx(Math.abs(t.commission)))}${row('Ganas', fx(t.total - t.commission), 'g')}</div>
     ${env ? M.pkgCard(t) : ''}${M.tip(t)}${k === 1 ? M.honkCard(t) : ''}${k < 2 ? M.muteBtn() : ''}${ph ? '' : `<p class="mut small">El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat. Si ya llegaste y no sale, aparece el botón para llamar.</p>`}
-    ${k < 2 ? '<button type="button" class="btn3 danger" data-a="dcancel">No puedo ir, pásalo a otro conductor</button>' : '<a class="btn3 danger" href="tel:911">Emergencia: llamar al 911</a>'}`;
+    ${k < 2 ? '' : '<a class="btn3 danger" href="tel:911">Emergencia: llamar al 911</a>'}`;
   return ['x' + st, h];
 }
 
@@ -195,6 +206,8 @@ panel.addEventListener('click', e => {
   if (!a.startsWith('cd')) return;
   if (a === 'cdpg') goPage(v); else if (a === 'cdfind') find(); else if (a === 'cdnx') NAV().stop();
   else if (a === 'cdno') { c.skip.add(+v); c.i = 0; M.refit(); M.render(); } else if (a === 'cdundo') { c.skip.clear(); c.i = 0; M.refit(); M.render(); } else if (a === 'cdmore') { c.i++; M.refit(); M.render(); }
+  else if (a === 'cdask') { c.ask = !c.ask; M.render(); }
+  else if (a === 'cdnogo') M.noGo(v);
   else if (a === 'cddet') { c.more = !c.more; M.render(); }
   else if (a === 'cdmsg') { b.disabled = true; M.chatSend(v).then(ok => { if (ok) { b.classList.add('ok'); M.toast('Mensaje enviado.', 'ok'); } else b.disabled = false; }); }
   else if (a === 'cdday') { c.day = +v; panel.querySelectorAll('.cd-wk button').forEach((x, i) => x.setAttribute('aria-pressed', i === c.day)); const d = $('#cdday'); if (d) { const o = parseFloat(d.querySelector('strong').textContent.slice(1)) || 0; d.innerHTML = dayTop(); count(d.querySelector('strong'), o, week()[c.day].v); } }
@@ -211,8 +224,8 @@ const drop = e => { const s = c.slide; if (!s) return; c.slide = null; if (e.typ
 panel.addEventListener('pointerup', drop); panel.addEventListener('pointercancel', drop);
 
 // El viaje terminó: queda en pantalla cuánto cobrar (si se cierra la app, vuelve a salir durante 20 minutos)
-function ended(t, p) { c.more = false; c.end = { ...t, p: p ? { full_name: p.full_name } : null }; try { localStorage.setItem('vg_cobro', JSON.stringify({ u: uid(), at: Date.now(), t: c.end })); } catch (e) { /* sin espacio */ } }
+function ended(t, p) { c.more = c.ask = false; c.end = { ...t, p: p ? { full_name: p.full_name } : null }; try { localStorage.setItem('vg_cobro', JSON.stringify({ u: uid(), at: Date.now(), t: c.end })); } catch (e) { /* sin espacio */ } }
 function restore() { try { const x = JSON.parse(localStorage.getItem('vg_cobro') || 'null'); if (!x) return; if (x.u === uid() && Date.now() - x.at < 12e5 && !S.dTrip) c.end = c.end || x.t; else localStorage.removeItem('vg_cobro'); } catch (e) { /* dato dañado */ } }
-return { on, paint, after, radar, mode, ended, restore, first: () => open()[c.i % Math.max(1, open().length)], list: open, page: v => { c.pg = v; }, home: () => { c.pg = ''; c.end = c.fin = null; }, idle: () => !c.end && !c.fin,
+return { on, paint, after, radar, mode, ended, restore, reset: () => { c.ask = c.more = false; }, first: () => open()[c.i % Math.max(1, open().length)], list: open, page: v => { c.pg = v; }, home: () => { c.pg = ''; c.end = c.fin = null; }, idle: () => !c.end && !c.fin,
   typing: () => !!c.pg && !!document.activeElement && panel.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) };
 };
