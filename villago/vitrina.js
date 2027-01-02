@@ -807,8 +807,8 @@ function checkoutHTML() {
   }
   h += `<h3>Métodos de pago</h3><p class="mut small" style="margin-top:-12px">¿Cómo le pagas los productos a ${esc(b.name)}?</p>
     <div class="paylist" role="radiogroup" aria-label="Método de pago">${Object.entries(PAY).filter(([k]) => (k !== 'pago_movil' || pm) && (k !== 'zelle' || zl)).map(([k, nm]) => `<button type="button" class="payopt" role="radio" data-a="vpay" data-v="${k}" aria-checked="${st.pay === k}"><span class="po-ico" aria-hidden="true">${PICO[k] || '💳'}</span><span class="po-t"><b>${nm}</b><small>${PSUB[k] || ''}</small></span><span class="po-r" aria-hidden="true"></span></button>`).join('')}</div>`;
-  if (st.pay === 'pago_movil' && pm) h += pmBox(`Pago Móvil de ${esc(b.name)}`, pm, sub, rate(), '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale por WhatsApp la <b>captura del pago</b>.</p>');
-  else if (st.pay === 'zelle' && zl) h += zelleBox(`Zelle de ${esc(b.name)}`, zl, sub, '<p class="mut small">Paga cuando el negocio acepte tu pedido y envíale por WhatsApp la <b>captura del pago</b> y el <b>nombre del titular</b> de la cuenta Zelle que pagó.</p>');
+  if (st.pay === 'pago_movil' && pm) h += pmBox(`Pago Móvil de ${esc(b.name)}`, pm, sub, rate(), '<p class="mut small"><b>No pagues todavía.</b> Primero la tienda confirma que lo tiene; ahí te avisamos y tienes 15 minutos para pagar y mandar la captura.</p>');
+  else if (st.pay === 'zelle' && zl) h += zelleBox(`Zelle de ${esc(b.name)}`, zl, sub, '<p class="mut small"><b>No pagues todavía.</b> Primero la tienda confirma que lo tiene; ahí te avisamos y tienes 15 minutos para pagar y mandar la captura con el nombre del titular.</p>');
   else if (st.pay !== 'pago_movil' && st.pay !== 'zelle') h += `<p class="mut small">${st.ful === 'delivery' ? 'El repartidor paga los productos en el negocio y tú se los pagas al recibir, junto con el delivery.' : 'Pagas al retirar en la tienda.'}</p>`;
   h += `<label>Tu teléfono (para que el negocio te contacte)<input data-vf="phone" type="tel" value="${esc(st.phone || (S.profile && S.profile.phone) || '')}" maxlength="14" placeholder="0414-1234567"></label>
     <label>Notas (opcional)<input data-vf="notes" value="${esc(st.notes)}" maxlength="200" placeholder="Ej. Sin cebolla, talla M, tocar el timbre"></label>
@@ -926,14 +926,57 @@ function trackHTML(o) {
   if (!OPEN.includes(o.status)) return '';
   const del = o.fulfillment === 'delivery', L = del ? ['Conductor', 'Tienda', 'Preparando', 'En camino'] : ['Tienda', 'Preparando', 'Listo'];
   const i = del ? { nuevo: hasDrv(o) ? 1 : 0, aceptado: 2, listo: 2, en_camino: 3 }[o.status] : { nuevo: 0, aceptado: 1, listo: 2 }[o.status];
+  if (o.pay_first) { const L2 = del ? ['Conductor', 'Tienda', 'Pago', 'Preparan', 'En camino'] : ['Tienda', 'Pago', 'Preparan', 'Listo'], k0 = del ? 1 : 0, j = o.status === 'nuevo' ? (del && !hasDrv(o) ? 0 : k0) : payLock(o) ? k0 + 1 : o.status === 'en_camino' || (!del && o.status === 'listo') ? k0 + 3 : k0 + 2;
+    return `<ol class="vtrk pf" aria-label="Paso ${j + 1} de ${L2.length}: ${L2[j]}">${L2.map((t, k) => `<li class="${k < j ? 'ok' : k === j ? 'on' : ''}"><i aria-hidden="true">${k < j ? '✓' : k + 1}</i><span>${t}</span></li>`).join('')}</ol>`; }
   return `<ol class="vtrk" aria-label="Paso ${i + 1} de ${L.length}: ${L[i]}">${L.map((t, k) => `<li class="${k < i ? 'ok' : k === i ? 'on' : ''}"><i aria-hidden="true">${k < i ? '✓' : k + 1}</i><span>${t}</span></li>`).join('')}</ol>`;
 }
+// Pago antes de preparar (Zelle y Pago Móvil): la tienda confirma, el cliente paga, la tienda ve el dinero y ahí sale el conductor
+const payLock = o => !!o.pay_first && o.pay_status !== 'confirmado' && ['nuevo', 'aceptado'].includes(o.status);
+const canX = o => o.status === 'nuevo' || (payLock(o) && o.pay_status !== 'reportado'); // puede cancelar mientras no haya avisado que pagó
+const PAYMIN = 15, dueS = o => Math.max(0, Math.round((new Date(o.pay_due) - Date.now()) / 1000)), mmss = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+const ring = o => { const n = dueS(o); return `<span class="pring${n < 120 ? ' low' : ''}" data-due="${esc(o.pay_due)}" style="--p:${Math.min(100, n / (PAYMIN * .6))}" role="timer" aria-label="Tiempo para pagar"><b>${mmss(n)}</b><small>min</small></span>`; };
+setInterval(() => { if (!document.hidden) document.querySelectorAll('[data-due]').forEach(e => { const n = dueS({ pay_due: e.dataset.due }); e.style.setProperty('--p', Math.min(100, n / (PAYMIN * .6))); e.classList.toggle('low', n < 120); const b = e.querySelector('b'); if (b) b.textContent = mmss(n); }); }, 1000);
+// Dibujo de la tienda: la insignia cambia según el momento (busca, escudo, listo)
+const payArt = k => `<svg class="cpart ${k}" viewBox="0 0 120 104" aria-hidden="true"><ellipse cx="58" cy="97" rx="48" ry="5" fill="#000" opacity=".13"/><rect x="17" y="40" width="78" height="55" rx="6" fill="#FFEEE0"/><rect x="25" y="55" width="30" height="26" rx="4" fill="#BFD3E8"/><path d="M28 78l12-20h7L35 78z" fill="#fff" opacity=".6"/><rect x="63" y="55" width="24" height="40" rx="4" fill="#0F488A"/><circle cx="82" cy="76" r="2.200" fill="#FF8A1F"/><path d="M18 18h76l8 22H10z" fill="#FF8A1F"/><path d="M33.200 18h15.200L46.800 40H28.400zM63.600 18h15.200l4.800 22H65.200z" fill="#fff"/><path d="M10 40h18.400a9.200 9.200 0 0 1-18.400 0zM46.800 40h18.400a9.200 9.200 0 0 1-18.400 0zM83.600 40H102a9.200 9.200 0 0 1-18.400 0z" fill="#F0700F"/><path d="M28.400 40h18.400a9.200 9.200 0 0 1-18.400 0zM65.200 40h18.400a9.200 9.200 0 0 1-18.400 0z" fill="#F3F4F6"/>
+  <g class="cpbag"><path d="M34 74h20l2 21H32z" fill="#F97316"/><path d="M39 76v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#7C2D12" stroke-width="2"/><circle cx="40.500" cy="83" r="1.500" fill="#7C2D12"/><circle cx="47.500" cy="83" r="1.500" fill="#7C2D12"/><path d="M40.500 87q3.500 3.500 7 0" fill="none" stroke="#7C2D12" stroke-width="1.700" stroke-linecap="round"/></g>
+  <g class="cpbdg">${k === 'look' ? '<circle cx="98" cy="66" r="13" fill="#fff" stroke="#0B4A8B" stroke-width="5"/><path d="M107 76l9 10" stroke="#0B4A8B" stroke-width="7" stroke-linecap="round"/>' : `<path d="M98 50l17 6v13c0 11-7 18-17 22-10-4-17-11-17-22V56z" fill="${k === 'ok' ? '#16A34A' : '#0B4A8B'}" stroke="#fff" stroke-width="3.500" stroke-linejoin="round"/>${k === 'wait' ? '<path d="M98 62v9l6 4" fill="none" stroke="#FF8A1F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' : '<path d="M90 70l6 6 10-11" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/>'}`}</g></svg>`;
+const cpHero = (k, ti, su, right) => `<div class="cphero"><div><b>${ti}</b><p>${su}</p></div>${right || payArt(k)}</div>`;
+const SHLD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></svg>';
+const sure = L => `<ul class="cpsure">${L.map(x => `<li>${SHLD}<span>${x}</span></li>`).join('')}</ul>`;
+// El cliente paga en dos pantallas cortas: los datos y luego la captura
+function payFirstHTML(o, b) {
+  const zelle = o.pay_method === 'zelle', shop = esc(b.name || 'la tienda'), del = o.fulfillment === 'delivery', how = zelle ? 'Zelle' : 'Pago Móvil';
+  if (o.pay_status === 'confirmado') return `<div class="cpay">${cpHero('ok', '¡Pago recibido!', `${shop} ya vio tu pago y está preparando tu pedido.`)}</div>`;
+  if (!OPEN.includes(o.status)) return '';
+  if (o.status === 'nuevo') return `<div class="cpay">${cpHero('look', 'Están buscando tu pedido', `${shop} está viendo si lo tiene. Te avisamos enseguida.`)}${sure(['<b>Todavía no pagues.</b> Así no pagas por algo que se agotó.'])}</div>`;
+  if (o.pay_status === 'reportado') return `<div class="cpay">${cpHero('wait', '¡Ya casi es tuyo!', `${shop} está mirando que tu pago llegó.`)}<ol class="cpnext"><li class="d">Mandaste tu captura</li><li class="a">La tienda confirma el pago</li><li>${del ? 'Lo prepara y sale tu conductor' : 'Lo prepara para que lo retires'}</li></ol><button type="button" class="btn3" data-a="vproofv" data-v="${o.id}">Ver mi captura</button></div>`;
+  const pm = zelle ? null : pmOf(b), zl = zelle ? zelleOf(b) : null, pr = st.proof[o.id], two = (st.payStep || {})[o.id] === 2;
+  const row = (l, v, c) => `<button type="button" class="cprow" data-a="copy" data-v="${esc(c == null ? v : c)}" aria-label="Copiar ${l}: ${esc(v)}"><span><small>${l}</small><b>${esc(v)}</b></span><em>Copiar</em></button>`;
+  const amt = zelle ? fx(o.subtotal) : bsf(o.subtotal, o.bs_rate), rawA = zelle ? (+o.subtotal).toFixed(2) : (o.subtotal * o.bs_rate).toFixed(2).replace('.', ',');
+  let h = `<div class="cpay">${cpHero('', '¡Sí lo tienen!', `${shop} confirmó tu pedido. Págalo antes de que se acabe el tiempo.`, o.pay_due ? ring(o) : '')}
+    ${o.pay_status === 'rechazado' ? `<p class="cpbad"><b>${shop} no encontró tu pago.</b> ${esc(o.pay_note || 'Revisa la captura')}</p>` : ''}
+    <div class="cpst" role="img" aria-label="Paso ${two ? 2 : 1} de 2"><span class="${two ? 'd' : 'a'}">1 · Paga</span><span class="${two ? 'a' : ''}">2 · Captura</span></div>`;
+  if (!pm && !zl) return h + `<p class="note small">Escríbele a la tienda para que te pase sus datos de ${how}.</p></div>`;
+  if (!two) h += `<div class="cpamt"><small>Vas a pagar por ${how}</small><strong>${amt}</strong>${zelle ? '' : `<small>${fx(o.subtotal)}</small>`}</div>
+      <p class="cptip">Toca cada dato y se copia solo:</p>
+      <div class="cprows">${zl ? row('Correo o teléfono Zelle', zl.id) + row('A nombre de', zl.name) : row('Banco', pm.bank, pm.bank.slice(0, 4)) + row('Teléfono', phoneFmt(pm.phone), pm.phone) + row('Cédula', pm.id, pm.id.replace('-', ''))}${row('Monto exacto', amt, rawA)}</div>
+      <button type="button" class="btn vbig" data-a="vpstep" data-v="${o.id}|2">Ya pagué, seguir</button>
+      ${sure([`Le pagas directo a ${shop}, que ya confirmó que lo tiene.`, del ? 'Tu conductor ya está apartado. El delivery se lo pagas a él al recibir.' : 'Te avisamos cuando puedas pasar a retirarlo.'])}`;
+  else h += `<label class="cpdrop${pr ? ' ok' : ''}">${pr ? `<img src="${pr.url}" alt="Tu captura"><span><b>¡Captura lista!</b><small>Toca para cambiarla</small></span>` : `<i aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M12 15V4M7.500 8.500L12 4l4.500 4.500"/></svg></i><span><b>Elige la captura del pago</b><small>La pantalla donde dice que salió bien</small></span>`}<input type="file" accept="image/*" data-vproof="${o.id}"></label>
+      ${zelle ? `<label>¿A nombre de quién está el Zelle que pagó?<input data-vholder="${o.id}" value="${esc(st.payHolder[o.id] || '')}" maxlength="80" autocomplete="name" placeholder="Nombre y apellido"></label>` : `<label>Últimos números de la referencia <small class="mut">(si los tienes)</small><input data-vref="${o.id}" value="${esc(st.payRef[o.id] || '')}" maxlength="40" inputmode="numeric" placeholder="Ej: 1234"></label>`}
+      <button type="button" class="btn vbig" data-a="vpaid" data-v="${o.id}"${pr ? '' : ' aria-disabled="true"'}>Enviar a la tienda</button>
+      <button type="button" class="linkbtn" data-a="vpstep" data-v="${o.id}|1">Ver los datos otra vez</button>
+      ${sure(['Tu captura solo la ven la tienda y VillaGo.'])}`;
+  return h + '</div>';
+}
+const ostOf = o => payLock(o) && o.status === 'aceptado' ? [o.pay_status === 'reportado' ? 'Revisando pago' : 'Por pagar', 'w'] : OST[o.status] || [o.status, ''];
 // Mientras la tienda no confirma: cuánto lleva, qué estamos haciendo y cómo llamarla
 function waitBizHTML(o, b) {
   if (o.status !== 'nuevo' || (o.fulfillment === 'delivery' && !hasDrv(o))) return '';
   const full = st.list.find(x => x.id === o.business_id), n = esc(b.name || 'la tienda');
   if (full && isOpen(full) === false) return `<div class="vpay wait"><b>🌙 ${n} está cerrado a esta hora</b><p class="small">${opensTxt(full)} Ahí confirma tu pedido y te avisamos.</p></div>`;
   const m = Math.floor((Date.now() - new Date(o.updated_at)) / 6e4), tel = b.phone ? String(b.phone).replace(/\D/g, '') : '';
+  if (o.pay_first && m < 2) return '';
   return `<div class="vpay wait"><b>⏳ Esperando que ${n} confirme${m >= 1 ? ` · ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h'}` : ''}</b>
     <p class="small">${m >= 2 ? (tel ? 'Está tardando. Una llamada suele resolverlo:' : 'Está tardando un poco. Le estamos avisando otra vez.') : 'Le acabamos de avisar. Si tarda, le insistimos por ti.'}</p>
     ${tel && m >= 2 ? `<div class="row wrap2"><a class="btn2" href="tel:${esc(tel)}">📞 Llamar a la tienda</a></div>` : ''}</div>`;
@@ -942,7 +985,7 @@ function ordersHTML() {
   if (!st.ordersLoaded) return '<p class="mut">Cargando tus pedidos…</p>';
   if (!st.orders.length) { const n = openCount(); return window.MGE('Tu primer pedido te espera', n > 1 ? `Hay ${n} negocios abiertos ahora. Pide y te lo llevamos.` : 'Elige en las tiendas de Villa del Rosario y te lo llevamos.', '<button type="button" class="btn" data-a="vtab" data-v="shop">Ver tiendas</button><button type="button" class="btn3" data-a="vabre" data-v="comida">Quiero comida</button>'); }
   return '<h2>Mis pedidos</h2>' + (st.orders.some(o => OPEN.includes(o.status)) ? pushAsk('Activa las notificaciones y te avisamos cuando el negocio confirme y cuando llegue tu pedido, aunque estés lejos o con la app cerrada.') : '') + '<div class="list">' + st.orders.map(o => {
-    const b = o.businesses || {}, [sn, sc] = OST[o.status] || [o.status, ''];
+    const b = o.businesses || {}, [sn, sc] = ostOf(o);
     const msg = {
       nuevo: '', aceptado: 'El negocio lo está preparando.',
       listo: o.fulfillment === 'retiro' ? 'Ya puedes retirarlo en la tienda.' : 'Listo. Tu conductor va a buscarlo.',
@@ -950,14 +993,14 @@ function ordersHTML() {
     }[o.status];
     const r = st.rateFor[o.id] || 0;
     return `<div class="card vorder"><div class="row between"><div class="row" style="justify-content:flex-start;gap:10px"><span class="vlogo sm">${logoIn(b)}</span><div><b>${esc(b.name || 'Negocio')}</b><p class="mut small">#${o.id} · ${esc(timeAgo(o.created_at))}</p></div></div><span class="badge ${sc}">${sn}</span></div>
-      ${trackHTML(o)}${msg ? `<p class="small">${esc(msg)}</p>` : ''}${waitBizHTML(o, b)}${itemsHTML(o)}
+      ${trackHTML(o)}${msg && !(o.pay_first && ['nuevo', 'aceptado'].includes(o.status)) ? `<p class="small">${esc(msg)}</p>` : ''}${waitBizHTML(o, b)}${o.pay_first && (o.fulfillment !== 'delivery' || hasDrv(o) || ['reportado', 'confirmado'].includes(o.pay_status)) ? payHTML(o, b) : ''}${itemsHTML(o)}
       <p class="small">Total productos <b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · ${PAY[o.pay_method]} · ${o.fulfillment === 'delivery' ? 'Delivery a ' + esc(o.dest_label || 'tu ubicación') : 'Retiro en tienda'}</p>
-      ${o.delivery_prepaid && OPEN.includes(o.status) ? '<p class="ok small">✅ La tienda confirmó que también le pagaste el delivery. <b>No le pagues nada al conductor.</b></p>' : ''}${custDrvHTML(o)}${o.fulfillment !== 'delivery' || hasDrv(o) || o.pay_status ? payHTML(o, b) : ''}
+      ${o.delivery_prepaid && OPEN.includes(o.status) ? '<p class="ok small">✅ La tienda confirmó que también le pagaste el delivery. <b>No le pagues nada al conductor.</b></p>' : ''}${custDrvHTML(o)}${!o.pay_first && (o.fulfillment !== 'delivery' || hasDrv(o) || o.pay_status) ? payHTML(o, b) : ''}
       <div class="row wrap2">${o.status === 'en_camino' && o.trip_id ? '<button type="button" class="btn2" data-a="vtrack">Seguir mi pedido en el mapa</button>' : ''}
-      ${b.phone && OPEN.includes(o.status) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina VillaGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
-      ${o.status === 'nuevo' && st.confirm !== 'oc' + o.id ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">Cancelar pedido</button>` : ''}
+      ${o.pay_first && ['cancelado', 'rechazado'].includes(o.status) && o.cancel_reason !== 'Me equivoqué' ? `<p class="note small" style="flex:1 1 100%">${o.pay_status === 'reportado' || o.pay_status === 'confirmado' ? '<b>Ya habías pagado.</b> Escríbele a la tienda para que te devuelva el dinero.' : 'Si llegaste a pagar, escríbele a la tienda.'}</p>` : ''}${b.phone && (OPEN.includes(o.status) || (o.pay_first && ['cancelado', 'rechazado'].includes(o.status))) ? `<a class="btn3" href="${waLink(b.phone, `Hola, es sobre mi pedido #${o.id} de la Vitrina VillaGo.`)}" target="_blank" rel="noopener">Escribir al negocio</a>` : ''}
+      ${canX(o) && st.confirm !== 'oc' + o.id ? `<button type="button" class="btn3 danger" data-a="vocancel" data-v="${o.id}">Cancelar pedido</button>` : ''}
       ${['entregado', 'cancelado', 'rechazado'].includes(o.status) && b.id ? `<button type="button" class="${o.status === 'entregado' ? 'btn2' : 'btn3'}" data-a="vagain" data-v="${o.id}">🔁 Pedir lo mismo</button>` : ''}</div>
-      ${o.status === 'nuevo' && st.confirm === 'oc' + o.id ? `<div class="vpay"><b>¿Por qué lo cancelas?</b><p class="small">Toca una opción y se cancela.</p><div class="chips">${CWHY.map(w => `<button type="button" class="chip" data-a="vocwhy" data-v="${o.id}|${w}">${w}</button>`).join('')}</div><button type="button" class="linkbtn" data-a="vocno">No, seguir esperando</button></div>` : ''}
+      ${canX(o) && st.confirm === 'oc' + o.id ? `<div class="vpay"><b>¿Por qué lo cancelas?</b><p class="small">Toca una opción y se cancela.</p><div class="chips">${CWHY.map(w => `<button type="button" class="chip" data-a="vocwhy" data-v="${o.id}|${w}">${w}</button>`).join('')}</div><button type="button" class="linkbtn" data-a="vocno">No, seguir esperando</button></div>` : ''}
       ${o.status === 'entregado' && !o.rating ? `<div class="vrate"><span class="small">¿Qué tal ${esc(b.name || 'el negocio')}?</span><div class="stars" role="radiogroup" aria-label="Calificación">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === r}" class="${n <= r ? 'on' : ''}" data-a="vstar" data-v="${o.id}|${n}" aria-label="${n} estrellas">★</button>`).join('')}</div>${r ? `<button type="button" class="btn3" data-a="vrate" data-v="${o.id}">Enviar</button>` : ''}</div>` : o.rating ? `<p class="mut small">Calificaste ${'★'.repeat(o.rating)}</p>` : ''}
       ${o.status === 'entregado' && o.rating >= 4 && b.id ? testiAsk('cliente', o.id, `¿Nos cuentas en una línea cómo te fue con ${esc(b.name || 'tu pedido')}?`, 'Con tu permiso lo ponemos en la app para que otros vecinos se animen. Si no quieres, no pasa nada.') : ''}
     </div>`;
@@ -972,11 +1015,12 @@ function custDrvHTML(o) {
   if (!d) return '<p class="mut small">Cargando tu conductor…</p>';
   if (d.status === 'buscando') return `<div class="vpay wait"><b>🔎 Buscando tu conductor…</b><p class="small">Apenas uno acepte te avisamos, y ahí le pagas a la tienda. ${d.mins >= 3 ? 'Está tardando un poco: puedes esperar o cancelar el pedido.' : ''}</p>${true ? `<button type="button" class="btn3" data-a="vrelc" data-v="${o.id}">📣 Avisar a todos los conductores</button>` : ''}</div>`;
   if (!d.name) return '';
-  const wait = ['nuevo', 'aceptado'].includes(o.status) ? '<p class="mut small">Cuando la tienda lo tenga listo, tu conductor pasa a buscarlo y te lo trae.</p>' : '';
+  const wait = ['nuevo', 'aceptado'].includes(o.status) ? `<p class="mut small">${payLock(o) ? 'Tu conductor ya está apartado. Sale apenas la tienda confirme tu pago.' : 'Cuando la tienda lo tenga listo, tu conductor pasa a buscarlo y te lo trae.'}</p>` : '';
   return drvBox(d, 'cust') + wait;
 }
 function payHTML(o, b) {
   if (o.pay_method !== 'pago_movil' && o.pay_method !== 'zelle') return '';
+  if (o.pay_first) return payFirstHTML(o, b);
   const zelle = o.pay_method === 'zelle', shop = esc(b.name || 'la tienda');
   if (o.pay_status === 'confirmado') return `<div class="vpay ok"><b>✅ ¡Pago recibido!</b><p class="small">${shop} confirmó que le llegó tu pago.</p></div>`;
   if (!OPEN.includes(o.status)) return '';
@@ -1020,11 +1064,19 @@ function bizPayHTML(o) {
   const how = o.pay_method === 'zelle' ? 'Zelle' : 'Pago Móvil';
   if (o.pay_status === 'confirmado') return `<p class="ok small">✅ Pago recibido por ${how}.</p>`;
   if (o.pay_status === 'rechazado') return `<p class="small">❌ Le dijiste que no te llegó. Esperando que lo envíe otra vez.</p>`;
+  if (o.pay_first && o.pay_status === 'reportado') return `<div class="cpay">${cpHero('wait', 'Te mandaron la captura', `Abre tu ${o.pay_method === 'zelle' ? 'Zelle' : 'banco'} y busca este pago:`)}
+    <dl class="cpchk"><div><dt>Monto</dt><dd>${o.pay_method === 'zelle' ? fx(o.subtotal) : bsf(o.subtotal, o.bs_rate)}</dd></div>${o.pay_holder ? `<div><dt>Lo mandó</dt><dd>${esc(o.pay_holder)}</dd></div>` : ''}${o.pay_ref ? `<div><dt>Referencia</dt><dd>${esc(o.pay_ref)}</dd></div>` : ''}</dl>
+    <button type="button" class="btn3" data-a="vproofv" data-v="${o.id}">Ver la captura</button>
+    <button type="button" class="btn vbig" data-a="vpayok" data-v="${o.id}">Ya vi el dinero en mi cuenta</button>
+    <button type="button" class="btn3 danger" data-a="vpayno" data-v="${o.id}">${st.confirm === 'pn' + o.id ? '¿Seguro? Avisar que no llegó' : 'No me ha llegado'}</button>
+    ${sure(['<b>La captura sola no basta:</b> confirma solo cuando veas el dinero.'])}</div>`;
   if (o.pay_status === 'reportado') return `<div class="vpay hot"><b>💸 El cliente dice que ya te pagó ${fx(o.subtotal)}</b>
     <p class="small">Por ${how}${o.pay_ref ? ` · Ref <b>${esc(o.pay_ref)}</b>` : ''}${o.pay_holder ? ` · Titular <b>${esc(o.pay_holder)}</b>` : ''}</p>
     <button type="button" class="btn3 vbig" data-a="vproofv" data-v="${o.id}">🖼️ Ver la captura</button>
     <p class="mut small">Revisa en tu banco que el pago llegó y toca un botón:</p>${o.fulfillment === 'delivery' ? `<p class="note small">El cliente solo debía pagarte los productos (${fx(o.subtotal)}). Si te pagó también el delivery, toca abajo «El cliente también me pagó el delivery» y págaselo tú al conductor cuando venga por el pedido.</p>` : ''}
     <div class="row wrap2"><button type="button" class="btn" data-a="vpayok" data-v="${o.id}">✅ Sí, me llegó</button><button type="button" class="btn3 danger" data-a="vpayno" data-v="${o.id}">${st.confirm === 'pn' + o.id ? '¿Seguro? No llegó' : '❌ No me llegó'}</button></div></div>`;
+  if (payLock(o)) return o.status === 'nuevo' ? `<div class="cpay">${cpHero('look', '¿Lo tienes?', `Si dices que sí, le pedimos al cliente ${fx(o.subtotal)} por ${how}.`)}${sure(['<b>Cobras antes de prepararlo.</b> Espera el pago para empezar.'])}</div>`
+    : `<div class="cpay">${cpHero('', 'El cliente está pagando', `${fx(o.subtotal)} por ${how}. Te avisamos cuando mande la captura.`, ring(o))}${sure(['<b>No lo prepares todavía.</b> Si no paga a tiempo, se cancela solo.'])}</div>`;
   return OPEN.includes(o.status) ? `<p class="mut small">⏳ Esperando que el cliente pague por ${how} y mande la captura. Te avisamos.</p>` : '';
 }
 
@@ -1149,10 +1201,11 @@ function inboxHTML() {
   if (!isFull(b) && !st.mOrders.length) return '<p class="mut">Aquí te llegan los pedidos cuando tu plan esté activo.</p>';
   const wait = st.mOrders.filter(waitDrv).length, act = st.mOrders.filter(o => OPEN.includes(o.status) && !waitDrv(o)), old = st.mOrders.filter(o => !OPEN.includes(o.status)).slice(0, 15);
   const card = o => {
-    const [sn, sc] = OST[o.status] || [o.status, ''], del = o.fulfillment === 'delivery';
+    const [sn, sc] = ostOf(o), del = o.fulfillment === 'delivery';
     let btns = '';
     const od = st.od[o.id];
-    if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">Aceptar pedido</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
+    if (o.status === 'nuevo') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|aceptado">${payLock(o) ? 'Sí lo tengo · pedir el pago' : 'Aceptar pedido'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
+    else if (payLock(o)) btns = o.pay_status === 'reportado' ? '' : `<button type="button" class="btn3" data-a="vpayout" data-v="${o.id}">${st.confirm === 'po' + o.id ? '¿Ya viste el dinero? Sí, seguir' : 'Ya me pagó por fuera'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'aceptado') btns = `<button type="button" class="btn" data-a="vou" data-v="${o.id}|listo">${del ? '📦 Está listo · avisar al conductor' : 'Está listo para retirar'}</button><button type="button" class="btn3 danger" data-a="vou" data-v="${o.id}|rechazado">Rechazar</button>`;
     else if (o.status === 'listo') btns = !del ? `<button type="button" class="btn" data-a="vou" data-v="${o.id}|entregado">Ya lo retiró</button>`
       : o.trip_id ? (hasDrv(o) ? '<p class="ok small">⏳ Le avisamos al conductor que ya está listo. Va a buscarlo.</p>' : `<p class="ok small">⏳ Avisamos a los conductores VillaGo.</p><p class="note small">¿Hay un conductor en tu negocio? Que abra VillaGo → <b>Panel de conductor</b> y acepte el pedido <b>#${o.id}</b>.</p>`) : `<button type="button" class="btn" data-a="vdrv" data-v="${o.id}|en_camino">🏍️ Pedir conductor VillaGo</button>`;
@@ -1162,7 +1215,7 @@ function inboxHTML() {
     return `<div class="card vorder${o.status === 'nuevo' ? ' new' : ''}"><div class="row between"><b>#${o.id} · ${esc(o.customer_name || 'Cliente')}</b><span class="badge ${sc}">${sn}</span></div>
       <p class="mut small">${esc(timeAgo(o.created_at))} · ${del ? '🏍️ Delivery VillaGo' : '🏪 Retira en tienda'}${o.customer_phone ? ` · <a href="${waLink(o.customer_phone, `Hola, es ${b.name} por tu pedido #${o.id} de VillaGo.`)}" target="_blank" rel="noopener">${esc(phoneFmt(o.customer_phone))}</a>` : ''}</p>
       ${itemsHTML(o)}<p class="small"><b>${fx(o.subtotal)}</b> (${bsf(o.subtotal, o.bs_rate)}) · paga con ${PAY[o.pay_method]}</p>
-      ${dline}${bizPayHTML(o)}${o.pay_status === 'reportado' || o.pay_status === 'confirmado' ? prepHTML(o) : ''}
+      ${o.pay_first ? bizPayHTML(o) + dline : dline + bizPayHTML(o)}${o.pay_status === 'confirmado' || (o.pay_status === 'reportado' && !o.pay_first) ? prepHTML(o) : ''}
       ${del && o.dest_label ? `<p class="small">📍 ${esc(o.dest_label)}</p>` : ''}${o.notes ? `<p class="note small">${esc(o.notes)}</p>` : ''}
       ${o.cancel_reason ? `<p class="mut small">El cliente canceló: ${esc(o.cancel_reason)}</p>` : ''}${o.reject_reason ? `<p class="mut small">Motivo: ${esc(o.reject_reason)}</p>` : ''}${o.rating ? `<p class="mut small">Te calificó ${'★'.repeat(o.rating)}</p>` : ''}
       ${btns ? `<div class="row wrap2">${btns}</div>` : ''}</div>`;
@@ -1814,6 +1867,14 @@ panel.addEventListener('click', async e => {
     st.confirm = null; b.disabled = true;
     const { error } = await sb.rpc('biz_payment_review', { p_order: +v, p_ok: a === 'vpayok', p_note: null });
     if (error) toastErr(error); else { sfx('ok'); toast(a === 'vpayok' ? '¡Pago confirmado! Le avisamos al cliente.' : 'Le avisamos al cliente que no llegó.', 'ok'); }
+    await loadMineTab(); rr();
+  }
+  else if (a === 'vpstep') { const [id, n] = v.split('|'); (st.payStep = st.payStep || {})[id] = +n; rr(); const c = document.querySelector('.cpay'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  else if (a === 'vpayout') {
+    if (st.confirm !== 'po' + v) { st.confirm = 'po' + v; rr(); return; }
+    st.confirm = null; b.disabled = true;
+    const { error } = await sb.rpc('biz_paid_outside', { p_order: +v });
+    if (error) toastErr(error); else { sfx('ok'); toast('¡Listo! Ya puedes prepararlo.', 'ok'); }
     await loadMineTab(); rr();
   }
   else if (a === 'vdrvqr') {
