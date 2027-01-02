@@ -2217,5 +2217,5 @@ body.cd .vj-bt{max-height:58vh;max-height:58dvh}.nv-nx span:first-child{min-widt
 
 /* Liberarme de un envío */
 .cd-fr p{margin:-4px 0 2px;font-size:14.5px;color:var(--mut)}.cd-fr>small{text-align:center;font-size:13.5px;color:var(--mut)}.cd-fr label{display:grid;gap:5px;font-size:14px;font-weight:600}.cd-fr textarea{width:100%;font-size:16px;border-radius:14px;padding:11px 13px;resize:none}
-.cd-fw{display:flex;flex-wrap:wrap;gap:8px}.cd-fw button{min-height:46px;padding:10px 14px;border:2px solid transparent;border-radius:14px;background:var(--card);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}.cd-fw [aria-pressed=true]{border-color:#F59E0B;background:light-dark(#FFF1C9,#4A3B0A)}
+.cd-fw{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cd-fw button{min-height:58px;padding:9px 12px;line-height:1.25;text-align:left;border:2px solid transparent;border-radius:14px;background:var(--card);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}.cd-fw [aria-pressed=true]{border-color:#F59E0B;background:light-dark(#FFF1C9,#4A3B0A)}
 .cd-fr .cd-fn{margin:2px 0;padding:10px 13px;border-radius:13px;background:light-dark(#FFF1C9,#3A2E08);color:var(--ink)}.cd-go.fr:disabled{opacity:.6}

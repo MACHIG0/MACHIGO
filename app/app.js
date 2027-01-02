@@ -1194,7 +1194,7 @@ async function onTrip(t) {
     sfx('ok'); aviso(isEnv(t) ? 'entregado' : 'gracias');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
-    toast(t.cancelled_by === 'admin' ? 'MachiGo canceló el viaje.' : t.cancelled_by === 'conductor' ? (/no salió/.test(t.cancel_reason || '') ? 'Tu conductor te esperó y no saliste, por eso canceló.' : 'Tu conductor canceló porque le avisaron que ya no ibas.') + ' Si todavía lo necesitas, pide otro.' : 'Viaje cancelado.');
+    toast(t.cancelled_by === 'admin' ? 'MachiGo canceló el viaje.' : t.cancelled_by === 'conductor' && isEnv(t) && !/no salió|ya no va/.test(t.cancel_reason || '') ? `Tu conductor no pudo completar el envío. Motivo: ${t.cancel_reason || 'no lo dijo'}.` : t.cancelled_by === 'conductor' ? (/no salió/.test(t.cancel_reason || '') ? 'Tu conductor te esperó y no saliste, por eso canceló.' : 'Tu conductor canceló porque le avisaron que ya no ibas.') + ' Si todavía lo necesitas, pide otro.' : 'Viaje cancelado.');
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');

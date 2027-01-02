@@ -61,10 +61,10 @@ function request(Q) {
 function freeBox(t, k) {
   const shop = /^Pedido #/.test(t.pkg_desc || ''), at = k === 2 ? t.started_at : t.arrived_at, m = Math.ceil(5 - (Date.now() - new Date(at)) / 6e4);
   const W = k === 2 ? ['El cliente no aparece', 'El cliente no quiere pagar', 'La dirección está mal', 'Se dañó mi vehículo'] : [shop ? 'La tienda no me entrega el pedido' : 'No me entregan el envío', 'El cliente no ha pagado', 'Está tardando demasiado', 'Se dañó mi vehículo'];
-  return `<div class="cd-ng cd-fr" role="group" aria-label="Liberarme de este envío"><b>¿Qué pasó?</b><p>Dinos el motivo y quedas libre. Nosotros avisamos.</p>
+  return `<div class="cd-ng cd-fr" role="group" aria-label="Liberarme de este envío"><b>¿Qué pasó?</b><p>Toca el motivo y quedas libre.</p>
     <div class="cd-fw">${W.map(w => `<button type="button" data-a="cdfw" data-v="${w}" aria-pressed="${c.why === w}">${w}</button>`).join('')}</div>
     <label>O escríbelo tú<textarea data-cdwhy rows="2" maxlength="140" placeholder="Ej: toqué tres veces y no salió nadie"></textarea></label>
-    ${k === 2 ? `<p class="cd-fn">${shop ? '<b>Devuelve el pedido a la tienda.</b> Ya le avisamos que vas.' : '<b>Devuelve el paquete</b> a quien te lo dio.'}</p>` : ''}
+    ${k === 2 ? `<p class="cd-fn">${shop ? '<b>Devuelve el pedido a la tienda.</b> Le avisamos que vas.' : '<b>Devuelve el paquete</b> a quien te lo dio.'}</p>` : ''}
     ${btn(m > 0 ? `Podrás liberarte en ${m} min` : S.busy ? 'Liberando…' : 'Liberarme', `data-a="cdfree" ${m > 0 || S.busy ? 'disabled' : ''}`, 'fr')}
     <small>No cobras ni debes comisión por este envío.</small>${tx('Volver', 'data-a="cdask"')}</div>`;
 }

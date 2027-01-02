@@ -1187,7 +1187,7 @@ async function onTrip(t) {
     sfx('ok'); aviso(isEnv(t) ? 'entregado' : 'gracias');
   } else if (t.status === 'cancelado') {
     unsub('trip'); unsub('tdrv'); S.trip = null; S.sos = false;
-    toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : t.cancelled_by === 'conductor' ? (/no salió/.test(t.cancel_reason || '') ? 'Tu conductor te esperó y no saliste, por eso canceló.' : 'Tu conductor canceló porque le avisaron que ya no ibas.') + ' Si todavía lo necesitas, pide otro.' : 'Viaje cancelado.');
+    toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : t.cancelled_by === 'conductor' && isEnv(t) && !/no salió|ya no va/.test(t.cancel_reason || '') ? `Tu conductor no pudo completar el envío. Motivo: ${t.cancel_reason || 'no lo dijo'}.` : t.cancelled_by === 'conductor' ? (/no salió/.test(t.cancel_reason || '') ? 'Tu conductor te esperó y no saliste, por eso canceló.' : 'Tu conductor canceló porque le avisaron que ya no ibas.') + ' Si todavía lo necesitas, pide otro.' : 'Viaje cancelado.');
   } else if (t.driver_id !== prev.driver_id) {
     await loadTripDriver();
     if (prev.driver_id && !t.driver_id) toast('El conductor no pudo ir. Buscando otro…');
@@ -2299,6 +2299,14 @@ async function driverNoGo(why) {
   S.busy = false;
   if (error) { toastErr(error); render(); return; }
   S.dTrip = null; unsub('dtrip'); CD.reset(); toast('Viaje cancelado. No debes comisión y ya puedes tomar otro.', 'ok'); await loadOpen(); render();
+}
+async function driverFree(why) {
+  if (!S.dTrip || S.busy) return;
+  S.busy = true; const back = S.dTrip.status === 'en_viaje', shop = /^Pedido #/.test(S.dTrip.pkg_desc || ''); render();
+  const { error } = await sb.rpc('driver_free_trip', { p_trip: S.dTrip.id, p_reason: why });
+  S.busy = false;
+  if (error) { toastErr(error); render(); return; }
+  S.dTrip = null; unsub('dtrip'); CD.reset(); toast(back ? (shop ? 'Quedaste libre. Devuelve el pedido a la tienda: ya le avisamos.' : 'Quedaste libre. Devuelve el paquete a quien te lo dio.') : 'Quedaste libre y sin deber comisión. Ya puedes tomar otro.', 'ok'); await loadOpen(); render();
 }
 function watchDTrip() {
   unsub('dtrip');
@@ -4263,7 +4271,7 @@ const V = window.MGV ? window.MGV({ B, S, sb, $, panel, esc, fx, bsf, kmf, toast
 const T = window.MGT ? window.MGT({ S, sb, $, panel, esc, fx, bsf, toast, toastErr, toJpeg, uid, render, goView, pmBox, phoneFmt, brand: 'VillaGo', loadQRjs, push: m => enablePush(m) }) : null;
 const G = window.MGP ? window.MGP({ S, sb, $, panel, esc, fx, toast, toastErr, sfx, timeAgo, toJpeg, render, renderPanel, goView, requote, pushAsk }) : null;
 const NAV = window.MGN ? window.MGN({ S, esc, distKm, kmf, minTxt, toast, render, map: () => map, clear: () => { clearMarkers(); lastFit = ''; }, wake: () => syncWake() }) : null;
-const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, pinAt, noGo: driverNoGo, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
+const CD = window.MGCD({ S, $, panel, esc, fx, bsf, kmf, PAY, VEH, KIND, L, uid, first, isEnv, avatarIn, distKm, norm, localSearch, photon, center: C.center, bike: ART.bike, CW, toast, render, advance, chatSend, tripNav, pinAt, noGo: driverNoGo, free: driverFree, buyCard, buys, pkgCard, paxTxt, gpsBox, honkCard, pushCard, helpCard, debtCard, pmCard, uniCard, qrCard, altVehCard, vphotoCard, profileCard, actCard, availHTML, openSort, pickMin, minWord, cdLeft, uniform, blocked,
   nav: () => NAV, map: () => map, pg: () => PG, pax: k => paxInf[k], passPhone: dPassPhone, tg: tgUrl, shops: () => dShops.list || [], fab: vjFab, refit: () => { lastFit = ''; }, tip: t => R ? R.tip(t) : '', reto: () => R ? R.card('conductor') : '', icCard: () => IC ? IC.card() : '', storeCard: () => B ? B.driverCard() : '', shopsCard: () => { dShops.open = true; return dShopsCard(); },
   chat: (t, n) => t ? chatHTML(t, n, true) : chatSync(null), muteBtn: () => paxHonks().length ? `<button type="button" class="linkbtn" data-a="paxhonkmute" aria-pressed="${paxHonkMute}">${paxHonkMute ? 'Activar ruidos del pasajero' : 'Silenciar ruidos del pasajero'}</button>` : '' });
 const IC = window.MGIC ? window.MGIC({ S, sb, $, panel, esc, fx, toast, toastErr, render, pmBox, timeAgo, rate, uid }) : null;

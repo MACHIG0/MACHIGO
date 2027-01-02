@@ -55,12 +55,24 @@ function request(Q) {
 }
 
 // El viaje no se va a dar: el conductor lo cierra (sin cobro ni comisión) o lo pasa a otro
+// Un envío que no se puede completar: el conductor dice qué pasó y queda libre sin llamar a nadie
+function freeBox(t, k) {
+  const shop = /^Pedido #/.test(t.pkg_desc || ''), at = k === 2 ? t.started_at : t.arrived_at, m = Math.ceil(5 - (Date.now() - new Date(at)) / 6e4);
+  const W = k === 2 ? ['El cliente no aparece', 'El cliente no quiere pagar', 'La dirección está mal', 'Se dañó mi vehículo'] : [shop ? 'La tienda no me entrega el pedido' : 'No me entregan el envío', 'El cliente no ha pagado', 'Está tardando demasiado', 'Se dañó mi vehículo'];
+  return `<div class="cd-ng cd-fr" role="group" aria-label="Liberarme de este envío"><b>¿Qué pasó?</b><p>Toca el motivo y quedas libre.</p>
+    <div class="cd-fw">${W.map(w => `<button type="button" data-a="cdfw" data-v="${w}" aria-pressed="${c.why === w}">${w}</button>`).join('')}</div>
+    <label>O escríbelo tú<textarea data-cdwhy rows="2" maxlength="140" placeholder="Ej: toqué tres veces y no salió nadie"></textarea></label>
+    ${k === 2 ? `<p class="cd-fn">${shop ? '<b>Devuelve el pedido a la tienda.</b> Le avisamos que vas.' : '<b>Devuelve el paquete</b> a quien te lo dio.'}</p>` : ''}
+    ${btn(m > 0 ? `Podrás liberarte en ${m} min` : S.busy ? 'Liberando…' : 'Liberarme', `data-a="cdfree" ${m > 0 || S.busy ? 'disabled' : ''}`, 'fr')}
+    <small>No cobras ni debes comisión por este envío.</small>${tx('Volver', 'data-a="cdask"')}</div>`;
+}
 function noGo(t, env, k) {
   const shop = env && /^Pedido #/.test(t.pkg_desc || ''), w = env ? 'El cliente' : 'El pasajero', m = k ? Math.ceil(5 - (Date.now() - new Date(t.arrived_at)) / 6e4) : 0;
   const o = (a, ti, su, dis) => `<button type="button" class="cd-op" ${a} ${dis || S.busy ? 'disabled' : ''}><b>${ti}</b><small>${su}</small></button>`;
   return `<div class="cd-ng" role="group" aria-label="¿Qué pasó?"><b>¿Qué pasó?</b>
     ${shop ? '' : o('data-a="cdnogo" data-v="no_va"', `${w} ya no va`, 'Se cancela. No cobras ni debes comisión.')}
     ${shop || !k ? '' : o('data-a="cdnogo" data-v="no_sale"', `Llegué y ${env ? 'no aparece' : 'no sale'}`, m > 0 ? `Podrás cancelar en ${m} min si no aparece.` : 'Ya esperaste 5 minutos: puedes cancelar.', m > 0)}
+    ${env && k ? o('data-a="cdfopen"', shop ? 'No me entregan el pedido' : 'No me entregan el envío', 'Dices el motivo y quedas libre.') : ''}
     ${o('data-a="dcancel"', 'Yo no puedo ir', `${env ? 'El envío' : 'El viaje'} sigue y lo toma otro conductor.`)}
     ${tx('Volver', 'data-a="cdask"')}</div>`;
 }
@@ -92,7 +104,9 @@ function trip(t) {
   h += hd ? '' : k === 2 ? `<button type="button" class="cd-sl" data-sl="completado"><i></i><b>${next[2]}</b><u>${ic('go', 26, 2.8)}</u></button>` : btn((k ? ic(env ? 'box' : t.vehicle_type === 'moto' ? 'moto' : 'carro', 26) : '') + next[k], `data-a="advance" data-v="${k ? 'en_viaje' : 'llego'}"`, 'nx');
   const row = (a, b, cl = '') => `<div class="${cl}"><span>${a}</span><b>${b}</b></div>`;
   h += `<div class="cd-2">${k === 1 && ph ? `<a class="cd-tx" href="tel:${esc(ph)}">${ic('tel', 19)}Llamar</a>` : ''}${tx(c.more ? 'Menos' : `Cobras ${fx(t.total)} · Detalles`, `data-a="cddet" aria-expanded="${c.more}"`)}</div>`;
-  if (k < 2) h += c.ask ? noGo(t, env, k) : tx(env ? '¿No se va a hacer el envío?' : '¿No se va a dar el viaje?', 'data-a="cdask"').replace('cd-tx', 'cd-tx q');
+  if (env && k && c.ask && (k === 2 || c.ask === 'free')) h += freeBox(t, k);
+  else if (k === 2 && env) h += tx('¿Problemas con la entrega?', 'data-a="cdask"').replace('cd-tx', 'cd-tx q');
+  else if (k < 2) h += c.ask ? noGo(t, env, k) : tx(env ? '¿No se va a hacer el envío?' : '¿No se va a dar el viaje?', 'data-a="cdask"').replace('cd-tx', 'cd-tx q');
   if (c.more) h += `<div class="cd-dt">${t.origin_label ? row(env ? 'Recoger en' : 'Sale de', esc(t.origin_label)) : ''}${t.dest_label ? row(env ? 'Entregar en' : 'Va a', esc(t.dest_label)) : ''}${M.paxTxt(t) ? row('Van', M.paxTxt(t)) : ''}${row(t.biz_pays ? 'Te paga el negocio' : 'Cobras en ' + PAY[t.payment_method], fx(t.total))}${row('En bolívares', bsf(t.total, t.bs_rate))}${+t.discount ? row('Cupón (lo pone VillaGo)', fx(t.discount)) : ''}${row(+t.commission < 0 ? 'VillaGo te repone' : 'Comisión VillaGo', fx(Math.abs(t.commission)))}${row('Ganas', fx(t.total - t.commission), 'g')}</div>
     ${env ? M.pkgCard(t) : ''}${M.tip(t)}${k === 1 ? M.honkCard(t) : ''}${k < 2 ? M.muteBtn() : ''}${ph ? '' : `<p class="mut small">El número del ${env ? 'cliente' : 'pasajero'} es privado: escríbele por el chat. Si ya llegaste y no sale, aparece el botón para llamar.</p>`}
     ${k < 2 ? '' : '<a class="btn3 danger" href="tel:911">Emergencia: llamar al 911</a>'}`;
@@ -159,7 +173,9 @@ function paint() {
   const s = panel.querySelector('.cd-s'), g = panel.querySelector('.cd-pg'), k0 = s && s.dataset.k, y = s ? s.scrollTop : 0, g0 = g && g.dataset.pgK, gy = g ? g.querySelector('.cd-b').scrollTop : 0, dn = !!panel.querySelector('.cd-dn'), h = html(), cur = panel.firstElementChild;
   const flat = h.replace(/ in" data-k/, '" data-k');
   if (s && cur && cur._h === flat) return;
+  const w0 = panel.querySelector('[data-cdwhy]'), wv = w0 && w0.value, wf = w0 && document.activeElement === w0, ws = wf && w0.selectionStart; // lo que va escribiendo no se pierde
   panel.innerHTML = h; panel.firstElementChild._h = flat;
+  const w1 = wv && panel.querySelector('[data-cdwhy]'); if (w1) { w1.value = wv; if (wf) { w1.focus({ preventScroll: true }); w1.setSelectionRange(ws, ws); } }
   const n = panel.querySelector('.cd-s'), m = panel.querySelector('.cd-pg'), k = n.dataset.k; key = k;
   if (k0 === k) n.scrollTop = y; if (m) { if (g0 === m.dataset.pgK) m.querySelector('.cd-b').scrollTop = gy; else m.classList.add('in'); }
   const f = panel.querySelector('.cd-dn'); if (f && !dn) f.classList.add('in');
@@ -213,7 +229,10 @@ panel.addEventListener('click', e => {
   if (!a.startsWith('cd')) return;
   if (a === 'cdpg') goPage(v); else if (a === 'cdfind') find(); else if (a === 'cdnx') NAV().stop();
   else if (a === 'cdno') { c.skip.add(+v); c.i = 0; M.refit(); M.render(); } else if (a === 'cdundo') { c.skip.clear(); c.i = 0; M.refit(); M.render(); } else if (a === 'cdmore') { c.i++; M.refit(); M.render(); }
-  else if (a === 'cdask') { c.ask = !c.ask; M.render(); }
+  else if (a === 'cdask') { c.ask = !c.ask; c.why = ''; M.render(); if (c.ask) { const g = panel.querySelector('.cd-ng'); if (g) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
+  else if (a === 'cdfopen') { c.ask = 'free'; c.why = ''; M.render(); const g = panel.querySelector('.cd-fr'); if (g) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  else if (a === 'cdfw') { c.why = c.why === v ? '' : v; const x = panel.querySelector('[data-cdwhy]'); if (x) x.value = ''; panel.querySelectorAll('[data-a=cdfw]').forEach(y => y.setAttribute('aria-pressed', y.dataset.v === c.why)); }
+  else if (a === 'cdfree') { const x = panel.querySelector('[data-cdwhy]'), w = ((x && x.value.trim()) || c.why || '').trim(); if (w.length < 5) { M.toast('Toca un motivo o escribe qué pasó.'); return; } M.free(w); }
   else if (a === 'cdnogo') M.noGo(v);
   else if (a === 'cddet') { c.more = !c.more; M.render(); }
   else if (a === 'cdmsg') { b.disabled = true; M.chatSend(v).then(ok => { if (ok) { b.classList.add('ok'); M.toast('Mensaje enviado.', 'ok'); } else b.disabled = false; }); }
