@@ -64,6 +64,11 @@ function noGo(t, env, k) {
     ${o('data-a="dcancel"', 'Yo no puedo ir', `${env ? 'El envío' : 'El viaje'} sigue y lo toma otro conductor.`)}
     ${tx('Volver', 'data-a="cdask"')}</div>`;
 }
+// El cliente paga antes: el conductor no gasta gasolina hasta que la tienda vea el dinero
+const HOLD = { tienda: ['La tienda está buscando el pedido', 'Espera donde estás. Te avisamos.'], pago: ['El cliente está pagando', 'Espera aquí y ahorra gasolina.'], revisa: ['La tienda está viendo el pago', '¡Ya casi sales! Ten la moto lista.'] };
+const hold = t => t.status === 'aceptado' && HOLD[t.hold];
+const hdArt = t => t.vehicle_type === 'moto' ? ART : ic('carro', 60, 1.8);
+const holdBox = t => `<div class="cd-hd" role="status"><div class="cd-hb" aria-hidden="true">${hdArt(t)}</div><small>No salgas todavía</small><b>${hold(t)[0]}</b><p>${t.vehicle_type === 'moto' ? hold(t)[1] : hold(t)[1].replace('Ten la moto lista', 'Ten el carro listo')}</p><div class="cd-hs" role="img" aria-label="Tienda, pago, confirmación y salida">${['Tienda', 'Pago', 'Confirma', '¡Sales!'].map((x, i) => { const n = ['tienda', 'pago', 'revisa'].indexOf(t.hold); return `<span class="${i < n ? 'd' : i === n ? 'a' : ''}"><i></i>${x}</span>`; }).join('')}</div></div>`;
 function trip(t) {
   const p = S.dPass || {}, env = isEnv(t), n = first(p.full_name) || (env ? 'el cliente' : 'el pasajero'), st = t.status, k = { aceptado: 0, llego: 1, en_viaje: 2 }[st];
   M.chat(t, n); // enciende el chat del viaje
@@ -72,7 +77,9 @@ function trip(t) {
   const ph = M.passPhone(t), left = M.cdLeft(t), U = S.chat.unread;
   const next = env ? ['Llegué a recoger', 'Ya tengo el pedido', 'Desliza al entregar'] : ['Ya llegué', 'Ya se montó, arrancar', 'Desliza al llegar'];
   let h = `${steps(k)}<div class="cd-who">${env ? `<span class="cd-av ic">${ic('box', 28)}</span>` : `<button type="button" class="cd-av" data-a="phbig" data-v="d" ${p.avatar_url ? 'aria-label="Ver la foto en grande"' : 'disabled'}>${avatarIn(p)}</button>`}<span><small>${esc(lbl)}</small><b>${esc(who)}</b></span><button type="button" class="cd-ib chatopen" data-a="chatopen" aria-label="Chat con ${esc(n)}${U ? `, ${U} sin leer` : ''}">${ic('msg')}${U ? `<span class="cbadge">${U}</span>` : ''}</button></div>`;
-  if (k === 0 && left > 0) h += `<div class="cd-cw" role="status"><b>Espera <span class="cdn">${Math.ceil(left / 1000)}</span> s antes de salir</b><small>${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar</small><div class="cdbar" aria-hidden="true"><i style="width:${left / M.CW * 100}%"></i></div></div>`;
+  const hd = k === 0 && hold(t);
+  if (hd) h += holdBox(t); else if (k === 0 && t.hold === 'ok') h += `<div class="cd-hd ok" role="status"><div class="cd-hb go" aria-hidden="true"><u></u>${hdArt(t)}</div><small>Ya pagaron</small><b>¡Ya puedes salir!</b><p>La tienda está preparando el pedido.</p></div>`;
+  if (!hd && k === 0 && left > 0) h += `<div class="cd-cw" role="status"><b>Espera <span class="cdn">${Math.ceil(left / 1000)}</span> s antes de salir</b><small>${env ? 'El cliente' : 'El pasajero'} todavía puede cancelar</small><div class="cdbar" aria-hidden="true"><i style="width:${left / M.CW * 100}%"></i></div></div>`;
   h += M.gpsBox();
   if (t.big_load) h += '<p class="cd-nt w">Pedido grande: lleva a alguien que te ayude a cargarlo.</p>';
   if (k < 2 && M.pinAt(t)) h += `<p class="cd-nt ubi"><b>${esc(n)} te mandó su ubicación exacta.</b> ${k ? 'Es el punto que ves en el mapa.' : 'La guía ya va a ese punto.'}</p>`;
@@ -81,8 +88,8 @@ function trip(t) {
   if (t.notes) h += `<p class="cd-nt"><b>Nota:</b> ${esc(t.notes)}</p>`;
   if (t.biz_pays) h += '<p class="cd-nt w"><b>No le cobres el delivery al cliente:</b> ya se lo pagó al negocio. El negocio te lo paga cuando recojas el pedido.</p>';
   if (M.buys(t)) h += M.buyCard(t, first(p.full_name));
-  if (Q.length) h += `<div class="cd-ch">${Q.map(q => `<button type="button" data-a="cdmsg" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
-  h += k === 2 ? `<button type="button" class="cd-sl" data-sl="completado"><i></i><b>${next[2]}</b><u>${ic('go', 26, 2.8)}</u></button>` : btn((k ? ic(env ? 'box' : t.vehicle_type === 'moto' ? 'moto' : 'carro', 26) : '') + next[k], `data-a="advance" data-v="${k ? 'en_viaje' : 'llego'}"`, 'nx');
+  if (Q.length && !hd) h += `<div class="cd-ch">${Q.map(q => `<button type="button" data-a="cdmsg" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
+  h += hd ? '' : k === 2 ? `<button type="button" class="cd-sl" data-sl="completado"><i></i><b>${next[2]}</b><u>${ic('go', 26, 2.8)}</u></button>` : btn((k ? ic(env ? 'box' : t.vehicle_type === 'moto' ? 'moto' : 'carro', 26) : '') + next[k], `data-a="advance" data-v="${k ? 'en_viaje' : 'llego'}"`, 'nx');
   const row = (a, b, cl = '') => `<div class="${cl}"><span>${a}</span><b>${b}</b></div>`;
   h += `<div class="cd-2">${k === 1 && ph ? `<a class="cd-tx" href="tel:${esc(ph)}">${ic('tel', 19)}Llamar</a>` : ''}${tx(c.more ? 'Menos' : `Cobras ${fx(t.total)} · Detalles`, `data-a="cddet" aria-expanded="${c.more}"`)}</div>`;
   if (k < 2) h += c.ask ? noGo(t, env, k) : tx(env ? '¿No se va a hacer el envío?' : '¿No se va a dar el viaje?', 'data-a="cdask"').replace('cd-tx', 'cd-tx q');

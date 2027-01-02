@@ -2306,7 +2306,7 @@ function watchDTrip() {
   const apply = t => {
     if (!S.dTrip || S.dTrip.id !== t.id) return;
     if (t.status === 'cancelado' && t.cancelled_by === 'conductor') return; // lo cerró él mismo: driverNoGo ya le avisa
-    if (t.status === 'cancelado') { CD.reset(); toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : 'El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); aviso('cancelo'); S.dTrip = null; unsub('dtrip'); }
+    if (t.status === 'cancelado') { CD.reset(); toast(t.cancelled_by === 'admin' ? 'VillaGo canceló el viaje.' : t.cancelled_by === 'negocio' ? 'El pedido se canceló.' + (t.cancel_reason ? ' ' + t.cancel_reason + '.' : '') : 'El pasajero canceló el viaje.' + (t.cancel_reason ? ' Motivo: ' + t.cancel_reason : '')); buzz(); aviso('cancelo'); S.dTrip = null; unsub('dtrip'); }
     else S.dTrip = { ...S.dTrip, ...t };
     if (S.view === 'd') render();
   };
