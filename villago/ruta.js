@@ -204,6 +204,8 @@ function project(p) {
 function tick(acc) {
   if (!N.on || !S.me || !map()) return;
   const real = mts(S.me, N.to); let show = S.me, rest = null;
+  // Sin señal se salió de la ruta y ya volvió a ella: las indicaciones guardadas siguen sirviendo
+  if (N.err && !N.busy && N.steps.length && N.pts.length > 2 && project(S.me).off < 30) { N.err = false; N.off = 0; }
   if (N.pts.length > 1 && !N.err) {
     const p = project(S.me);
     if (p.off < 35) {
@@ -261,11 +263,14 @@ function paint() {
   const v = top.querySelector('.nv-vo'), m0 = mute(); if (v._m !== m0) { v._m = m0; v.setAttribute('aria-pressed', !m0); v.setAttribute('aria-label', m0 ? 'Activar la voz' : 'Silenciar la voz'); v.innerHTML = svg(m0 ? P.mut : P.vol); }
   const f = N.follow ? 'w' : 'c'; if (bot._h !== f) { bot._h = f; bot.innerHTML = `<button type="button" data-nv="${f}" aria-label="${N.follow ? 'Ver toda la ruta' : 'Seguir mi vehículo'}">${svg(N.follow ? P.map : P.ctr)}</button>`; }
 }
-const onDrag = () => { if (N.on && N.follow) { N.follow = false; paint(); } };
+// Si mueve el mapa con el dedo, la cámara lo suelta un momento y vuelve sola a seguirlo (va manejando: no tiene que tocar nada)
+let backT = 0;
+const back = ms => { clearTimeout(backT); const id = N.id; backT = setTimeout(() => { if (N.on && N.id === id && !N.follow) { N.follow = true; center(true); paint(); } }, ms); };
+const onDrag = () => { if (!N.on) return; back(9000); if (N.follow) { N.follow = false; paint(); } };
 box.addEventListener('click', e => {
   const b = e.target.closest('[data-nv]'); if (!b) return;
   const v = b.dataset.nv;
-  if (v === 'w') { N.follow = false; if (N.pts.length && S.me) { const [t, b1, h] = edge(); map().fitBounds(L.latLngBounds([S.me, ...N.pts]), { paddingTopLeft: [50, t + 54], paddingBottomRight: [50, h - b1 + 24], maxZoom: 17 }); } paint(); }
+  if (v === 'w') { N.follow = false; back(12000); if (N.pts.length && S.me) { const [t, b1, h] = edge(); map().fitBounds(L.latLngBounds([S.me, ...N.pts]), { paddingTopLeft: [50, t + 54], paddingBottomRight: [50, h - b1 + 24], maxZoom: 17 }); } paint(); }
   else if (v === 'c') { N.follow = true; center(true); paint(); }
   else if (v === 'v') { try { localStorage.setItem(LSV, mute() ? '1' : '0'); } catch (e2) { /* sin cambio */ } if (mute()) hush(); else say('Voz activada.', ['activada']); paint(); }
 });
@@ -293,7 +298,7 @@ function start(x) {
 }
 function stop(quiet) {
   if (!N.on) return;
-  N.on = false; N.id++; cancelAnimationFrame(raf); clearTimeout(flowT); if (intro) intro.remove(); intro = null; box.querySelectorAll('.nv-cf').forEach(e => e.remove()); if (N.watch != null) navigator.geolocation.clearWatch(N.watch); N.watch = null;
+  N.on = false; N.id++; clearTimeout(backT); cancelAnimationFrame(raf); clearTimeout(flowT); if (intro) intro.remove(); intro = null; box.querySelectorAll('.nv-cf').forEach(e => e.remove()); if (N.watch != null) navigator.geolocation.clearWatch(N.watch); N.watch = null;
   hush(); ases('auto');
   const m = map(); if (m) { m.off('dragstart', onDrag); for (const x of [layer, me, flag, turnM]) if (x) m.removeLayer(x); }
   layer = me = flag = lineA = lineB = lineC = turnM = shown = goal = null; if (top) top.remove(); if (bot) bot.remove(); top = bot = null;

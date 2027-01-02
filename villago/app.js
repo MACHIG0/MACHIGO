@@ -889,7 +889,7 @@ function dragPin(w, on) {
   if (!on) { m.dragging.disable(); return; }
   m.dragging.enable();
   if (m._go) return; m._go = 1;
-  m.on('dragstart', () => { hideSug(); map.closePopup(); });
+  m.on('dragstart', () => { mapHand = Date.now(); hideSug(); map.closePopup(); });
   m.on('dragend', () => {
     if (S.view !== 'p' || S.trip || S.done) return;
     const p = m.getLatLng(), ll = [p.lat, p.lng];
@@ -974,6 +974,7 @@ function setRoute(from, to, kind) {
     if (gen === RT.gen && key === RT.key) { drawRoute([from, to], kind, true); rInfo(routeLabel(kind, distKm(from, to), null)); }
   }).finally(() => { clearTimeout(tm); if (gen === RT.gen) RT.busy = false; });
 }
+let mapHand = 0; // última vez que movieron el mapa con el dedo
 function fitOnce(key, pts) {
   const p = pts.filter(Boolean);
   if (!p.length || key === lastFit) return;
@@ -2379,7 +2380,7 @@ function startGps() {
       flushGps();
     }
     if (S.view === 'd' && map) drawD();
-  }, e => toast(e.code === 1 ? 'Activa el permiso de ubicación: los pasajeros necesitan verte en el mapa.' : 'No pudimos leer tu GPS.'),
+  }, e => { if (e.code === 1) toast('Activa el permiso de ubicación: los pasajeros necesitan verte en el mapa.'); else if (!lastPt || Date.now() - lastPt.ts > 60000) toast('No pudimos leer tu GPS.'); }, // un fallo suelto no se avisa: el GPS vuelve solo
   { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
 setInterval(() => { if (S.watchId != null || gpsQ().length) flushGps(); }, 10000);
@@ -2449,6 +2450,8 @@ function drawD() {
     for (const t of L0) { const o = [t.origin_lat, t.origin_lng]; keep.push('t' + t.id); if (!isEnv(t) && paxInf[t.id]) faceMk('t' + t.id, o, paxInf[t.id], 'Pasajero esperando'); else setMarker('t' + t.id, o, 't', 'Pasajero esperando'); }
     if (t0) { keep.push('route', 'd'); setMarker('d', [t0.dest_lat, t0.dest_lng], 'd', 'Destino'); } clearMarkers(keep);
     if (t0 && S.me) setRoute(S.me, [t0.origin_lat, t0.origin_lng], 'pick');
+    // Mientras espera viajes, el mapa también lo sigue (con o sin señal), salvo que lo esté moviendo o mirando una tienda
+    if (md === 'w' && S.me && lastFit === 'opentruew' && Date.now() - mapHand > 9000 && !(map._popup && map._popup.isOpen()) && map.latLngToContainerPoint(S.me).distanceTo(map.latLngToContainerPoint(map.getCenter())) > 24) map.panTo(S.me, { animate: true, duration: .8 });
     fitOnce('open' + !!S.me + md + (t0 ? t0.id : ''), t0 ? [S.me, [t0.origin_lat, t0.origin_lng], [t0.dest_lat, t0.dest_lng]] : [S.me]);
   }
   drawBiz();
@@ -4233,7 +4236,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 let hiddenAt = 0, catchT = 0;
 // Algunos teléfonos y navegadores dicen «sin conexión» por error: antes de avisar se comprueba con una petición mínima
 let netOff = false, netT = 0;
-function paintNet() { const b = $('#netbar'); if (!b) return; b.hidden = !netOff; b.textContent = netOff ? '📶 Sin internet · la app se pondrá al día sola cuando vuelva la señal' : ''; b.classList.toggle('on', netOff); gpsNet(); }
+function paintNet() { const b = $('#netbar'); if (!b) return; b.hidden = !netOff; b.textContent = netOff ? document.body.classList.contains('cd') ? '📶 Sin internet · el mapa te sigue igual' : '📶 Sin internet · la app se pondrá al día sola cuando vuelva la señal' : ''; b.classList.toggle('on', netOff); document.body.classList.toggle('sinred', netOff); gpsNet(); }
 async function setNet() {
   clearTimeout(netT); let ok = navigator.onLine;
   if (!ok) { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { await fetch('config.js?n=' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: c.signal }); ok = true; } catch (e) { /* de verdad no hay señal */ } clearTimeout(t); }
