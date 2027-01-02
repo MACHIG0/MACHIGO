@@ -22,9 +22,29 @@ function pausaSet(on) {
 const sbFetch = async (u, o) => {
   if (PAUSA.on) return pausaRes();
   const r = await fetch(u, o);
+  if (r.status === 401 && S.session && /\/rest\/v1\//.test(String(u.url || u))) {
+    const h = new Headers(o && o.headers), tk = await renew((h.get('Authorization') || '').replace(/^Bearer /, ''));
+    if (tk) { h.set('Authorization', 'Bearer ' + tk); return fetch(u, { ...o, headers: h }); }
+  }
   if (r.status !== 402) return r;
   pausaSet(true); return pausaRes();
 };
+// La sesión se venció a mitad de un viaje: se renueva una sola vez para todos y se repite lo que se pidió
+let renP = null;
+function renew(used) {
+  return renP = renP || (async () => {
+    try {
+      const wait = ms => new Promise(z => setTimeout(z, ms)), q = await Promise.race([sb.auth.getSession(), wait(1500)]), cur = q && q.data && q.data.session;
+      if (cur && cur.access_token !== used && cur.expires_at * 1000 > Date.now()) return cur.access_token;
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+      const r = await fetch(C.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseKey }, body: JSON.stringify({ refresh_token: (cur || S.session).refresh_token }), signal: c.signal });
+      clearTimeout(t); if (!r.ok) return null;
+      const n = await r.json(); if (!n.access_token) return null;
+      S.session = { ...S.session, ...n }; sb.auth.setSession({ access_token: n.access_token, refresh_token: n.refresh_token }).catch(() => {});
+      return n.access_token;
+    } catch (e) { return null; } finally { setTimeout(() => { renP = null; }, 3000); }
+  })();
+}
 const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { global: { fetch: sbFetch } });
 const $ = s => document.querySelector(s);
 const panel = $('#panel'), tabsEl = $('#tabs'), mapwrap = $('#mapwrap'), hint = $('#maphint');
@@ -556,6 +576,7 @@ function errMsg(e) {
   if (/already registered/i.test(m)) return 'Ese correo ya tiene una cuenta. Entra con tu contraseña.';
   if (/Password should be/i.test(m)) return 'La contraseña debe tener al menos 6 caracteres.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Sin conexión. Revisa tu internet e intenta de nuevo.';
+  if (/^permission denied for|JWT expired/i.test(m) && S.session) return 'Estamos reconectando tu sesión. Toca otra vez en unos segundos.';
   if (/rate limit/i.test(m)) return 'Demasiados intentos. Espera unos minutos.';
   if (/exceeded the maximum allowed size|too large|Payload too large/i.test(m)) return 'El archivo es muy pesado (máximo 5 MB).';
   if (/mime type|not supported/i.test(m)) return 'Formato no permitido. Usa una foto (JPG, PNG) o un PDF.';
